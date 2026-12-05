@@ -107,8 +107,8 @@ final class PortalLiveTests: XCTestCase {
 
 final class StoreAndDeleteTests: XCTestCase {
     func testProductIDsMapBackToPlans() {
-        XCTAssertEqual(StoreProducts.allIDs.count, 4)
-        XCTAssertEqual(Set(StoreProducts.allIDs).count, 4)
+        XCTAssertEqual(StoreProducts.allIDs.count, 6)
+        XCTAssertEqual(Set(StoreProducts.allIDs).count, 6)
         for tier in PlanTier.allCases {
             for annual in [false, true] {
                 let plan = StoreProducts.plan(for: StoreProducts.id(tier, annual: annual))
