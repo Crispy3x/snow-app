@@ -206,13 +206,21 @@ public struct PortalRouteDay: Equatable, Sendable {
 extension AppData {
     /// `day`'s route for the client pages: every open client job on the route (the planner's stops in the saved order,
     /// optimized or dragged; jobs added since go at the end), timed with `provider` from the route's start time, or from
-    /// `now` once that has passed. One-off stops (the dump, the salt yard) count for the drive time but have no client
+    /// `now` once that has passed, with each property's average time on site (`serviceMinutes(forSite:plannedMinutes:)`).
+    /// This is the planned estimate; a crew phone sharing its position sends live times on top (LiveETA.swift). One-off stops (the dump, the salt yard) count for the drive time but have no client
     /// page, so they are left out. Nil when the day has no client stops at all, open or done.
     public func portalRouteDay(on day: Date, now: Date, provider: DriveTimeProvider = HaversineDriveTime(),
                                calendar: Calendar = .current) -> PortalRouteDay? {
         let dayJobs = jobs(on: day, calendar: calendar).filter { !$0.isTask }
         let jobSite = Dictionary(dayJobs.compactMap { job in job.siteID.map { (job.id, $0) } }, uniquingKeysWith: { a, _ in a })
-        let ordered = orderedPlannerStops(on: day, calendar: calendar)
+        // Each client stop's time on site is the crew's own average there when there is history (LiveETA.swift).
+        let jobByID = Dictionary(dayJobs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let ordered = orderedPlannerStops(on: day, calendar: calendar).map { stop -> Stop in
+            guard let job = jobByID[stop.id], let site = job.siteID else { return stop }
+            var s = stop
+            s.serviceMinutes = serviceMinutes(forSite: site, plannedMinutes: job.durationMinutes)
+            return s
+        }
         var done = Set(dayJobs.filter { $0.status == .done }.compactMap(\.siteID))
         let planned = routeStartTime(on: day, calendar: calendar)
         let start = max(planned, now)
@@ -413,6 +421,12 @@ public struct PortalClient: Sendable {
     public func publishTrucks(_ trucks: [PortalTruck], remove: [String] = []) async throws {
         struct Body: Encodable { let trucks: [PortalTruck]; let remove: [String]? }
         _ = try await send(request("PUT", "v1/portal/trucks", body: try JSONEncoder().encode(Body(trucks: trucks, remove: remove.isEmpty ? nil : remove))))
+    }
+
+    /// Sends live arrival times for the client pages on this phone's route (see `PortalETAUpdate`, LiveETA.swift).
+    /// Same token and path rules as `publishTrucks`, so a crew phone that may share its truck may send these too.
+    public func publishETAs(_ update: PortalETAUpdate) async throws {
+        _ = try await send(request("PUT", "v1/portal/eta", body: try JSONEncoder().encode(update)))
     }
 
     /// New client requests since `date` (or all, if nil). Importing the same request twice is harmless.

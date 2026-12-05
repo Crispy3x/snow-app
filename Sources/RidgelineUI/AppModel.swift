@@ -27,6 +27,12 @@ public final class AppModel {
     /// dragged stop, a job added, finished or moved), the client pages are published again (`portalRouteDidSave`).
     @ObservationIgnored var lastPortalRouteSignature: [String] = []
     @ObservationIgnored var portalRouteDebounce: Task<Void, Never>?
+    /// Live arrival times from this phone (AppModel+LiveETA.swift): the drive times the last Optimize measured, the last
+    /// Apple Maps time to the next stop, what was last sent, and whether a send is on its way.
+    @ObservationIgnored var routeDriveTimes: RouteDriveTimes?
+    @ObservationIgnored var liveLeg: LiveLegMeasurement?
+    @ObservationIgnored var liveETASent: LiveETAPublishState?
+    @ObservationIgnored var liveETABusy = false
     /// The assistant chat on screen, the conversation as the AI service needs it, and what is happening now.
     public var assistantLines: [AssistantLine] = []
     var assistantHistory: [AssistantMessage] = []
@@ -59,7 +65,7 @@ public final class AppModel {
     public var weatherUserAgent = "RidgelineOps/3.0 (support through the App Store page)"
     #if canImport(MapKit)
     /// Kept for the life of the app so repeat planning reuses answers for a few minutes, in memory only.
-    private let appleETA = CachedETASource(base: MapKitETASource())
+    let appleETA = CachedETASource(base: MapKitETASource())      // internal: AppModel+LiveETA.swift times the next leg with it
     #endif
     let store: FileStore?   // internal so AppModel+SavedCopies.swift can list the saved copies
     /// Where photos are kept, next to the data file. nil when there is no place to save (previews, tests).

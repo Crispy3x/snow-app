@@ -20,6 +20,9 @@ public final class LiveLocationSharer: NSObject, CLLocationManagerDelegate {
 
     /// The name this truck is on the map under right now.
     public var sharedLabel: String { label }
+    /// The last usable position while sharing, with when the phone took it. The live arrival times on client pages are
+    /// worked out from it (AppModel+LiveETA.swift). Nil when not sharing.
+    @ObservationIgnored public private(set) var lastFix: LocationFix?
 
     public override init() {
         super.init()
@@ -69,11 +72,17 @@ public final class LiveLocationSharer: NSObject, CLLocationManagerDelegate {
         heartbeat = nil
         isSharing = false
         send = nil
+        lastFix = nil
         note = ""
     }
 
     private func handle(_ location: CLLocation) async {
-        guard isSharing, let send, !inFlight, location.horizontalAccuracy >= 0, location.horizontalAccuracy < 200 else { return }
+        guard isSharing, location.horizontalAccuracy >= 0, location.horizontalAccuracy < 200 else { return }
+        if location.timestamp > (lastFix?.timestamp ?? .distantPast) {
+            lastFix = LocationFix(coordinate: Coordinate(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude),
+                                  accuracyMeters: location.horizontalAccuracy, timestamp: location.timestamp)
+        }
+        guard let send, !inFlight else { return }
         guard Date().timeIntervalSince(lastSent) >= 20 else { return }
         inFlight = true
         defer { inFlight = false }

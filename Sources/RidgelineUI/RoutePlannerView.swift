@@ -57,6 +57,8 @@ extension AppModel {
             note = "Drive times from \(chosen.label)."
         }
         if data.routeStartCoordinate == nil { note += " Set where you start for better times." }
+        // Kept for the live arrival times on client pages, so they reuse what was measured here (AppModel+LiveETA.swift).
+        routeDriveTimes = RouteDriveTimes(day: Job.dayKey(day), provider: provider)
         return (plan, provider, note)
     }
 }

@@ -134,11 +134,11 @@ function embedScript(originSet, originGuess) {
 
 /**
  * @param ctx {
- *   config, getState, page, escapeHtml, jsonForScript, liveView, ipAllowed, securityHeaders, payReasons, hasMap
+ *   config, getState, page, escapeHtml, jsonForScript, liveView, etaHtml, ipAllowed, securityHeaders, payReasons, hasMap
  * }
  */
 export function createEmbed(ctx) {
-  const { config, getState, page, escapeHtml: esc, jsonForScript, liveView, ipAllowed, securityHeaders, payReasons, hasMap } = ctx;
+  const { config, getState, page, escapeHtml: esc, jsonForScript, liveView, etaHtml, ipAllowed, securityHeaders, payReasons, hasMap } = ctx;
   const now = ctx.now ?? (() => Date.now());
   const lookup = createLookup({ config, getState, clientIp: ctx.clientIp ?? ((req) => req.socket.remoteAddress || 'unknown'), now });
   const readBody = ctx.readBody;
@@ -221,16 +221,14 @@ export function createEmbed(ctx) {
   function trackerView(token, sent) {
     const s = getState().snapshots[token];
     const view = liveView(token);
-    const statusClass = s.status === 'done' ? 'done' : s.status === 'skipped' ? 'skipped' : '';
+    const statusClass = view.status === 'done' ? 'done' : view.status === 'skipped' ? 'skipped' : '';
     const t = esc(token);
     let html = brandHeader(s.company);
     html += `<div class="card hero"><p class="eyebrow">Track your service</p><h1>${esc(s.label)}</h1>`;
     if (s.stormName) html += `<p class="small">${esc(s.stormName)}${s.expected ? ': ' + esc(s.expected) : ''}</p>`;
     html += `<p><span class="status ${statusClass}" id="status">${esc(view.statusText)}</span></p>`;
-    html += `<p class="small etalabel" id="etalabel"${s.eta ? '' : ' style="display:none"'}>${s.eta ? 'Estimated arrival' : ''}</p><p id="eta"${s.eta ? '' : ' style="display:none"'}>${s.eta ? esc(s.eta) : ''}</p>`;
-    const ahead = Number.isInteger(view.stopsAhead) && s.status === 'planned'
-      ? (view.stopsAhead === 0 ? "You're next." : `${view.stopsAhead} ${view.stopsAhead === 1 ? 'stop' : 'stops'} before your house.`) : '';
-    html += `<p id="ahead" aria-live="polite">${ahead}</p>`;
+    // The arrival: live from a crew phone ("Arriving in about 25 min"), or the planned window. portal.js refreshes it on each poll.
+    html += etaHtml(view, true);
     if (s.weather && (s.weather.summary || s.weather.alerts.length)) {
       html += `<p class="small"><span id="wxsummary">${esc(s.weather.summary)}</span> <span id="wxalerts">${esc(s.weather.alerts.join(' · '))}</span></p>`;
     }

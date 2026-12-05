@@ -29,13 +29,18 @@
     var pill = document.getElementById('status');
     if (pill) pill.className = 'status' + (d.status === 'done' ? ' done' : d.status === 'skipped' ? ' skipped' : '');
     if (d.updatedAt) { var when = new Date(d.updatedAt); if (!isNaN(when.getTime())) text('updated', when.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })); }
+    // The arrival: live from a crew phone ("Arriving in about 25 min · around 8:10 AM", "Crew is at your property",
+    // "Done at 8:42 AM") or the planned window ("Expected between ..."). The server words it; this only shows it.
     text('eta', d.eta || '');
-    text('etalabel', d.eta ? 'Estimated arrival' : '');
+    text('etalabel', d.etaLabel || (d.eta ? 'Estimated arrival' : ''));
+    text('etanote', d.etaNote || '');
     show('eta', !!d.eta);
     show('etalabel', !!d.eta);
+    show('etanote', !!d.etaNote);
     // The website tracker (/embed/tracker) says "before your house"; the client page keeps its own words.
     var embed = document.body.className.indexOf('embed') >= 0;
-    text('ahead', typeof d.stopsAhead === 'number' && d.status === 'planned'
+    var busy = d.etaState === 'onSite' || d.etaState === 'done';
+    text('ahead', typeof d.stopsAhead === 'number' && d.status === 'planned' && !busy
       ? (d.stopsAhead === 0 ? (embed ? "You're next." : 'You are next.')
         : d.stopsAhead + (d.stopsAhead === 1 ? ' stop' : ' stops') + (embed ? ' before your house.' : ' before yours.')) : '');
     if (d.weather) { text('wxsummary', d.weather.summary); text('wxalerts', (d.weather.alerts || []).join(' · ')); }

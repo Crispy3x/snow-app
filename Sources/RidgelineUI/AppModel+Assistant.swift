@@ -459,9 +459,14 @@ extension AppModel {
     public func startSharing() {
         #if canImport(CoreLocation)
         let label = sharingLabel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Truck" : String(sharingLabel.trimmingCharacters(in: .whitespacesAndNewlines).prefix(24))
+        liveETASent = nil
+        liveLeg = nil
         truckSharer.start(label: label) { [weak self] truck in
             guard let self, let client = self.portalClient() else { return false }
-            return (try? await client.publishTrucks([truck])) != nil
+            let ok = (try? await client.publishTrucks([truck])) != nil
+            // The arrival times on client pages follow the truck too, sent only when they moved (AppModel+LiveETA.swift).
+            Task { await self.liveETATick() }
+            return ok
         }
         #endif
     }
@@ -472,7 +477,16 @@ extension AppModel {
         // Take the truck off the map under the name it was shared with, even if the name box was edited since.
         let label = truckSharer.sharedLabel
         truckSharer.stop()
-        if let client = portalClient() { Task { try? await client.publishTrucks([], remove: [label]) } }
+        let hadTimes = liveETASent != nil
+        liveETASent = nil
+        liveLeg = nil
+        if let client = portalClient() {
+            Task {
+                try? await client.publishTrucks([], remove: [label])
+                // The pages go back to the planned window at once, instead of after the live times expire.
+                if hadTimes { try? await client.publishETAs(PortalETAUpdate(source: label, timeZone: TimeZone.current.identifier, clear: true, sites: [:])) }
+            }
+        }
         #endif
     }
 }

@@ -93,6 +93,52 @@ const ASSET_TYPES = { 'leaflet.js': 'text/javascript; charset=utf-8', 'leaflet.c
 const TRUCK_FRESH_MS = 4 * 60_000;
 const PUBLIC_PAGES = new Set(['/privacy', '/support', '/terms']);
 const MAX_TRUCKS = 10;
+// A live arrival time from a crew's phone (PUT /v1/portal/eta) is used while it is this fresh. The phone sends one at least
+// every 5 minutes while it shares its position; after that the page goes back to the planned window from the snapshot.
+const ETA_FRESH_MS = 8 * 60_000;
+const HOUR = 3_600_000;
+
+/** A valid IANA time zone name, or 'UTC'. */
+export function cleanTimeZone(v) {
+  if (typeof v !== 'string' || v.length > 64 || !/^[A-Za-z0-9_+\-/]+$/.test(v)) return 'UTC';
+  try { new Intl.DateTimeFormat('en-US', { timeZone: v }); return v; } catch { return 'UTC'; }
+}
+
+/** "8:10 AM" in the business's time zone (sent by the phone). */
+export function clockText(ms, timeZone) {
+  return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone }).format(new Date(ms)).replace(/[\u202f\u00a0]/g, ' ');
+}
+
+/** "25 min", "1 h 5 min". */
+function minutesText(min) {
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+/**
+ * What the page says about the arrival. `live` is the freshest entry a crew phone sent for this property (or null): then
+ * "Arriving in about 25 min · around 8:10 AM", "Crew is at your property" or "Done at 8:42 AM". Without one, the snapshot's
+ * planned window ("Expected between ...") stays.
+ */
+export function etaWording(s, live, t) {
+  const plan = { eta: s.eta || '', etaLabel: s.eta ? 'Estimated arrival' : '', etaNote: '', etaState: 'plan', etaLive: false };
+  if (!live || s.status !== 'planned') return plan;
+  if (live.doneAt) return { eta: `Done at ${clockText(live.doneAt, live.timeZone)}`, etaLabel: 'Today', etaNote: '', etaState: 'done', etaLive: true };
+  if (live.onSite) return { eta: 'Crew is at your property', etaLabel: 'Right now', etaNote: '', etaState: 'onSite', etaLive: true };
+  const min = Math.round((live.arrival - t) / 60_000);
+  const around = clockText(live.arrival, live.timeZone);
+  const eta = min <= 1 ? `Arriving any minute · around ${around}` : `Arriving in about ${minutesText(min)} · around ${around}`;
+  const lo = clockText(live.windowStart, live.timeZone), hi = clockText(live.windowEnd, live.timeZone);
+  return { eta, etaLabel: 'Estimated arrival', etaNote: `Live from the crew's phone. Most likely between ${lo} and ${hi}.`, etaState: 'onTheWay', etaLive: true };
+}
+
+/** "3 stops before yours." / "You are next." (the website tracker says "before your house" and "You're next."). */
+export function aheadText(view, embed) {
+  if (!Number.isInteger(view.stopsAhead) || view.status !== 'planned' || view.etaState === 'onSite' || view.etaState === 'done') return '';
+  if (view.stopsAhead === 0) return embed ? "You're next." : 'You are next.';
+  return `${view.stopsAhead} ${view.stopsAhead === 1 ? 'stop' : 'stops'} ${embed ? 'before your house.' : 'before yours.'}`;
+}
 
 const SECURITY_HEADERS = {
   'Cache-Control': 'no-store',
@@ -114,6 +160,9 @@ export function createPortal(config, deps = {}) {
   let state = { snapshots: {}, requests: [] };
   // Truck positions are short-lived, so they live in memory only and are never saved to disk.
   const trucks = new Map();            // label -> { label, latitude, longitude, updatedAt }
+  // Live arrival times from crew phones, also in memory only: page token -> (truck label -> entry). Each phone sends the
+  // stops on its own route, so a property's time comes from the crew whose route holds it.
+  const etas = new Map();
   const assets = new Map();
   for (const [name, type] of Object.entries(ASSET_TYPES)) {
     try { assets.set(name, { type, body: fs.readFileSync(new URL(`./assets/${name}`, import.meta.url)) }); } catch { /* the page then simply has no map */ }
@@ -229,36 +278,66 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
   const cleanSite = (c) => (validCoord(c) ? { latitude: round(c.latitude, 3), longitude: round(c.longitude, 3) } : null);   // about 100 m: the property, not the doorstep
   const cleanWeather = (w) => (w && typeof w === 'object' ? { summary: cleanText(w.summary, 160), alerts: (Array.isArray(w.alerts) ? w.alerts : []).slice(0, 3).map((a) => cleanText(a, 120)).filter(Boolean) } : null);
 
+  /** The live arrival entry to show for a page: done beats on site beats on the way, then the earliest arrival. Only fresh
+   *  entries count, and only ones sent after the snapshot was published for the same day's work (a new storm or day starts clean). */
+  function liveEta(token, s, t) {
+    const per = etas.get(token);
+    if (!per) return null;
+    let best = null;
+    const rank = (e) => (e.doneAt ? 0 : e.onSite ? 1 : 2);
+    for (const [label, e] of per) {
+      if (t - e.updatedAt > ETA_FRESH_MS || e.stormId !== s.stormId) { per.delete(label); continue; }
+      if (!best || rank(e) < rank(best) || (rank(e) === rank(best) && (e.doneAt ? e.doneAt > best.doneAt : e.arrival < best.arrival))) best = e;
+    }
+    if (per.size === 0) etas.delete(token);
+    return best;
+  }
+
   /** What the page and the live updates show. Trucks appear only for a property that is waiting for service, and only while the position is fresh. */
   function liveView(token) {
     const s = state.snapshots[token];
     const t = now();
     const live = [...trucks.values()].filter((x) => t - x.updatedAt <= TRUCK_FRESH_MS);
     const age = (x) => Math.max(0, Math.round((t - x.updatedAt) / 1000));
+    const eta = liveEta(token, s, t);
+    const words = etaWording(s, eta, t);
+    // A crew phone that saw the visit finish says so at once; the next snapshot from the app agrees.
+    const status = words.etaState === 'done' ? 'done' : s.status;
+    let stopsAhead = Number.isInteger(s.stopsAhead) ? s.stopsAhead : null;
+    if (words.etaState === 'onTheWay') stopsAhead = eta.stopsAhead;
+    if (words.etaState === 'onSite' || words.etaState === 'done') stopsAhead = null;
     return {
-      status: s.status, statusText: statusTextOf(s), eta: s.eta || '', stopsAhead: Number.isInteger(s.stopsAhead) ? s.stopsAhead : null,
+      status, statusText: status === s.status ? statusTextOf(s) : statusTextOf({ ...s, status }), ...words, stopsAhead,
       site: s.siteLocation || null,
       // ageSeconds lets the page say "seen 2 min ago" instead of showing an old position as if it were live.
-      trucks: s.status === 'planned' ? live.map((x) => ({ label: x.label, latitude: x.latitude, longitude: x.longitude, ageSeconds: age(x) })) : [],
+      trucks: status === 'planned' ? live.map((x) => ({ label: x.label, latitude: x.latitude, longitude: x.longitude, ageSeconds: age(x) })) : [],
       weather: s.weather || null, updatedAt: s.updatedAt,
     };
+  }
+
+  /** The arrival lines of the client page and the website tracker, filled the same way `portal.js` fills them on each poll. */
+  function etaHtml(view, embed) {
+    const hide = (on) => (on ? '' : ' style="display:none"');
+    return `<p class="small etalabel" id="etalabel"${hide(view.eta)}>${escapeHtml(view.etaLabel)}</p><p id="eta"${hide(view.eta)}>${escapeHtml(view.eta)}</p>`
+      + `<p class="small" id="etanote"${hide(view.etaNote)}>${escapeHtml(view.etaNote)}</p>`
+      + `<p${embed ? '' : ' class="small"'} id="ahead" aria-live="polite">${escapeHtml(aheadText(view, embed))}</p>`;
   }
   const jsonForScript = (o) => JSON.stringify(o).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, ' ');
 
   function renderClientPage(token, sentFlag) {
     const s = state.snapshots[token];
     const mine = state.requests.filter((r) => r.token === token && r.stormId === s.stormId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5);
-    const statusClass = s.status === 'done' ? 'done' : s.status === 'skipped' ? 'skipped' : '';
     let html = `<div class="card"><p class="small">${escapeHtml(s.company)}</p><h1>${escapeHtml(s.label)}</h1>`;
     if (s.stormName) html += `<p>${escapeHtml(s.stormName)}${s.expected ? ': ' + escapeHtml(s.expected) : ''}</p>`;
-    html += `<p><span class="status ${statusClass}" id="status">${escapeHtml(statusTextOf(s))}</span></p>`;
+    const view = liveView(token);
+    const statusClass = view.status === 'done' ? 'done' : view.status === 'skipped' ? 'skipped' : '';
+    html += `<p><span class="status ${statusClass}" id="status">${escapeHtml(view.statusText)}</span></p>`;
     if (s.detail) html += `<p>${escapeHtml(s.detail)}</p>`;
-    html += `<p class="small etalabel" id="etalabel"${s.eta ? '' : ' style="display:none"'}>${s.eta ? 'Estimated arrival' : ''}</p><p id="eta"${s.eta ? '' : ' style="display:none"'}>${s.eta ? escapeHtml(s.eta) : ''}</p><p class="small" id="ahead"></p>`;
+    html += etaHtml(view, false);
     html += `<p>${s.canRequest ? '<a class="btn" href="#ask">Request service</a>' : ''}<a class="btn alt" href="#thanks">Say thanks</a></p>`;
     if (s.summary) html += `<p class="small">${escapeHtml(s.summary)}</p>`;
     // The script rewrites the time in the reader's own time zone; without scripts it stays in UTC, and says so.
     html += `<p class="small">Updated <span id="updated">${escapeHtml(new Date(s.updatedAt).toUTCString())}</span>. Forecasts can change.</p></div>`;
-    const view = liveView(token);
     if (view.site && assets.has('leaflet.js')) {
       html += '<div class="card"><h2>Where is the truck?</h2><div id="map" role="img" aria-label="Map showing your property and the truck"></div><p class="small" id="mapnote"></p></div>';
     }
@@ -323,7 +402,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     return page(`${label}`, inner, { head: '' });
   }
 
-  const embed = createEmbed({ config, getState: () => state, page, escapeHtml, jsonForScript, liveView, ipAllowed, now, readBody, clientIp, securityHeaders: SECURITY_HEADERS,
+  const embed = createEmbed({ config, getState: () => state, page, escapeHtml, jsonForScript, liveView, etaHtml, ipAllowed, now, readBody, clientIp, securityHeaders: SECURITY_HEADERS,
     payReasons: PAY_REASONS, hasMap: () => assets.has('leaflet.js') });
 
   // ---- public pages for the App Store listing: no token, no client data, safe to index
@@ -375,6 +454,47 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
       for (const x of stale) trucks.delete(x.label);
     }
     sendJson(res, 200, { stored: incoming.length });
+  }
+
+  /**
+   * Live arrival times from a crew phone that is sharing its position: { source, timeZone, clear, sites: { <page token>:
+   * { arrival, windowStart, windowEnd, stopsAhead, onSite, doneAt } } }, times in milliseconds since 1970. Same token as
+   * the trucks. Only pages already in a published snapshot are taken (others are counted as ignored, never created), each
+   * entry is kept under the phone's truck label (`source`), and `clear` first drops everything that phone sent before
+   * (its route changed, or it stopped sharing). Kept in memory only.
+   */
+  async function putEta(req, res) {
+    const body = await jsonBody(req, res); if (body === undefined) return;
+    if (!body || typeof body !== 'object' || (body.sites !== undefined && (typeof body.sites !== 'object' || body.sites === null || Array.isArray(body.sites)))) {
+      return sendJson(res, 400, { error: 'sites must be an object keyed by page token' });
+    }
+    const entries = Object.entries(body.sites || {});
+    if (entries.length > config.maxSites) return sendJson(res, 400, { error: `at most ${config.maxSites} sites` });
+    const source = cleanText(body.source, 24) || 'Truck';
+    const timeZone = cleanTimeZone(body.timeZone);
+    const t = now();
+    const near = (v) => Number.isFinite(v) && Math.abs(v - t) <= 24 * HOUR;
+    const next = [];
+    let ignored = 0;
+    for (const [token, e] of entries) {
+      if (!e || typeof e !== 'object') return sendJson(res, 400, { error: 'each site needs an arrival time' });
+      const doneAt = e.doneAt === undefined || e.doneAt === null ? null : e.doneAt;
+      if (doneAt !== null && !(near(doneAt) && doneAt <= t + 60_000)) return sendJson(res, 400, { error: 'doneAt must be a recent time in milliseconds' });
+      if (doneAt === null && !(near(e.arrival) && near(e.windowStart) && near(e.windowEnd))) return sendJson(res, 400, { error: 'arrival, windowStart and windowEnd must be times in milliseconds within a day' });
+      if (!TOKEN_RE.test(token) || !state.snapshots[token]) { ignored++; continue; }     // never makes a page
+      const arrival = doneAt ?? e.arrival;
+      next.push([token, { arrival, windowStart: doneAt ?? Math.min(e.windowStart, arrival), windowEnd: doneAt ?? Math.max(e.windowEnd, arrival),
+        stopsAhead: Number.isInteger(e.stopsAhead) && e.stopsAhead >= 0 && e.stopsAhead <= 500 ? e.stopsAhead : null,
+        onSite: doneAt === null && e.onSite === true, doneAt, timeZone, stormId: state.snapshots[token].stormId, updatedAt: t }]);
+    }
+    if (body.clear === true) for (const [token, per] of [...etas]) { per.delete(source); if (per.size === 0) etas.delete(token); }
+    for (const [token, entry] of next) {
+      if (!etas.has(token)) etas.set(token, new Map());
+      const per = etas.get(token);
+      per.set(source, entry);
+      if (per.size > MAX_TRUCKS) per.delete([...per].sort((a, b) => a[1].updatedAt - b[1].updatedAt)[0][0]);   // never grow without bound
+    }
+    sendJson(res, 200, { stored: next.length, ignored });
   }
 
   async function putSnapshot(req, res) {
@@ -588,6 +708,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
         if (!isOwner(req)) return sendJson(res, 401, { error: 'Missing or invalid token' });
         if (req.method === 'PUT' && path === '/v1/portal/snapshot') return await putSnapshot(req, res);
         if (req.method === 'PUT' && path === '/v1/portal/trucks') return await putTrucks(req, res);
+        if (req.method === 'PUT' && path === '/v1/portal/eta') return await putEta(req, res);
         if (req.method === 'GET' && path === '/v1/portal/requests') return getRequests(req, res, url);
         if (req.method === 'POST' && path === '/v1/portal/decisions') return await postDecision(req, res);
         if (req.method === 'POST' && path === '/v1/send/email') return await sendEmail(req, res);
