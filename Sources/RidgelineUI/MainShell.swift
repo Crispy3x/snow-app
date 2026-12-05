@@ -357,7 +357,7 @@ private struct SideMenu: View {
     private var workspace: String {
         guard model.data.isOwnerSession else { return "TEAM MEMBER" }
         switch model.subscriptionState {
-        case .active(let tier): return tier == .max ? "MAX WORKSPACE" : "PRO WORKSPACE"
+        case .active(let tier): return "\(tier.displayName.uppercased()) WORKSPACE"
         case .trial: return "FREE TRIAL"
         case .expired: return "TRIAL ENDED"
         }

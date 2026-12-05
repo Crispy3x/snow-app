@@ -23,7 +23,7 @@ final class TeamJobsTests: XCTestCase {
                             password: password, now: now, iterations: 2, using: &g)
     }
 
-    func testProLimitsEmployeesToFiveAndMaxToTwentyFive() throws {
+    func testPlanEmployeeLimits() throws {
         var d = AppData()
         d.profile.chosenPlan = .pro
         var g = SeededGenerator(state: 1)
@@ -32,9 +32,12 @@ final class TeamJobsTests: XCTestCase {
         XCTAssertEqual(d.logins.count, 5)                                                // nothing half-added
         d.profile.chosenPlan = .max
         XCTAssertNoThrow(try add(&d, "Sixth", using: &g))
-        XCTAssertEqual(d.employeeLimit, 25)
+        XCTAssertEqual(d.employeeLimit, 15)
         d.subscription = Subscription(trialStart: nil, plan: .pro)       // a paid plan wins over the chosen one
         XCTAssertEqual(d.employeeLimit, 5)
+        d.subscription = Subscription(trialStart: nil, plan: .solo)      // Solo is one crew phone, so nobody else fits
+        XCTAssertEqual(d.employeeLimit, 1)
+        XCTAssertThrowsError(try add(&d, "Seventh", using: &g)) { XCTAssertEqual($0 as? TeamError, .limitReached(limit: 1)) }
     }
 
     func testEmptyNameRejectedAndNameTrimmed() throws {
@@ -379,7 +382,7 @@ final class TeamJobsTests: XCTestCase {
         var a = OnboardingAnswers(); a.businessName = "Ridge Plow"; a.plan = .max
         try d.finishOnboarding(a, now: now)
         XCTAssertEqual(d.profile.chosenPlan, .max)
-        XCTAssertEqual(d.employeeLimit, 25)
+        XCTAssertEqual(d.employeeLimit, 15)
     }
 }
 

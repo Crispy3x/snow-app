@@ -19,9 +19,9 @@ public enum Tutorials {
                 TutorialStep(id: "clients", icon: "person.crop.circle.badge.plus", title: "Add clients and jobs",
                              body: "Use New Client and New Job on Home. Clients can also ask for service from their own private page, and it lands in Requests."),
                 TutorialStep(id: "team", icon: "person.2.fill", title: "Build your team",
-                             body: "Open the menu, choose Business, then Team. Add people, give each a username and password and a role, and choose what they can see. Pro includes up to \(TeamRules.employeeLimit(for: .pro)) employees and Max up to \(TeamRules.employeeLimit(for: .max))."),
+                             body: "Open the menu, choose Business, then Team. Add people, give each a username and password and a role, and choose what they can see. Solo includes \(TeamRules.employeeLimit(for: .solo)) employee, Pro up to \(TeamRules.employeeLimit(for: .pro)) and Max up to \(TeamRules.employeeLimit(for: .max))."),
                 TutorialStep(id: "trial", icon: "gift.fill", title: "\(Pricing.trialDays) days free",
-                             body: "Everything is unlocked for \(Pricing.trialDays) days. Pick Pro or Max before the trial ends. You pay for the plan. Your employees never pay."),
+                             body: "Everything is unlocked for \(Pricing.trialDays) days. Pick Solo, Pro or Max before the trial ends. You pay for the plan. Your employees never pay."),
             ]
         case .employee:
             return [

@@ -2,41 +2,57 @@ import XCTest
 @testable import RidgelineCore
 
 final class PricingTests: XCTestCase {
-    func testProMonthlyTotals() {
-        XCTAssertEqual(Pricing.monthly(.pro, crews: 1), Money(dollars: 29))
-        XCTAssertEqual(Pricing.monthly(.pro, crews: 3), Money(dollars: 67))
-        XCTAssertEqual(Pricing.monthly(.pro, crews: 5), Money(dollars: 105))
-        XCTAssertEqual(Pricing.monthly(.pro, crews: 10), Money(dollars: 165))
+    func testListPrices() {
+        XCTAssertEqual(Pricing.monthly(.solo), Money(cents: 2_999))
+        XCTAssertEqual(Pricing.monthly(.pro), Money(cents: 6_499))
+        XCTAssertEqual(Pricing.monthly(.max), Money(cents: 14_999))
+        XCTAssertEqual(Pricing.annualTotal(.solo), Money(cents: 29_999))
+        XCTAssertEqual(Pricing.annualTotal(.pro), Money(cents: 64_999))
+        XCTAssertEqual(Pricing.annualTotal(.max), Money(cents: 149_999))
+        XCTAssertEqual(Pricing.price(.pro, period: .monthly), Money(cents: 6_499))
+        XCTAssertEqual(Pricing.price(.pro, period: .annual), Money(cents: 64_999))
     }
 
-    func testMaxMonthlyTotals() {
-        XCTAssertEqual(Pricing.monthly(.max, crews: 1), Money(dollars: 79))
-        XCTAssertEqual(Pricing.monthly(.max, crews: 3), Money(dollars: 137))
-        XCTAssertEqual(Pricing.monthly(.max, crews: 5), Money(dollars: 195))
-        XCTAssertEqual(Pricing.monthly(.max, crews: 10), Money(dollars: 290))
-    }
-
-    func testAnnualIsTwentyPercentOff() {
-        XCTAssertEqual(Pricing.annualPerMonth(.pro, crews: 10), Money(dollars: 132))
-        XCTAssertEqual(Pricing.annualPerMonth(.max, crews: 10), Money(dollars: 232))
-        XCTAssertEqual(Pricing.annualPerMonth(.pro, crews: 1), Money(cents: 2320))
-        XCTAssertEqual(Pricing.annualTotal(.pro, crews: 10), Money(dollars: 1584))
-    }
-
-    func testCrewsBelowOneTreatedAsOne() {
-        XCTAssertEqual(Pricing.monthly(.pro, crews: 0), Money(dollars: 29))
-        XCTAssertEqual(Pricing.monthly(.max, crews: -3), Money(dollars: 79))
-    }
-
-    func testPriceIsMonotonicInCrews() {
+    func testYearlyIsAboutTwoMonthsFree() {
         for tier in PlanTier.allCases {
-            var last = Money.zero
-            for n in 1...30 {
-                let p = Pricing.monthly(tier, crews: n)
-                XCTAssertGreaterThan(p, last)
-                last = p
-            }
+            let twelve = Pricing.monthly(tier) * 12
+            let ten = Pricing.monthly(tier) * 10
+            XCTAssertLessThan(Pricing.annualTotal(tier), twelve)
+            XCTAssertLessThanOrEqual(Pricing.annualTotal(tier) - ten, Money(dollars: 1))
+            XCTAssertEqual(Pricing.annualPerMonth(tier), Money(cents: Pricing.annualTotal(tier).cents / 12))
         }
+        XCTAssertEqual(Pricing.annualPerMonth(.max), Money(cents: 12_499))
+    }
+
+    func testBiggerPlansCostMoreAndAllowMorePhones() {
+        let tiers = PlanTier.allCases.sorted()
+        XCTAssertEqual(tiers, [.solo, .pro, .max])
+        for (a, b) in zip(tiers, tiers.dropFirst()) {
+            XCTAssertLessThan(Pricing.monthly(a), Pricing.monthly(b))
+            XCTAssertLessThan(TeamRules.employeeLimit(for: a), TeamRules.employeeLimit(for: b))
+        }
+        XCTAssertEqual(TeamRules.employeeLimit(for: .solo), 1)
+        XCTAssertEqual(TeamRules.employeeLimit(for: .pro), 5)
+        XCTAssertEqual(TeamRules.employeeLimit(for: .max), 15)
+        XCTAssertEqual(Pricing.fleetMinimumPerExtraPhone, Money(dollars: 8))
+    }
+
+    func testSoloUnlocksEverythingButMaxFeatures() {
+        let solo = Subscription(trialStart: nil, plan: .solo)
+        let pro = Subscription(trialStart: nil, plan: .pro)
+        let max = Subscription(trialStart: nil, plan: .max)
+        for f in Feature.allCases {
+            let needsMax = Entitlements.requiredTier(for: f) == .max
+            XCTAssertEqual(solo.canUse(f, now: Date()), !needsMax, f.rawValue)
+            XCTAssertEqual(pro.canUse(f, now: Date()), !needsMax, f.rawValue)
+            XCTAssertTrue(max.canUse(f, now: Date()), f.rawValue)
+        }
+    }
+
+    func testSoloStoreProducts() {
+        XCTAssertEqual(StoreProducts.id(.solo, annual: false), "com.supperwise.app.solo.monthly")
+        XCTAssertEqual(StoreProducts.id(.solo, annual: true), "com.supperwise.app.solo.annual")
+        XCTAssertEqual(StoreProducts.plan(for: "com.supperwise.app.solo.annual")?.tier, .solo)
     }
 
     func testMoneyFormatting() {

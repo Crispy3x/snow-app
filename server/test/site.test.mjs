@@ -49,3 +49,20 @@ test('only the listed images are served; other methods and paths are refused', a
   assert.equal((await fetch(`${s.base}/health`)).status, 200);           // the routing server still answers
   assert.equal((await fetch(`${s.base}/privacy`)).status, 200);          // legal pages still come from portal.mjs
 });
+
+test('the pricing page lists Solo, Pro, Max and a Fleet quote', async (t) => {
+  const { createSite: make } = await import('../site.mjs');
+  const http = await import('node:http');
+  const site = make({ supportEmail: 'help@ridgelineops.app' });
+  const server = http.createServer((req, res) => site.handle(req, res));
+  await new Promise((r) => server.listen(0, r));
+  t.after(() => server.close());
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/pricing`);
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  for (const s of ['$29.99', '$64.99', '$149.99', '$299.99', '$649.99', '$1,499.99', 'Request a quote', 'mailto:help@ridgelineops.app', 'aria-current="page"']) {
+    assert.ok(html.includes(s), s);
+  }
+  assert.ok(!/<script(?![^>]*src=)/.test(html), 'no inline scripts');
+  assert.ok(site.matches('/pricing/'));
+});

@@ -112,7 +112,7 @@ struct SubscriptionView: View {
     private var statusText: String {
         switch model.subscriptionState {
         case .trial(let days): return "Free trial, \(days) day\(days == 1 ? "" : "s") left"
-        case .active(let t): return t == .max ? "Max plan" : "Pro plan"
+        case .active(let t): return "\(t.displayName) plan"
         case .expired: return "Trial ended"
         }
     }
@@ -120,7 +120,7 @@ struct SubscriptionView: View {
     private var badge: String {
         switch model.subscriptionState {
         case .trial: return "Free trial"
-        case .active(let t): return t == .max ? "Max" : "Pro"
+        case .active(let t): return t.displayName
         case .expired: return "Trial ended"
         }
     }
@@ -134,12 +134,17 @@ struct SubscriptionView: View {
                  "Time clock and timesheets", "Proof of service photos for every visit",
                  "AI assistant for invoices, jobs and routes",
                  "With your own Ridgeline server: client pages with a live truck map, arrival times, requests, thank-you messages and tips, and invoices sent by email",
-                 "Employees never pay: up to \(TeamRules.employeeLimit(for: tier)) on this plan"]
+                 employeeLine]
         if tier == .max { f += ["Custom permissions for each person"] }
         return f
     }
 
-    private var planName: String { "Ridgeline Ops \(tier == .max ? "Max" : "Pro")" }
+    private var employeeLine: String {
+        let n = TeamRules.employeeLimit(for: tier)
+        return "Employees never pay: \(n == 1 ? "1 crew phone" : "up to \(n) crew phones") on this plan, office seats free"
+    }
+
+    private var planName: String { "Ridgeline Ops \(tier.displayName)" }
 
     var body: some View {
         let tint = Theme.accent(model.data.profile.accentColor)
@@ -164,7 +169,7 @@ struct SubscriptionView: View {
                     .font(.title3).foregroundStyle(.secondary)
                 Card {
                     VStack(alignment: .leading, spacing: 16) {
-                        PillChoice(options: [(PlanTier.pro, "Pro", nil), (PlanTier.max, "Max", nil)], selection: $tier)
+                        PillChoice(options: PlanTier.allCases.map { (value: $0, title: $0.displayName, icon: String?.none) }, selection: $tier)
                         PillChoice(options: [(false, "Monthly", nil), (true, "Yearly", nil)], selection: $annual)
                         purchaseArea
                         CapsLabel(text: "Everything included")
@@ -177,6 +182,8 @@ struct SubscriptionView: View {
                         }
                     }
                 }
+                Text("More than \(TeamRules.employeeLimit(for: .max)) crew phones? Ask for a Fleet quote at ridgelineops.app.")
+                    .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                 legalLinks
             }
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 110)

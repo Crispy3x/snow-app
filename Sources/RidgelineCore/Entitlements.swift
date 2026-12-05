@@ -6,11 +6,12 @@ import Foundation
 ///
 /// What Max adds over Pro today, and where it is enforced:
 /// - custom permissions for each person: `rolesAndReports` (the Team screen checks it)
-/// - more employees: `TeamRules.employeeLimit(for:)` (5 on Pro, 25 on Max)
+/// - more employees: `TeamRules.employeeLimit(for:)` (1 on Solo, 5 on Pro, 15 on Max)
+/// Solo and Pro unlock the same features; they differ only in how many employees they allow.
 /// `stormAutomation` is still marked Max but there is no automatic storm dispatch yet, so no screen may advertise it.
 /// Route planning (`routeOptimizer`) is in every plan: no screen has ever locked it and Pro's list offers it.
 public enum Feature: String, CaseIterable, Codable, Sendable {
-    // Pro
+    // Every plan (Solo and up)
     case crm, scheduling, quotesAndInvoices, offlineCrewApp, timeClock, proofOfService
     case snowBilling, basicRouteOrdering, customerNotices, routeOptimizer
     // Max
@@ -22,7 +23,7 @@ public enum Entitlements {
         switch feature {
         case .crm, .scheduling, .quotesAndInvoices, .offlineCrewApp, .timeClock, .proofOfService,
              .snowBilling, .basicRouteOrdering, .customerNotices, .routeOptimizer:
-            return .pro
+            return .solo
         case .stormAutomation, .rolesAndReports:
             return .max
         }
@@ -62,7 +63,7 @@ public struct Subscription: Equatable, Codable, Sendable {
     public func canUse(_ feature: Feature, now: Date) -> Bool {
         switch state(now: now) {
         case .trial: return true
-        case .active(let tier): return tier == .max || Entitlements.requiredTier(for: feature) == .pro
+        case .active(let tier): return tier >= Entitlements.requiredTier(for: feature)
         case .expired: return false
         }
     }

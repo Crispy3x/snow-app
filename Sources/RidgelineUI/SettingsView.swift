@@ -350,7 +350,7 @@ struct SettingsView: View {
         CardGroup(title: "Plan", footer: "Pick or change your plan under Subscription and plan, at the top of Settings.") {
             switch model.subscriptionState {
             case .trial(let days): Text("Free trial, \(days) day\(days == 1 ? "" : "s") left. All features unlocked.")
-            case .active(let tier): Text("Plan: \(tier == .pro ? "Pro" : "Max")")
+            case .active(let tier): Text("Plan: \(tier.displayName)")
             case .expired: Text("Your free trial ended. Pick a plan to keep every feature.")
             }
         }

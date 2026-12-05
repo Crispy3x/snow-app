@@ -65,7 +65,7 @@ final class PurchaseStore {
         do {
             try await AppStore.sync()
             let plan = await refreshEntitlements()
-            message = plan == nil ? "No active plan was found for this Apple ID." : "Your \(plan == .max ? "Max" : "Pro") plan is restored."
+            message = plan.map { "Your \($0.displayName) plan is restored." } ?? "No active plan was found for this Apple ID."
         } catch {
             message = "Could not reach the App Store. Try again."
         }
@@ -85,7 +85,7 @@ final class PurchaseStore {
         var best: PlanTier?
         for await result in StoreKit.Transaction.currentEntitlements {
             guard case .verified(let t) = result, t.revocationDate == nil, let plan = StoreProducts.plan(for: t.productID) else { continue }
-            if plan.tier == .max || best == nil { best = plan.tier }
+            if best.map({ plan.tier > $0 }) ?? true { best = plan.tier }
         }
         onEntitlement?(best)
         return best

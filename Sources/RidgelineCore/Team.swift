@@ -131,8 +131,9 @@ public enum TeamRules {
     /// How many employees each plan allows. The owner and free office seats are not counted here.
     public static func employeeLimit(for tier: PlanTier) -> Int {
         switch tier {
+        case .solo: return 1
         case .pro: return 5
-        case .max: return 25
+        case .max: return 15
         }
     }
 

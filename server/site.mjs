@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'site');
 const IMAGES = ['home', 'route', 'storm', 'invoice', 'assistant', 'tracker'];
-const PAGES = new Set(['/', '/features', '/tracker', '/track']);
+const PAGES = new Set(['/', '/features', '/tracker', '/pricing', '/track']);
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -125,27 +125,38 @@ footer a{color:var(--muted);text-decoration:none}footer a:hover{color:var(--ink)
 /* page heads */
 .pagehead{padding:88px 0 40px;text-align:center;background:radial-gradient(800px 420px at 50% 0%,#e3edfb,rgba(227,237,251,0) 70%)}
 .pagehead h1{font-size:clamp(40px,5.6vw,64px);margin-bottom:18px}.pagehead .lead{margin:0 auto 30px}
+.plans{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin-top:48px;align-items:stretch}
+.plan{display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:24px;padding:30px 26px;box-shadow:var(--shadow);text-align:left;position:relative}
+.plan.pop{border:2px solid var(--blue2);box-shadow:0 20px 50px rgba(37,99,235,.18)}
+.plan .tag{position:absolute;top:-14px;left:26px;background:var(--blue2);color:#fff;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:6px 12px;border-radius:999px}
+.plan h3{margin:0 0 6px;font-size:22px}.plan .for{color:var(--muted);margin:0;font-size:15px;min-height:44px}
+.price{display:flex;align-items:baseline;gap:6px;margin:22px 0 4px;white-space:nowrap}.price b{font-size:42px;letter-spacing:-.04em;line-height:1}.price span{color:var(--muted);font-weight:500}
+.yearly{color:var(--muted);font-size:14px;margin:0 0 22px;min-height:42px}.yearly strong{color:#15803d;font-weight:600}
+.plan .ticks{margin:0 0 26px;flex:1}.plan .ticks li{font-size:15px;margin:10px 0}
+.plan .btn{width:100%}
+.fine{color:var(--muted);font-size:14px;margin:28px auto 0;max-width:46em}
 .track{padding:56px 0 88px;background:radial-gradient(700px 380px at 50% 0%,#e3edfb,rgba(227,237,251,0) 70%)}
 .track .wrap{max-width:560px}.track .frame{border-radius:28px;background:#fff;border:1px solid var(--line);box-shadow:0 20px 60px rgba(16,24,40,.12);padding:6px;overflow:hidden}
 .track h1{font-size:clamp(34px,6vw,48px);text-align:center;margin:0 0 10px}.track .lead{text-align:center;margin:0 auto 30px;font-size:18px}
 .track .help{margin-top:24px;text-align:center;color:var(--muted);font-size:15px}
+@media (max-width:1100px){.plans{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:980px){.links,.right .txt{display:none}.menu{display:block}.hero .wrap,.row{grid-template-columns:1fr;gap:40px}.row.flip>.media{order:0}.g4{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr}.fgrid{grid-template-columns:1fr 1fr}}
-@media (max-width:600px){.wrap{padding:0 18px}.nav .wrap{height:66px}.right .btn.dark{display:none}section{padding:72px 0}.hero{padding:48px 0 56px}.g4{grid-template-columns:1fr}.btn.grad{width:100%}.phone{width:290px}.fgrid{grid-template-columns:1fr}}
+@media (max-width:600px){.wrap{padding:0 18px}.nav .wrap{height:66px}.right .btn.dark{display:none}section{padding:72px 0}.hero{padding:48px 0 56px}.g4{grid-template-columns:1fr}.btn.grad{width:100%}.phone{width:290px}.fgrid{grid-template-columns:1fr}.plans{grid-template-columns:1fr}}
 `;
 
 function nav(active) {
   const l = (href, label) => `<a href="${href}"${active === href ? ' aria-current="page"' : ''}>${label}</a>`;
   return `<header class="nav"><div class="wrap"><a class="brand" href="/">${LOGO}Ridgeline Ops</a>
-<nav class="links" aria-label="Main">${l('/features', 'Features')}${l('/tracker', 'Client tracker')}${l('/support', 'Support')}</nav>
+<nav class="links" aria-label="Main">${l('/features', 'Features')}${l('/tracker', 'Client tracker')}${l('/pricing', 'Pricing')}${l('/support', 'Support')}</nav>
 <div class="right"><a class="txt" href="/track">Track my service</a><a class="btn dark" href="/#download">Start 14 day free trial</a>
 <details class="menu"><summary aria-label="Menu"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary>
-<div class="panel">${l('/features', 'Features')}${l('/tracker', 'Client tracker')}<a href="/track">Track my service</a><a href="/support">Support</a><a href="/#download">Start free trial</a></div></details></div></div></header>`;
+<div class="panel">${l('/features', 'Features')}${l('/tracker', 'Client tracker')}${l('/pricing', 'Pricing')}<a href="/track">Track my service</a><a href="/support">Support</a><a href="/#download">Start free trial</a></div></details></div></div></header>`;
 }
 
 function footer() {
   return `<footer><div class="wrap"><div class="fgrid">
 <div><a class="brand" href="/">${LOGO}Ridgeline Ops</a><p style="max-width:28em;margin-top:14px">The business app for snow removal and lawn care companies. Routes, storms, invoices, crews and a live tracker for your clients.</p></div>
-<div><h4>Product</h4><ul><li><a href="/features">Features</a></li><li><a href="/tracker">Client tracker</a></li><li><a href="/track">Track my service</a></li></ul></div>
+<div><h4>Product</h4><ul><li><a href="/features">Features</a></li><li><a href="/tracker">Client tracker</a></li><li><a href="/pricing">Pricing</a></li><li><a href="/track">Track my service</a></li></ul></div>
 <div><h4>Company</h4><ul><li><a href="/support">Support</a></li><li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li></ul></div>
 </div><div class="legal">© ${new Date().getFullYear()} Ridgeline Ops. Apple, the Apple logo and iPhone are trademarks of Apple Inc.</div></div></footer>`;
 }
@@ -204,7 +215,7 @@ function home(config) {
 <details><summary>Do my employees have to pay?</summary><p>No. You pay for your business. Employees sign in on their own phones with the login you make for them, and you choose what each one can see.</p></details>
 <details><summary>Do my clients need an app?</summary><p>No. Clients open the tracker on this website or on yours, and sign in with their email and house number. You can also send each client a private link.</p></details>
 <details><summary>Where is my data kept?</summary><p>Your business records are saved on your own iPhone, iPad or Mac. Only what the client tracker needs is sent to the server. Read the <a href="/privacy">privacy policy</a>.</p></details>
-<details><summary>How long is the free trial?</summary><p>14 days with every feature unlocked. Nothing is charged until you choose a plan.</p></details>
+<details><summary>How long is the free trial?</summary><p>14 days with every feature unlocked. Nothing is charged until you choose a plan. Plans start at $29.99 a month: <a href="/pricing">see pricing</a>.</p></details>
 </div></div></section>
 <div class="sp"></div>${cta(config)}`;
   return layout({ title: 'Ridgeline Ops · Business app for snow removal & lawn care', description: 'Routes, storms, invoices, crews and a live client tracker for snow removal and lawn care businesses.', body, active: '/', canonical: config.publicUrl ? `${config.publicUrl}/` : '' });
@@ -274,6 +285,62 @@ ${row({ img: 'tracker', alt: 'Client tracker', eyebrow: 'What clients see', titl
   return layout({ title: 'Client tracker · Ridgeline Ops', description: 'A live tracker for snow removal clients: truck on the map, arrival time, stops before their house, tips and reviews.', body, active: '/tracker', canonical: config.publicUrl ? `${config.publicUrl}/tracker` : '' });
 }
 
+/** List prices. They must match Pricing.swift and App Store Connect. */
+export const PLANS = [
+  { id: 'solo', name: 'Solo', for: 'For the owner-operator running their own route.', monthly: '29.99', yearly: '299.99', phones: '1 crew phone',
+    items: ['Routes, storms, quotes and invoices', 'Unlimited clients and jobs', 'Live client tracker', 'Office seats free'] },
+  { id: 'pro', name: 'Pro', for: 'For a growing crew with a few trucks.', monthly: '64.99', yearly: '649.99', phones: 'Up to 5 crew phones', popular: true,
+    items: ['Everything in Solo', 'Crew logins on their own phones', 'Time clock and timesheets for the team', 'Office seats free'] },
+  { id: 'max', name: 'Max', for: 'For bigger operations that want more control.', monthly: '149.99', yearly: '1,499.99', phones: 'Up to 15 crew phones',
+    items: ['Everything in Pro', 'Custom permissions for each person', 'Choose who sees pay, clients and money', 'Office seats free'] },
+];
+
+function pricing(config) {
+  const quote = config.supportEmail
+    ? `mailto:${encodeURIComponent(config.supportEmail).replace('%40', '@')}?subject=${encodeURIComponent('Ridgeline Ops Fleet quote')}`
+    : '/support';
+  const plan = (p) => `<div class="plan${p.popular ? ' pop' : ''}">${p.popular ? '<span class="tag">Most popular</span>' : ''}
+<h3>${esc(p.name)}</h3><p class="for">${esc(p.for)}</p>
+<div class="price"><b>$${esc(p.monthly)}</b><span>/month</span></div>
+<p class="yearly">or $${esc(p.yearly)} a year, <strong>2 months free</strong></p>
+${ticks([p.phones, ...p.items])}
+<a class="btn ${p.popular ? 'dark' : 'line'}" href="${esc(config.appStoreUrl || '#download')}">Start free trial</a></div>`;
+  const body = `
+<section class="pagehead" aria-labelledby="h"><div class="wrap"><span class="eyebrow">Pricing</span>
+<h1 id="h">One price for your business. <span class="accent" style="white-space:nowrap">No add&#8209;ons.</span></h1>
+<p class="lead">Pay for the business, not for each person. Office seats are free, and your crew never pays. Every plan is free for 14 days.</p></div></section>
+<section style="padding-top:8px" aria-label="Plans"><div class="wrap center">
+<div class="plans">${PLANS.map(plan).join('')}
+<div class="plan"><h3>Fleet</h3><p class="for">For companies running more than 15 trucks.</p>
+<div class="price"><b>Custom</b></div><p class="yearly">Priced for your fleet</p>
+${ticks(['16 or more crew phones', 'Everything in Max', 'A price for each extra phone', 'Billed monthly or yearly'])}
+<a class="btn line" href="${esc(quote)}">Request a quote</a></div>
+</div>
+<p class="fine">Prices in US dollars. Plans are bought in the app with your Apple ID and renew until you cancel in your iPhone settings. Taxes may apply.</p>
+</div></section>
+<section class="band center" aria-labelledby="inc"><div class="wrap"><span class="eyebrow">In every plan</span><h2 id="inc">Everything included. Nothing extra to buy.</h2>
+<p class="sub">Many field service apps charge for each user and sell extras as add-ons. Every Ridgeline Ops plan includes all of this.</p>
+<div class="grid g4">${[
+    ['route', 'Smart routes', 'Optimized stop order with Apple Maps drive times.'],
+    ['pin', 'Live client tracker', 'Truck on the map and arrival times for every client.'],
+    ['snow', 'Storm mode', 'Snowfall triggers, priority order and per-push billing.'],
+    ['invoice', 'Quotes & invoices', 'PDF invoices with your own pay links.'],
+    ['clock', 'Time clock', 'Crew hours by job, ready for payroll.'],
+    ['camera', 'Proof of service', 'Photos stamped with time, GPS and weather.'],
+    ['chart', 'Profit & expenses', 'Revenue, costs and margin by job.'],
+    ['spark', 'AI assistant', 'Ask in plain English to add jobs or create invoices.'],
+  ].map(card).join('')}</div></div></section>
+<section aria-labelledby="q"><div class="wrap center"><span class="eyebrow">Questions</span><h2 id="q">Pricing questions</h2>
+<div class="faq" style="text-align:left">
+<details><summary>What counts as a crew phone?</summary><p>Each employee who signs in on their own phone. You, the owner, and your office staff don’t count, so office seats are always free.</p></details>
+<details><summary>Can I change plans later?</summary><p>Yes. Move up or down at any time in the app. Apple adjusts the price for the rest of your billing period.</p></details>
+<details><summary>I only plow in winter. Do I have to pay all year?</summary><p>No. Choose monthly and cancel when the season ends. Your records stay on your phone, ready for next season.</p></details>
+<details><summary>Are there setup fees or contracts?</summary><p>No setup fees and no contracts. Monthly plans can be cancelled at any time.</p></details>
+</div></div></section>
+${cta(config)}`;
+  return layout({ title: 'Pricing · Ridgeline Ops', description: 'Simple pricing for snow removal and lawn care businesses. Solo $29.99, Pro $64.99, Max $149.99 a month. Office seats free, no add-ons.', body, active: '/pricing', canonical: config.publicUrl ? `${config.publicUrl}/pricing` : '' });
+}
+
 function track(config) {
   const body = `<section class="track" aria-labelledby="h"><div class="wrap">
   <h1 id="h" class="vh">Track your service</h1>
@@ -320,6 +387,7 @@ export function createSite(config = {}) {
       }
       const html = p === '/features' ? features(config)
         : p === '/tracker' ? tracker(config, originOf(req))
+        : p === '/pricing' ? pricing(config)
         : p === '/track' ? track(config)
         : home(config);
       const buf = Buffer.from(html);
@@ -329,11 +397,13 @@ export function createSite(config = {}) {
   };
 }
 
-/** PUBLIC_URL: the site's address (for links and the embed code). APP_STORE_URL: the App Store page, once the app is live. */
+/** PUBLIC_URL: the site's address (for links and the embed code). APP_STORE_URL: the App Store page, once the app is live.
+ *  SUPPORT_EMAIL: where the Fleet "Request a quote" button sends email (otherwise it opens /support). */
 export function loadSiteConfig(env = process.env) {
   let publicUrl = '';
   try { if (env.PUBLIC_URL) publicUrl = new URL(env.PUBLIC_URL).origin; } catch { /* ignored, like the portal does */ }
   let appStoreUrl = '';
   try { if (env.APP_STORE_URL && new URL(env.APP_STORE_URL).protocol === 'https:') appStoreUrl = env.APP_STORE_URL; } catch { /* not a link */ }
-  return { publicUrl, appStoreUrl };
+  const supportEmail = /^[^\s@<>"']{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,}$/.test(env.SUPPORT_EMAIL || '') ? env.SUPPORT_EMAIL : '';
+  return { publicUrl, appStoreUrl, supportEmail };
 }

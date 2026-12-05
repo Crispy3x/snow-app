@@ -12,7 +12,7 @@ struct TeamView: View {
     @State private var showInvites = false
 
     private var invited: [TeamMember] { model.data.team.filter { $0.status == .invited } }
-    private var planName: String { model.data.seatPlan == .max ? "Max" : "Pro" }
+    private var planName: String { model.data.seatPlan.displayName }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -128,7 +128,7 @@ struct AddMemberSheet: View {
         // Said on the first step, not after the name, role, username and password have all been typed.
         if model.data.employeeCount >= model.data.employeeLimit {
             return "Your plan allows up to \(model.data.employeeLimit) employees. "
-                + (model.data.seatPlan == .max ? "Switch someone off before adding another." : "Switch someone off, or move up to the Max plan, before adding another.")
+                + (model.data.seatPlan == .max ? "Switch someone off before adding another." : "Switch someone off, or move up to a bigger plan, before adding another.")
         }
         if let p = ContactValidation.phoneProblem(phone) { return p }
         if let p = ContactValidation.emailProblem(email) { return p }
@@ -539,7 +539,7 @@ struct RevenueView: View {
                         if model.data.isOwnerSession {
                             Divider().padding(.leading, 70)
                             NavigationLink { SubscriptionView().environment(\.embeddedInStack, true).circleBack() } label: {
-                                MoreRow(icon: "creditcard.fill", tint: .purple, title: "Subscription", subtitle: "Pro and Max, \(Pricing.trialDays) days free", badge: 0)
+                                MoreRow(icon: "creditcard.fill", tint: .purple, title: "Subscription", subtitle: "Solo, Pro and Max, \(Pricing.trialDays) days free", badge: 0)
                             }
                         }
                     }

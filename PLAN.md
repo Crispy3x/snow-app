@@ -111,6 +111,17 @@ Seasonal idea: since snow is seasonal, offer a **season pass or pause** (pay Nov
 Web searches found no software product with this exact name (nearest: RIDGID Connect, an unrelated jobsite app). Not a trademark clearance, so run a USPTO search and check domains and the App Store before spending on branding. "Ridgeline" alone is a very common word and brand, so always use the full name "Ridgeline Ops".
 
 ## Plans: Pro and Max (14-day free trial)
+**Final prices (set Dec 2026; `Pricing.swift` and `server/site.mjs` PLANS are the source of truth; the tables below are history):**
+
+| Plan | Crew phones | Monthly | Yearly | App Store product IDs |
+|---|---|---|---|---|
+| Solo | 1 | $29.99 | $299.99 | `com.supperwise.app.solo.monthly` / `.annual` |
+| Pro | 5 | $64.99 | $649.99 | `com.supperwise.app.pro.monthly` / `.annual` |
+| Max | 15 | $149.99 | $1,499.99 | `com.supperwise.app.max.monthly` / `.annual` |
+| Fleet | 16+ | quote, billed on the web, at least $8 per phone above 15 | | |
+
+Solo and Pro unlock the same features; Max adds custom permissions. Put all six products in one subscription group so customers can move between plans. Estimated margin 73-80% at Apple's 15% fee, 58-65% at 30% (worst case: every phone uses its full $1 AI allowance).
+
 Priced per crew (one field device). Office/admin seats are free. Price rises with the number of crews.
 
 | | **Pro** | **Max** |

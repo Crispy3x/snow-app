@@ -199,17 +199,19 @@ struct WelcomeFlowView: View {
     }
 }
 
-/// Pro and Max side by side. The choice sets how many employees the owner can add. Everything is free for 14 days.
+/// Solo, Pro and Max one above the other. The choice sets how many employees the owner can add. Everything is free for 14 days.
 struct PlanChoiceCards: View {
     @Binding var selection: PlanTier
     let crews: Int
 
     var body: some View {
         VStack(spacing: 12) {
-            card(.pro, name: "Pro", blurb: "Everything to run a crew: clients, jobs, quotes, invoices, time clock and proof of service.",
-                 points: ["Up to \(TeamRules.employeeLimit(for: .pro)) employees", "Route planning with Apple Maps", "Client pages and storm messages"])
+            card(.solo, name: "Solo", blurb: "Everything to run your route: clients, jobs, quotes, invoices, time clock and proof of service.",
+                 points: ["1 crew phone, office seats free", "Route planning with Apple Maps", "Client pages and storm messages"])
+            card(.pro, name: "Pro", blurb: "Everything in Solo for a growing team.",
+                 points: ["Up to \(TeamRules.employeeLimit(for: .pro)) crew phones", "Route planning with Apple Maps", "Client pages and storm messages"])
             card(.max, name: "Max", blurb: "For bigger operations that want more control.",
-                 points: ["Up to \(TeamRules.employeeLimit(for: .max)) employees", "Roles with custom permissions"])
+                 points: ["Up to \(TeamRules.employeeLimit(for: .max)) crew phones", "Roles with custom permissions"])
             Text("Free for \(Pricing.trialDays) days with everything unlocked. You pay for the plan. Your employees never pay.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
