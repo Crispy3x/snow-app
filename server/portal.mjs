@@ -17,6 +17,9 @@ const REASONS = new Set(['leavingSoon', 'medical', 'visitorOrDelivery', 'other']
 const KIND_TEXT = { thanks: 'Message to your driver', service: 'Please service my property', urgent: 'I need to get out soon (urgent)', skip: 'Skip my property this storm' };
 const REASON_TEXT = { leavingSoon: 'I need to leave soon', medical: 'Medical or care visit', visitorOrDelivery: 'Visitor or delivery coming', other: 'Other (explain below)' };
 const STATUS_TEXT = { planned: 'Planned for this storm', done: 'Done', skipped: 'Not serviced this visit', notExpected: 'No service expected yet' };
+// A day's route with no storm (lawn care, cleanups, a regular plow round): the app sends storm.kind "route".
+const ROUTE_STATUS_TEXT = { planned: "On today's route", done: 'Done', skipped: 'Not serviced this visit', notExpected: 'No visit planned today' };
+const statusTextOf = (s) => (s.routeDay ? ROUTE_STATUS_TEXT : STATUS_TEXT)[s.status];
 const BILL_STATUSES = new Set(['Paid', 'Due', 'Overdue']);
 // Same list as the app's PayLink.allowedHosts. The server never trusts the app: https only, known payment sites only.
 const PAY_HOSTS = ['stripe.com', 'square.link', 'square.site', 'squareup.com', 'paypal.com', 'paypal.me', 'venmo.com', 'cash.app', 'intuit.com', 'quickbooks.com', 'waveapps.com', 'zellepay.com'];
@@ -55,8 +58,7 @@ export function loadPortalConfig(env = process.env) {
     embedOrigins: parseEmbedOrigins(env.EMBED_ORIGINS).origins,
     embedOriginsInvalid: parseEmbedOrigins(env.EMBED_ORIGINS).invalid,
     publicUrl: cleanPublicUrl(env.PUBLIC_URL),
-    // Website tracker sign-in (lookup.mjs). Default: last name AND house number. "lastname": last name only (see the README).
-    lookupMode: env.PORTAL_LOOKUP === 'lastname' ? 'lastname' : 'both',
+    // Website tracker sign-in (lookup.mjs): email address and house number, checked against salted hashes (see the README).
     lookupPerIp: num(env.PORTAL_LOOKUP_PER_IP, 10),               // tries per connection per window
     lookupGlobal: num(env.PORTAL_LOOKUP_GLOBAL, 300),             // tries for the whole server per window
     lookupWindowMinutes: num(env.PORTAL_LOOKUP_WINDOW_MIN, 10),
@@ -198,22 +200,22 @@ export function createPortal(config, deps = {}) {
   // ---- the client page
   function page(title, inner, extra = {}) {
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${extra.listed ? '' : '<meta name="robots" content="noindex">'}<meta name="theme-color" content="#1b1b1d"><meta name="color-scheme" content="dark light"><meta name="apple-mobile-web-app-capable" content="yes"><title>${escapeHtml(title)}</title>${extra.head || ''}<style>
-:root{--page:#1b1b1d;--card:#2b2b2f;--pill:#333337;--text:#f5f5f7;--muted:#a1a1a8;--line:rgba(255,255,255,.08);--accent:#3b82f6;--accent-soft:rgba(59,130,246,.18);--ok:#34c759;--ok-soft:rgba(52,199,89,.18);--warn:#ff9f0a;--warn-soft:rgba(255,159,10,.18);--gift:#3a2f17;--gift-text:#ffd27a;--field:#333337}
-@media (prefers-color-scheme: light){:root{--page:#f2f2f7;--card:#fff;--pill:#e5e5ea;--text:#14202e;--muted:#5b6b7e;--line:rgba(0,0,0,.08);--accent-soft:#eaf3fc;--ok-soft:#e3f4ea;--warn-soft:#fde8d2;--gift:#fff3d6;--gift-text:#7a4b00;--field:#fff}}
+:root{--page:#1b1b1d;--card:#2a2a2d;--pill:#38383c;--text:#f5f5f7;--muted:#a1a1a8;--line:rgba(255,255,255,.08);--brand:#0a84ff;--accent:#0070e0;--link:#4da3ff;--accent-soft:rgba(10,132,255,.16);--violet-soft:rgba(125,92,255,.2);--violet-text:#b9a6ff;--ok:#34c759;--ok-soft:rgba(52,199,89,.18);--warn:#ff9f0a;--warn-soft:rgba(255,159,10,.18);--gift:#3a2f17;--gift-text:#ffd27a;--field:#333337}
+@media (prefers-color-scheme: light){:root{--page:#f2f2f7;--card:#fff;--pill:#e5e5ea;--text:#14202e;--muted:#5b6b7e;--line:rgba(0,0,0,.08);--accent:#0066cc;--link:#0066cc;--accent-soft:#eaf3fc;--violet-soft:#efeaff;--violet-text:#5b3fd6;--ok-soft:#e3f4ea;--warn-soft:#fde8d2;--gift:#fff3d6;--gift-text:#7a4b00;--field:#fff}}
 body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Helvetica,Arial,sans-serif;margin:0;background:var(--page);color:var(--text);-webkit-font-smoothing:antialiased}main{max-width:34rem;margin:0 auto;padding:16px 16px 40px}
-a{color:var(--accent)}.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;margin:0 0 14px}
+a{color:var(--link)}.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;margin:0 0 14px}
 h1{font-size:1.75rem;line-height:1.15;margin:.15rem 0 .5rem;font-weight:800;letter-spacing:-.01em}h2{font-size:1.15rem;margin:0 0 .7rem;font-weight:700}
-.status{display:inline-block;padding:.35rem .8rem;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:.95rem}.done{background:var(--ok-soft);color:var(--ok)}.skipped{background:var(--warn-soft);color:var(--warn)}
+.status{display:inline-block;padding:.35rem .8rem;border-radius:999px;background:var(--accent-soft);color:var(--link);font-weight:700;font-size:.95rem}.done{background:var(--ok-soft);color:var(--ok)}.skipped{background:var(--warn-soft);color:var(--warn)}
 #eta{font-size:1.35rem;font-weight:700;margin:.15rem 0 .2rem}.etalabel{margin:.9rem 0 0;text-transform:uppercase;letter-spacing:.08em;font-weight:700;font-size:.75rem}
 label{display:block;margin:.6rem 0;font-weight:600}textarea,select,input{width:100%;font:inherit;padding:.8rem 1rem;box-sizing:border-box;border-radius:18px;border:1px solid var(--line);background:var(--field);color:var(--text);margin-top:.35rem}
 button{font:inherit;font-weight:700;padding:.85rem 1.3rem;border:0;border-radius:999px;background:var(--accent);color:#fff;margin-top:.8rem;width:100%}
 .small{font-size:.88rem;color:var(--muted)}table{width:100%;border-collapse:collapse}td{padding:.6rem 0;border-top:1px solid var(--line);vertical-align:top}td.r{text-align:right}
-.pill{font-size:.8rem;font-weight:700;padding:.15rem .55rem;border-radius:999px;background:var(--accent-soft);color:var(--accent)}.pill.paid{background:var(--ok-soft);color:var(--ok)}.pill.overdue{background:var(--warn-soft);color:var(--warn)}
+.pill{font-size:.8rem;font-weight:700;padding:.15rem .55rem;border-radius:999px;background:var(--accent-soft);color:var(--link)}.pill.paid{background:var(--ok-soft);color:var(--ok)}.pill.overdue{background:var(--warn-soft);color:var(--warn)}
 .paybtn{display:inline-block;margin-top:.45rem;padding:.5rem 1rem;border-radius:999px;background:var(--accent);color:#fff;font-weight:700;text-decoration:none}
 .btn{display:inline-block;box-sizing:border-box;margin:.3rem .4rem 0 0;padding:.8rem 1.3rem;border-radius:999px;background:var(--accent);color:#fff;font-weight:700;text-decoration:none}.btn.alt{background:var(--pill);color:var(--text)}
 .btn.payapp{display:block;width:100%;text-align:center;margin:.6rem 0 0;font-size:1.1rem;padding:1rem}
 .tipbtn{display:inline-block;margin:.3rem .4rem 0 0;padding:.75rem 1.1rem;border-radius:999px;background:var(--gift);color:var(--gift-text);font-weight:700;text-decoration:none}
-#map{height:300px;border-radius:16px;overflow:hidden}.pin-site{display:block;width:18px;height:18px;border-radius:50%;background:var(--accent);border:3px solid #fff;box-shadow:0 0 0 2px var(--accent)}.pin-truck{display:block;font-size:24px;line-height:28px;text-align:center}
+#map{height:300px;border-radius:16px;overflow:hidden}.pin-site{display:block;width:18px;height:18px;border-radius:50%;background:var(--brand);border:3px solid #fff;box-shadow:0 0 0 2px var(--brand)}.pin-truck{display:block;font-size:24px;line-height:28px;text-align:center}
 input[type=radio]{width:auto;margin:0 .5rem 0 0}
 .doc p,.doc li{line-height:1.5}.doc ul{padding-left:1.2rem;margin:.2rem 0}.doc li{margin:.45rem 0}.doc h2{margin-top:1.3rem}.doc h2:first-of-type{margin-top:.4rem}.nav{text-align:center}.nav a{margin:0 .5rem}
 .embed main{max-width:none;padding:8px}.embed .card{margin:0 0 10px;padding:16px}.embed h1{font-size:1.35rem}.embed #map{height:220px}.err{color:var(--warn);font-weight:600}</style></head><body${extra.bodyAttrs || ''}><main>${inner}</main>${extra.tail || ''}</body></html>`;
@@ -234,7 +236,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     const live = [...trucks.values()].filter((x) => t - x.updatedAt <= TRUCK_FRESH_MS);
     const age = (x) => Math.max(0, Math.round((t - x.updatedAt) / 1000));
     return {
-      status: s.status, statusText: STATUS_TEXT[s.status], eta: s.eta || '', stopsAhead: Number.isInteger(s.stopsAhead) ? s.stopsAhead : null,
+      status: s.status, statusText: statusTextOf(s), eta: s.eta || '', stopsAhead: Number.isInteger(s.stopsAhead) ? s.stopsAhead : null,
       site: s.siteLocation || null,
       // ageSeconds lets the page say "seen 2 min ago" instead of showing an old position as if it were live.
       trucks: s.status === 'planned' ? live.map((x) => ({ label: x.label, latitude: x.latitude, longitude: x.longitude, ageSeconds: age(x) })) : [],
@@ -249,7 +251,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     const statusClass = s.status === 'done' ? 'done' : s.status === 'skipped' ? 'skipped' : '';
     let html = `<div class="card"><p class="small">${escapeHtml(s.company)}</p><h1>${escapeHtml(s.label)}</h1>`;
     if (s.stormName) html += `<p>${escapeHtml(s.stormName)}${s.expected ? ': ' + escapeHtml(s.expected) : ''}</p>`;
-    html += `<p><span class="status ${statusClass}" id="status">${escapeHtml(STATUS_TEXT[s.status])}</span></p>`;
+    html += `<p><span class="status ${statusClass}" id="status">${escapeHtml(statusTextOf(s))}</span></p>`;
     if (s.detail) html += `<p>${escapeHtml(s.detail)}</p>`;
     html += `<p class="small etalabel" id="etalabel"${s.eta ? '' : ' style="display:none"'}>${s.eta ? 'Estimated arrival' : ''}</p><p id="eta"${s.eta ? '' : ' style="display:none"'}>${s.eta ? escapeHtml(s.eta) : ''}</p><p class="small" id="ahead"></p>`;
     html += `<p>${s.canRequest ? '<a class="btn" href="#ask">Request service</a>' : ''}<a class="btn alt" href="#thanks">Say thanks</a></p>`;
@@ -322,7 +324,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
   }
 
   const embed = createEmbed({ config, getState: () => state, page, escapeHtml, jsonForScript, liveView, ipAllowed, now, readBody, clientIp, securityHeaders: SECURITY_HEADERS,
-    statusText: STATUS_TEXT, payReasons: PAY_REASONS, hasMap: () => assets.has('leaflet.js') });
+    payReasons: PAY_REASONS, hasMap: () => assets.has('leaflet.js') });
 
   // ---- public pages for the App Store listing: no token, no client data, safe to index
   const pageNav = '<p class="small nav"><a href="/privacy">Privacy</a><a href="/support">Support</a><a href="/terms">Terms of use</a></p>';
@@ -383,6 +385,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     const stormId = cleanText(body.storm.id, 64);
     if (!stormId) return sendJson(res, 400, { error: 'storm.id is required' });
     const stormName = cleanText(body.storm.name, 80); const expected = cleanText(body.storm.expected, 120);
+    const routeDay = body.storm.kind === 'route';
     const weather = cleanWeather(body.weather);
     const payApps = PAY_APPS.map(([wire, alt, key, label]) => ({ key, label, url: cleanPayUrl(body.tips?.[wire] ?? body.tips?.[alt]) })).filter((g) => g.url);
     // Website tracker sign-in: the business's random salt and, per site, hashes only (never a name or house number).
@@ -403,15 +406,15 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
             payUrl: b.status === 'Paid' ? '' : cleanPayUrl(b.payURL ?? b.payUrl) });
         }
       }
-      next.push([s.token, { company, stormId, stormName, expected, label: cleanText(s.label, 120) || 'Your property', status: s.status,
+      next.push([s.token, { company, stormId, stormName, expected, routeDay, label: cleanText(s.label, 120) || 'Your property', status: s.status,
         detail: cleanText(s.detail, 200), eta: cleanText(s.eta, 120), summary: cleanText(s.summary, 160), bills,
         siteLocation: cleanSite(s.siteLocation), stopsAhead: Number.isInteger(s.stopsAhead) && s.stopsAhead >= 0 && s.stopsAhead <= 500 ? s.stopsAhead : null,
-        weather, payApps, reviewURL, lookupSalt, lookup: hash(s.lookup), lookupName: hash(s.lookupName), publishedAt,
+        weather, payApps, reviewURL, lookupSalt, lookup: hash(s.lookup), publishedAt,
         canRequest: s.canRequest === true, updatedAt: now() }]);
     }
     for (const [token, snap] of next) state.snapshots[token] = snap;
     // What the public tips widget (/embed/tips) may show: no addresses, no tokens, counts only.
-    state.public = { company, payApps, stormName, planned: next.filter(([, x]) => x.status === 'planned').length,
+    state.public = { company, payApps, stormName, routeDay, planned: next.filter(([, x]) => x.status === 'planned').length,
       done: next.filter(([, x]) => x.status === 'done').length, updatedAt: now() };
     save();
     sendJson(res, 200, { stored: next.length });

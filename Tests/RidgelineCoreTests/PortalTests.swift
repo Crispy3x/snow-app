@@ -271,3 +271,155 @@ final class AccountTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path))
     }
 }
+
+/// One minute of driving per unit of longitude (or latitude), so the arrival times below are exact.
+private struct PortalMinutesPerUnit: DriveTimeProvider {
+    func seconds(from a: Coordinate, to b: Coordinate) -> Double {
+        (abs(a.longitude - b.longitude) + abs(a.latitude - b.latitude)) * 60
+    }
+}
+
+/// Every client site on the day's route goes on the client pages and the website tracker, with its arrival window and
+/// stops ahead, storm or not (PortalRouteDay, AppData.portalRouteDay, PortalSnapshotBuilder.build).
+final class PortalRouteDayTests: XCTestCase {
+    private let day = Date(timeIntervalSince1970: 1_800_000_000)   // 2027-01-15 08:00 UTC
+    private let salt = "0123456789abcdef0123456789abcdef"
+    private let utc = TimeZone(identifier: "UTC")!
+    private var cal: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!; return c }
+
+    /// Three client sites on the route at longitude 1, 2 and 3 (20 minutes each), a one-off dump stop, and a fourth
+    /// site with no job that day. No site has a page link yet.
+    private func world() throws -> (data: AppData, sites: [Site], jobs: [Job], spare: Site) {
+        var d = AppData()
+        d.companyName = "Ridge Plow"
+        d.portalLookupSalt = salt
+        d.depot = Coordinate(latitude: 0, longitude: 0)
+        d.routeSettings.startMinutes = 8 * 60
+        let emails = ["Pat.Miller@example.com", "lee@example.com", ""]
+        var sites: [Site] = []
+        var jobs: [Job] = []
+        for i in 0..<3 {
+            let c = Customer(name: "Client \(i)", email: emails[i])
+            let s = Site(customerID: c.id, address: ["14 Elm Ave", "22 Pine Rd", "9 Oak St"][i], latitude: 0, longitude: Double(i + 1),
+                         priority: 3, triggerInches: 2)
+            d.customers.append(c); d.sites.append(s); sites.append(s)
+            jobs.append(try d.addJob(title: "Mow", kind: .lawnCare, customerID: c.id, siteID: s.id, start: day, durationMinutes: 20, now: day))
+        }
+        let spareCustomer = Customer(name: "Spare", email: "spare@example.com")
+        let spare = Site(customerID: spareCustomer.id, address: "5 Birch Ln", latitude: 0, longitude: 9, priority: 3, triggerInches: 2)
+        d.customers.append(spareCustomer); d.sites.append(spare)
+        let dump = try d.addAdHocStop(address: "Town dump", coordinate: Coordinate(latitude: 0, longitude: 1.5), on: day, now: day, calendar: cal)
+        // The crew dragged the stops: 9 Oak St, the dump, 14 Elm Ave, 22 Pine Rd.
+        d.setRouteOrder([jobs[2].id, dump.id, jobs[0].id, jobs[1].id], on: day, optimized: false, calendar: cal)
+        return (d, sites, jobs, spare)
+    }
+
+    private func route(_ d: AppData, now: Date? = nil) -> PortalRouteDay? {
+        d.portalRouteDay(on: day, now: now ?? day, provider: PortalMinutesPerUnit(), calendar: cal)
+    }
+
+    func testEveryClientStopIsIncludedInDrivingOrderWithItsArrivalAndStopsAhead() throws {
+        let w = try world()
+        var d = w.data
+        let sites = w.sites, spare = w.spare
+        let r = try XCTUnwrap(route(d))
+        XCTAssertEqual(r.day, "2027-01-15")
+        XCTAssertEqual(r.start, day)
+        // The dump is driven to but has no client page.
+        XCTAssertEqual(r.stops.map(\.siteID), [sites[2].id, sites[0].id, sites[1].id])
+        // 3 min to Oak, 20 there, 1.5 to the dump, 20 there, 0.5 to Elm: 45 minutes in; then 20 there and 1 to Pine.
+        XCTAssertEqual(r.stops.map(\.arrivalOffsetSeconds), [180, 2700, 3960])
+
+        // Sites on the route get their page link automatically; the site with no job that day is left alone here.
+        d.portalLinks = []
+        let madeLinks = d.ensurePortalLinks(for: r, now: day)
+        let madeAgain = d.ensurePortalLinks(for: r, now: day)
+        XCTAssertTrue(madeLinks)
+        XCTAssertFalse(madeAgain)
+        XCTAssertEqual(Set(d.portalLinks.map(\.siteID)), Set(sites.map(\.id)))
+        XCTAssertFalse(d.portalLinks.contains { $0.siteID == spare.id })
+
+        let snap = PortalSnapshotBuilder.build(data: d, storm: nil, routeDay: r, now: day, timeZone: utc)
+        XCTAssertEqual(snap.sites.count, 3)
+        XCTAssertFalse(snap.sites.contains { $0.label == "Town dump" })
+        XCTAssertEqual(snap.storm.id, "route-2027-01-15")
+        XCTAssertEqual(snap.storm.kind, "route")
+        XCTAssertEqual(snap.storm.name, "Today's route")
+        let byLabel = Dictionary(uniqueKeysWithValues: snap.sites.map { ($0.label, $0) })
+        XCTAssertTrue(snap.sites.allSatisfy { $0.status == .planned && $0.detail == "Your property is on today's route." })
+        XCTAssertEqual(byLabel["9 Oak St"]?.stopsAhead, 0)
+        XCTAssertEqual(byLabel["14 Elm Ave"]?.stopsAhead, 1)
+        XCTAssertEqual(byLabel["22 Pine Rd"]?.stopsAhead, 2)
+        XCTAssertEqual(byLabel["14 Elm Ave"]?.eta, "Expected between 8:00 AM and 9:30 AM.")   // arrives 8:45
+        // Signing in on the website: the email hash for clients with an email, none for the client without one.
+        XCTAssertEqual(byLabel["14 Elm Ave"]?.lookup, "ab508baedc83fe128f13848a6210cf0da0fc9ee4a8ffa58aad168f5ac2765649")
+        XCTAssertNotNil(byLabel["22 Pine Rd"]?.lookup)
+        XCTAssertNil(byLabel["9 Oak St"]?.lookup)
+        let json = String(data: try JSONEncoder().encode(snap), encoding: .utf8)!
+        XCTAssertTrue(json.contains("\"kind\":\"route\""))
+        XCTAssertFalse(json.contains("example.com"))
+    }
+
+    func testFinishedStopsLeaveTheRouteAndTheRestMoveUp() throws {
+        let w = try world()
+        var d = w.data
+        let sites = w.sites, jobs = w.jobs
+        d.ensurePortalLinks(now: day)
+        let i = try XCTUnwrap(d.jobs.firstIndex { $0.id == jobs[2].id })
+        d.jobs[i].status = .done
+        let r = try XCTUnwrap(route(d, now: day.addingTimeInterval(2 * 3600)))
+        XCTAssertEqual(r.stops.map(\.siteID), [sites[0].id, sites[1].id])
+        XCTAssertEqual(r.doneSiteIDs, [sites[2].id])
+        XCTAssertEqual(r.start, day.addingTimeInterval(2 * 3600))                   // later in the day, times start from now
+        let snap = PortalSnapshotBuilder.build(data: d, storm: nil, routeDay: r, now: day, timeZone: utc)
+        let byLabel = Dictionary(uniqueKeysWithValues: snap.sites.map { ($0.label, $0) })
+        XCTAssertEqual(byLabel["9 Oak St"]?.status, .done)
+        XCTAssertEqual(byLabel["9 Oak St"]?.detail, "Done today.")
+        XCTAssertEqual(byLabel["9 Oak St"]?.canRequest, false)
+        XCTAssertEqual(byLabel["14 Elm Ave"]?.stopsAhead, 0)
+        XCTAssertEqual(byLabel["22 Pine Rd"]?.stopsAhead, 1)
+        // The site with no job today is still on the pages (its season link works), just not on the way.
+        XCTAssertEqual(byLabel["5 Birch Ln"]?.status, .notExpected)
+        XCTAssertEqual(byLabel["5 Birch Ln"]?.detail, "No visit is planned for today. You can ask for service below.")
+        XCTAssertNil(byLabel["5 Birch Ln"]?.stopsAhead)
+        XCTAssertTrue(byLabel["5 Birch Ln"]?.eta.isEmpty ?? false)
+    }
+
+    func testInAStormRouteStopsAreOnTheWayEvenUnderTheTriggerAndAStormRouteWins() throws {
+        let w = try world()
+        var d = w.data
+        let sites = w.sites, spare = w.spare
+        d.ensurePortalLinks(now: day)
+        let r = try XCTUnwrap(route(d))
+        let storm = StormEvent(name: "Nov 18", start: day, forecastInches: 1)
+        // Nothing passes the trigger, but every route stop is still planned, with the route's times.
+        let snap = PortalSnapshotBuilder.build(data: d, storm: storm, forecastInches: 1, servedSiteIDs: [], visitStormName: "Nov 18",
+                                               routeDay: r, now: day, timeZone: utc)
+        XCTAssertEqual(snap.storm.id, storm.id.uuidString)
+        XCTAssertNil(snap.storm.kind)
+        let byLabel = Dictionary(uniqueKeysWithValues: snap.sites.map { ($0.label, $0) })
+        XCTAssertEqual(byLabel["14 Elm Ave"]?.status, .planned)
+        XCTAssertEqual(byLabel["14 Elm Ave"]?.stopsAhead, 1)
+        XCTAssertEqual(byLabel["5 Birch Ln"]?.status, .notExpected)
+        XCTAssertTrue(byLabel["5 Birch Ln"]?.detail.contains("inch trigger") ?? false)
+        // A storm route planned on the storm screen (by site) still decides the times for the sites it covers.
+        let storm2 = PortalSnapshotBuilder.build(data: d, storm: storm, forecastInches: 1, servedSiteIDs: [spare.id], visitStormName: "Nov 18",
+                                                 routeStart: day, arrivalOffsets: [spare.id: 600, sites[0].id: 1200], routeDay: r, now: day, timeZone: utc)
+        let byLabel2 = Dictionary(uniqueKeysWithValues: storm2.sites.map { ($0.label, $0) })
+        XCTAssertEqual(byLabel2["5 Birch Ln"]?.stopsAhead, 0)
+        XCTAssertEqual(byLabel2["14 Elm Ave"]?.stopsAhead, 1)
+        XCTAssertEqual(byLabel2["9 Oak St"]?.stopsAhead, 0)                        // not in the storm route: the day's route
+        // A logged storm visit still marks the site done.
+        d.visitLog.append(VisitRecord(siteID: sites[0].id, crewMemberName: "Sam", stormID: "Nov 18", arrival: day, departure: day + 600))
+        let after = PortalSnapshotBuilder.build(data: d, storm: storm, forecastInches: 1, visitStormName: "Nov 18", routeDay: r, now: day, timeZone: utc)
+        XCTAssertEqual(after.sites.first { $0.label == "14 Elm Ave" }?.status, .done)
+    }
+
+    func testNoRouteWhenTheDayHasNoClientStops() {
+        var d = AppData()
+        d.depot = Coordinate(latitude: 0, longitude: 0)
+        XCTAssertNil(d.portalRouteDay(on: day, now: day, calendar: cal))
+        _ = try? d.addAdHocStop(address: "Town dump", coordinate: Coordinate(latitude: 0, longitude: 1), on: day, now: day, calendar: cal)
+        XCTAssertNil(d.portalRouteDay(on: day, now: day, calendar: cal))      // a one-off stop alone has no client page
+    }
+}

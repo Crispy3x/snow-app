@@ -11,6 +11,16 @@ public struct PortalStormInfo: Codable, Equatable, Sendable {
     public let id: String
     public let name: String
     public let expected: String
+    /// "route" for a day's route with no storm (lawn care, cleanups, a regular round): pages then say "On today's route"
+    /// instead of "Planned for this storm". Nil for a storm.
+    public let kind: String?
+
+    public init(id: String, name: String, expected: String, kind: String? = nil) {
+        self.id = id
+        self.name = name
+        self.expected = expected
+        self.kind = kind
+    }
 }
 
 public struct PortalBill: Codable, Equatable, Sendable {
@@ -39,16 +49,13 @@ public struct PortalSiteSnapshot: Codable, Equatable, Sendable {
     public let siteLocation: Coordinate?
     /// How many stops come before this one on the route. Nil when there is no route.
     public let stopsAhead: Int?
-    /// Website tracker sign-in: SHA-256 of "<salt>|<last name>|<house number>", lowercase hex. Never the name itself.
+    /// Website tracker sign-in: SHA-256 of "<salt>|<email>|<house number>", lowercase hex. Never the email itself.
     public let lookup: String?
-    /// SHA-256 of "<salt>|<last name>", for servers set to sign in with the last name only.
-    public let lookupName: String?
 
     public init(token: String, label: String, status: PortalStatus, detail: String, canRequest: Bool,
                 eta: String = "", summary: String = "", bills: [PortalBill] = [],
-                siteLocation: Coordinate? = nil, stopsAhead: Int? = nil, lookup: String? = nil, lookupName: String? = nil) {
+                siteLocation: Coordinate? = nil, stopsAhead: Int? = nil, lookup: String? = nil) {
         self.lookup = lookup
-        self.lookupName = lookupName
         self.siteLocation = siteLocation
         self.stopsAhead = stopsAhead
         self.token = token
@@ -88,7 +95,7 @@ public struct PortalSnapshot: Codable, Equatable, Sendable {
     public let weather: PortalWeather?
     /// The owner's own tip and coffee links. Money goes straight to them, never through this app or the server.
     public let tips: PortalTips?
-    /// The business's random salt for the sign-in hashes (`lookup`, `lookupName`). Nil until one is made.
+    /// The business's random salt for the sign-in hashes (`lookup`). Nil until one is made.
     public let lookupSalt: String?
     /// The owner's review link (checked with ReviewLink), for "Leave us a review" on the website tracker. Nil hides it.
     public let reviewURL: String?
@@ -164,25 +171,109 @@ public struct PortalTruck: Codable, Equatable, Sendable {
     }
 }
 
+/// One client stop still to come on a day's route, with its arrival time from the route's start.
+public struct PortalRouteStop: Equatable, Sendable {
+    public let siteID: UUID
+    public let arrivalOffsetSeconds: Double
+
+    public init(siteID: UUID, arrivalOffsetSeconds: Double) {
+        self.siteID = siteID
+        self.arrivalOffsetSeconds = arrivalOffsetSeconds
+    }
+}
+
+/// A day's route as the client pages and the website tracker show it (see `AppData.portalRouteDay`).
+public struct PortalRouteDay: Equatable, Sendable {
+    /// Like "2027-01-15" (see `Job.dayKey`).
+    public let day: String
+    /// When the rest of the route starts: the planned start time, or the moment of publishing once that has passed.
+    public let start: Date
+    /// Client sites still to visit, in the order the crew drives. Each site once.
+    public let stops: [PortalRouteStop]
+    /// Client sites whose job that day is done.
+    public let doneSiteIDs: Set<UUID>
+
+    public init(day: String, start: Date, stops: [PortalRouteStop], doneSiteIDs: Set<UUID> = []) {
+        self.day = day
+        self.start = start
+        self.stops = stops
+        self.doneSiteIDs = doneSiteIDs
+    }
+
+    public var siteIDs: Set<UUID> { Set(stops.map(\.siteID)) }
+}
+
+extension AppData {
+    /// `day`'s route for the client pages: every open client job on the route (the planner's stops in the saved order,
+    /// optimized or dragged; jobs added since go at the end), timed with `provider` from the route's start time, or from
+    /// `now` once that has passed. One-off stops (the dump, the salt yard) count for the drive time but have no client
+    /// page, so they are left out. Nil when the day has no client stops at all, open or done.
+    public func portalRouteDay(on day: Date, now: Date, provider: DriveTimeProvider = HaversineDriveTime(),
+                               calendar: Calendar = .current) -> PortalRouteDay? {
+        let dayJobs = jobs(on: day, calendar: calendar).filter { !$0.isTask }
+        let jobSite = Dictionary(dayJobs.compactMap { job in job.siteID.map { (job.id, $0) } }, uniquingKeysWith: { a, _ in a })
+        let ordered = orderedPlannerStops(on: day, calendar: calendar)
+        var done = Set(dayJobs.filter { $0.status == .done }.compactMap(\.siteID))
+        let planned = routeStartTime(on: day, calendar: calendar)
+        let start = max(planned, now)
+        var stops: [PortalRouteStop] = []
+        if let from = routeStartCoordinate ?? ordered.first?.coordinate {
+            let plan = RouteDayPlanner.timeline(order: ordered, start: from, end: nil, startTime: start,
+                                                breakRule: routeSettings.defaultBreak, provider: provider)
+            var seen = Set<UUID>()
+            for t in plan.stops {
+                guard let site = jobSite[t.stop.id], seen.insert(site).inserted else { continue }   // ad-hoc stops have no job
+                stops.append(PortalRouteStop(siteID: site, arrivalOffsetSeconds: t.arrivalOffsetSeconds))
+            }
+        }
+        done.subtract(stops.map(\.siteID))          // a second, still open job at the same site keeps it on the route
+        guard !stops.isEmpty || !done.isEmpty else { return nil }
+        return PortalRouteDay(day: Job.dayKey(day, calendar: calendar), start: start, stops: stops, doneSiteIDs: done)
+    }
+
+    /// Gives a private page link to every client site on the route that has none yet (new sites normally get one when
+    /// they are added, see `ensurePortalLinks`). Returns true when a link was made, so the caller can save.
+    @discardableResult
+    public mutating func ensurePortalLinks(for route: PortalRouteDay, now: Date) -> Bool {
+        var made = false
+        for id in route.stops.map(\.siteID) + Array(route.doneSiteIDs)
+        where sites.contains(where: { $0.id == id }) && !portalLinks.contains(where: { $0.siteID == id }) {
+            portalLinks.append(PortalLink(siteID: id, token: PortalToken.generate(), createdAt: now))
+            made = true
+        }
+        return made
+    }
+}
+
 public enum PortalSnapshotBuilder {
     /// - Parameters:
+    ///   - storm: the storm being worked, or nil on a day with no storm (then `routeDay` drives the pages).
     ///   - servedSiteIDs: the sites the dispatch list will serve this storm (see `DispatchRules`).
     ///   - visitStormName: the storm name the crew logged visits under.
-    public static func build(data: AppData, storm: StormEvent, forecastInches: Double, servedSiteIDs: Set<UUID>,
-                             visitStormName: String, routeStart: Date? = nil, arrivalOffsets: [UUID: Double] = [:],
+    ///   - routeStart, arrivalOffsets: a storm route planned on the storm screen (by site). They win over `routeDay`.
+    ///   - routeDay: the day's route from the planner. Every client site on it is shown as on the way, with its arrival
+    ///     window and how many client stops come first, storm or not.
+    public static func build(data: AppData, storm: StormEvent?, forecastInches: Double = 0, servedSiteIDs: Set<UUID> = [],
+                             visitStormName: String = "", routeStart: Date? = nil, arrivalOffsets: [UUID: Double] = [:],
+                             routeDay: PortalRouteDay? = nil,
                              weather: PortalWeather? = nil, now: Date = Date(), timeZone: TimeZone = .current) -> PortalSnapshot {
         let f = DateFormatter()
         f.dateFormat = "h:mm a"
         f.timeZone = timeZone
         f.locale = Locale(identifier: "en_US_POSIX")
         let company = data.companyName.trimmingCharacters(in: .whitespacesAndNewlines)
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        var routeIndex: [UUID: Int] = [:]
+        for (i, stop) in (routeDay?.stops ?? []).enumerated() where routeIndex[stop.siteID] == nil { routeIndex[stop.siteID] = i }
 
         var sites: [PortalSiteSnapshot] = []
         for site in data.sites.sorted(by: { ($0.address, $0.id.uuidString) < ($1.address, $1.id.uuidString) }) {
             guard let link = data.portalLinks.first(where: { $0.siteID == site.id }),
                   let customer = data.customers.first(where: { $0.id == site.customerID }),
                   customer.optedOutAt == nil else { continue }       // people who said stop get no page
-            let visit = data.visitLog.records(forSite: site.id).filter { $0.stormID == visitStormName }.last
+            let visit: VisitRecord? = storm == nil ? nil : data.visitLog.records(forSite: site.id).filter { $0.stormID == visitStormName }.last
+            let onRoute = routeIndex[site.id]
             let status: PortalStatus
             let detail: String
             if let visit, case .skipped(let reason) = visit.status {
@@ -191,38 +282,51 @@ public enum PortalSnapshotBuilder {
             } else if let visit {
                 status = .done
                 detail = "Done at \(f.string(from: visit.departure ?? visit.arrival))."
-            } else if servedSiteIDs.contains(site.id) {
+            } else if onRoute != nil || (storm != nil && servedSiteIDs.contains(site.id)) {
                 status = .planned
-                detail = "We expect to service your property."
-            } else {
+                detail = storm != nil ? "We expect to service your property." : "Your property is on today's route."
+            } else if routeDay?.doneSiteIDs.contains(site.id) == true {
+                status = .done
+                detail = "Done today."
+            } else if storm != nil {
                 status = .notExpected
                 detail = "The forecast is under your \(String(format: "%g", site.triggerInches)) inch trigger. You can ask for service below."
+            } else {
+                status = .notExpected
+                detail = "No visit is planned for today. You can ask for service below."
             }
             var eta = ""
-            if status == .planned, let start = routeStart, let offset = arrivalOffsets[site.id] {
-                var cal = Calendar(identifier: .gregorian)
-                cal.timeZone = timeZone
-                eta = ArrivalWindow.describe(routeStart: start, offsetSeconds: offset, calendar: cal)
+            var ahead: Int?
+            if status == .planned {
+                if let start = routeStart, let offset = arrivalOffsets[site.id] {
+                    eta = ArrivalWindow.describe(routeStart: start, offsetSeconds: offset, calendar: cal)
+                    ahead = arrivalOffsets.values.filter { $0 < offset }.count
+                } else if let route = routeDay, let i = onRoute {
+                    eta = ArrivalWindow.describe(routeStart: route.start, offsetSeconds: route.stops[i].arrivalOffsetSeconds, calendar: cal)
+                    ahead = i
+                }
             }
-            // Where this property is, to about 100 metres, and how many stops come first.
+            // Where this property is, to about 100 metres.
             var place: Coordinate?
             if let lat = site.latitude, let lon = site.longitude {
                 place = Coordinate(latitude: (lat * 1000).rounded() / 1000, longitude: (lon * 1000).rounded() / 1000)
             }
-            var ahead: Int?
-            if status == .planned, let mine = arrivalOffsets[site.id] { ahead = arrivalOffsets.values.filter { $0 < mine }.count }
-            // Sign-in by last name on the owner's website: hashes only, the name stays on the phone.
-            let lastName = PortalLookup.lastName(for: customer)
+            // Sign-in by email and house number on the owner's website: a hash only, the email stays on the phone.
+            // A client with no email simply gets no hash and signs in with their private link instead.
             sites.append(PortalSiteSnapshot(token: link.token, label: site.address, status: status, detail: detail, canRequest: status != .done,
                                             eta: eta, summary: winterSummary(site: site, data: data, now: now),
                                             bills: bills(for: site, data: data, now: now, timeZone: timeZone),
                                             siteLocation: place, stopsAhead: ahead,
-                                            lookup: PortalLookup.lookup(salt: data.portalLookupSalt, lastName: lastName, houseNumber: PortalLookup.houseNumber(site.address)),
-                                            lookupName: PortalLookup.lookupName(salt: data.portalLookupSalt, lastName: lastName)))
+                                            lookup: PortalLookup.lookup(salt: data.portalLookupSalt, customer: customer, site: site)))
+        }
+        let info: PortalStormInfo
+        if let storm {
+            info = PortalStormInfo(id: storm.id.uuidString, name: storm.name, expected: SnowEstimateText.describe(forecastInches: forecastInches))
+        } else {
+            info = PortalStormInfo(id: "route-" + (routeDay?.day ?? Job.dayKey(now, calendar: cal)), name: "Today's route", expected: "", kind: "route")
         }
         return PortalSnapshot(company: company.isEmpty ? "Your snow crew" : company,
-                              storm: PortalStormInfo(id: storm.id.uuidString, name: storm.name, expected: SnowEstimateText.describe(forecastInches: forecastInches)),
-                              sites: sites, weather: weather, tips: PortalTips.make(from: data.profile),
+                              storm: info, sites: sites, weather: weather, tips: PortalTips.make(from: data.profile),
                               lookupSalt: PortalLookup.isSalt(data.portalLookupSalt) ? data.portalLookupSalt : nil,
                               reviewURL: data.profile.reviewLink.flatMap(ReviewLink.clean))
     }

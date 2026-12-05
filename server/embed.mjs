@@ -1,6 +1,6 @@
 // The "track your plow" widget an owner pastes into a page on their own website (Wix, Squarespace, WordPress, GoDaddy, Shopify).
 //   GET /embed.js        a tiny script: puts an iframe where <div data-ridgeline></div> is, and sizes it to fit
-//   GET /embed/tracker   "Track your service": sign in with last name (and house number), and with ?code=<client token> that client's compact page
+//   GET /embed/tracker   "Track your service": sign in with email and house number, and with ?code=<client token> that client's compact page
 //   POST /embed/tracker  the sign-in form (lookup.mjs); on a match it redirects to ?code=<token>, so a refresh keeps the view
 //   GET /embed/tips      business-wide: name, Tip the crew / Send a coffee, and storm progress as counts only
 //   GET /embed/tips/pay  the crew's pay apps (opened in a new tab from the tips widget)
@@ -11,6 +11,22 @@ import { createLookup, LOOKUP_FAIL } from './lookup.mjs';
 const CODE_RE = /^[A-Za-z0-9_-]{22,64}$/;          // the same shape as a client page token
 const ORIGIN_RE = /^https?:\/\/(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*(:\d{1,5})?$/;
 const HOST_RE = /^[A-Za-z0-9.-]{1,253}(:\d{1,5})?$/;
+// The Ridgeline Ops tile: a white six-armed snowflake, drawn here so the page needs no image file.
+const SNOWFLAKE = (() => {
+  const pt = (r, deg) => { const a = (deg * Math.PI) / 180; return `${(12 + r * Math.sin(a)).toFixed(2)} ${(12 - r * Math.cos(a)).toFixed(2)}`; };
+  let d = '';
+  for (let i = 0; i < 6; i++) {
+    const a = i * 60;
+    d += `M12 12L${pt(9.5, a)}`;
+    const [bx, by] = pt(5.8, a).split(' ').map(Number);
+    for (const side of [-1, 1]) {
+      const b = ((a + side * 45) * Math.PI) / 180;
+      d += `M${bx.toFixed(2)} ${by.toFixed(2)}L${(bx + 3.4 * Math.sin(b)).toFixed(2)} ${(by - 3.4 * Math.cos(b)).toFixed(2)}`;
+    }
+  }
+  return `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="${d}" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/></svg>`;
+})();
+const SPARKLE = '<svg class="sparkle" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M8 0l1.9 6.1L16 8l-6.1 1.9L8 16l-1.9-6.1L0 8l6.1-1.9z" fill="currentColor"/></svg>';
 const PROGRESS_FRESH_MS = 24 * 3_600_000;           // a storm not updated for a day is not shown as "crews are out"
 const FINISHED_FRESH_MS = 12 * 3_600_000;
 
@@ -118,11 +134,11 @@ function embedScript(originSet, originGuess) {
 
 /**
  * @param ctx {
- *   config, getState, page, escapeHtml, jsonForScript, liveView, ipAllowed, securityHeaders, statusText, payReasons, hasMap
+ *   config, getState, page, escapeHtml, jsonForScript, liveView, ipAllowed, securityHeaders, payReasons, hasMap
  * }
  */
 export function createEmbed(ctx) {
-  const { config, getState, page, escapeHtml: esc, jsonForScript, liveView, ipAllowed, securityHeaders, statusText, payReasons, hasMap } = ctx;
+  const { config, getState, page, escapeHtml: esc, jsonForScript, liveView, ipAllowed, securityHeaders, payReasons, hasMap } = ctx;
   const now = ctx.now ?? (() => Date.now());
   const lookup = createLookup({ config, getState, clientIp: ctx.clientIp ?? ((req) => req.socket.remoteAddress || 'unknown'), now });
   const readBody = ctx.readBody;
@@ -139,7 +155,22 @@ export function createEmbed(ctx) {
     res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'content-length': Buffer.byteLength(html), ...headers });
     res.end(html);
   };
-  const EMBED_STYLE = '<style>.embed h1.biz{font-size:1.7rem}.embed #eta{font-size:2rem;font-weight:800}.poweredby{text-align:center;margin:4px 0 2px}.embed details summary{cursor:pointer}.embed .notice{color:var(--ok);font-weight:700}</style>';
+  // Ridgeline Ops look, matching the app: dark page and cards (from the shared page style), blue tile, purple used sparingly.
+  const EMBED_STYLE = '<style>'
+    + '.brand{display:flex;align-items:center;gap:12px;padding:6px 4px 14px}'
+    + '.brand .logo{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:11px;background:var(--brand);box-shadow:0 2px 10px rgba(10,132,255,.35)}'
+    + '.brand .wordmark{display:block;font-size:1.15rem;font-weight:800;letter-spacing:-.01em;color:var(--text)}'
+    + '.brand .by{display:block;font-size:.88rem;color:var(--muted);overflow-wrap:anywhere}'
+    + '.embed .eyebrow{margin:0 0 .2rem;text-transform:uppercase;letter-spacing:.08em;font-weight:700;font-size:.75rem;color:var(--muted)}'
+    + '.embed .hero h1{font-size:1.5rem;overflow-wrap:anywhere}.embed .lead{margin:.2rem 0 .4rem;color:var(--muted)}'
+    + '.embed #eta{font-size:1.6rem;font-weight:800;line-height:1.2}'
+    + '.embed #ahead{display:inline-block;margin:.5rem 0 .2rem;padding:.4rem .85rem;border-radius:999px;background:var(--violet-soft);color:var(--violet-text);font-weight:700;font-size:.95rem}.embed #ahead:empty{display:none}'
+    + '.embed .actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:.2rem 0 0}'
+    + '.embed .actions a{display:block;margin:0;text-align:center;padding:.85rem 1rem}.embed .actions .btn.alt{grid-column:1/-1}'
+    + '.embed h2 .sparkle{color:var(--violet-text);vertical-align:-1px;margin-right:6px}'
+    + '.embed details summary{cursor:pointer;min-height:24px}.embed .notice{color:var(--ok);font-weight:700}'
+    + '.embed .links{text-align:center}.embed .links a{display:inline-block;padding:6px 4px}'
+    + '</style>';
   const framePage = (title, inner, extra = {}) => page(title, inner, {
     head: EMBED_STYLE + (extra.head || ''),
     bodyAttrs: ` class="embed"${extra.bodyAttrs || ''}`,
@@ -147,42 +178,37 @@ export function createEmbed(ctx) {
   });
 
   // ---- tracker
-  const FOOTER = '<p class="small poweredby">Powered by Ridgeline Ops</p>';
   const EMBED_PAY_LABELS = { tip: 'Tip the driver' };
 
-  /** The business name, big, from the latest snapshot the app published (it is public: the tips box shows it too). */
-  function brandCard(company) {
-    return company
-      ? `<div class="card"><p class="small">Track your service</p><h1 class="biz">${esc(company)}</h1></div>`
-      : '<div class="card"><h1 class="biz">Track your service</h1></div>';
+  /** Ridgeline Ops at the top of every tracker page, with the business that does the work underneath. The business name
+   *  comes from the latest snapshot the app published (it is public: the tips box shows it too). */
+  function brandHeader(company) {
+    const by = company ? `<span class="by">Service by ${esc(company)}</span>` : '';
+    return `<header class="brand"><span class="logo">${SNOWFLAKE}</span><span><span class="wordmark">Ridgeline Ops</span>${by}</span></header>`;
   }
 
   /**
    * The sign-in page. Every failed lookup gets exactly the same page (nothing typed is echoed back), so it tells a
-   * guesser nothing. `needNumber` (PORTAL_LOOKUP=lastname, several matches) shows the name again and asks for the number.
+   * guesser nothing.
    */
-  function signInPage({ error = '', needNumber = false, name = '', codeError = false } = {}) {
+  function signInPage({ error = '', codeError = false } = {}) {
     const p = getState().public;
-    let html = brandCard(p && p.company);
-    const askNumber = lookup.mode === 'both' || needNumber;
-    html += '<div class="card"><h2>Find my service</h2>';
+    let html = brandHeader(p && p.company);
+    html += '<div class="card hero"><h1>Track your service</h1><p class="lead">See the live map, your arrival time and how many stops are before your house.</p>';
     if (error) html += `<p class="err" role="alert">${esc(error)}</p>`;
-    if (needNumber) html += '<p class="err" role="alert">More than one property matches that name. Please add your house number.</p>';
-    html += `<p class="small">${askNumber ? 'Use the last name on your account and your house number.' : 'Use the last name on your account.'}</p>`;
-    html += `<form method="post" action="/embed/tracker"><label>Last name
-<input name="lastName" required maxlength="80" autocomplete="family-name" spellcheck="false" value="${esc(name)}"></label>`;
-    if (askNumber) {
-      html += `<label>House number
-<input name="houseNumber" required maxlength="12" inputmode="numeric" autocomplete="off" placeholder="For example 14"></label>`;
-    }
-    html += '<button type="submit">Find my service</button></form></div>';
+    html += '<p class="small">Use the email address your service has for you and your house number.</p>';
+    html += `<form method="post" action="/embed/tracker"><label>Email
+<input type="email" name="email" required maxlength="254" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="name@example.com"></label>
+<label>House number
+<input name="houseNumber" required maxlength="12" inputmode="numeric" autocomplete="off" placeholder="For example 14"></label>
+<button type="submit">Find my service</button></form></div>`;
     // Season emails carry a private link; it still works, pasted here or as ?code=.
     // Same words for a mistyped, malformed, old or unknown code: nothing here helps anyone guess.
-    html += `<details class="card"${codeError ? ' open' : ''}><summary class="small">Have a private link from your snow service?</summary>`;
+    html += `<details class="card"${codeError ? ' open' : ''}><summary class="small">Have a private link from your service?</summary>`;
     if (codeError) html += '<p class="err" role="alert">We could not find that code. Please check it and try again.</p>';
     html += `<form method="get" action="/embed/tracker"><label>Your link or code
 <input name="code" required maxlength="300" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste the link"></label>
-<button type="submit">Show</button></form></details>${FOOTER}`;
+<button type="submit">Show</button></form></details>`;
     return framePage('Track your service', html);
   }
 
@@ -197,40 +223,43 @@ export function createEmbed(ctx) {
     const view = liveView(token);
     const statusClass = s.status === 'done' ? 'done' : s.status === 'skipped' ? 'skipped' : '';
     const t = esc(token);
-    let html = `<div class="card"><p class="small">Track your service</p><h1 class="biz">${esc(s.company)}</h1><p><strong>${esc(s.label)}</strong></p>`;
+    let html = brandHeader(s.company);
+    html += `<div class="card hero"><p class="eyebrow">Track your service</p><h1>${esc(s.label)}</h1>`;
     if (s.stormName) html += `<p class="small">${esc(s.stormName)}${s.expected ? ': ' + esc(s.expected) : ''}</p>`;
-    html += `<p><span class="status ${statusClass}" id="status">${esc(statusText[s.status])}</span></p>`;
+    html += `<p><span class="status ${statusClass}" id="status">${esc(view.statusText)}</span></p>`;
     html += `<p class="small etalabel" id="etalabel"${s.eta ? '' : ' style="display:none"'}>${s.eta ? 'Estimated arrival' : ''}</p><p id="eta"${s.eta ? '' : ' style="display:none"'}>${s.eta ? esc(s.eta) : ''}</p>`;
     const ahead = Number.isInteger(view.stopsAhead) && s.status === 'planned'
       ? (view.stopsAhead === 0 ? "You're next." : `${view.stopsAhead} ${view.stopsAhead === 1 ? 'stop' : 'stops'} before your house.`) : '';
-    html += `<p class="small" id="ahead">${ahead}</p>`;
+    html += `<p id="ahead" aria-live="polite">${ahead}</p>`;
     if (s.weather && (s.weather.summary || s.weather.alerts.length)) {
       html += `<p class="small"><span id="wxsummary">${esc(s.weather.summary)}</span> <span id="wxalerts">${esc(s.weather.alerts.join(' · '))}</span></p>`;
     }
-    html += `<p class="small">Updated <span id="updated">${esc(new Date(s.updatedAt).toUTCString())}</span>. Forecasts can change.</p></div>`;
+    html += `<p class="small">Updated <span id="updated">${esc(new Date(s.updatedAt).toUTCString())}</span>. Times can change.</p></div>`;
     const mapOn = Boolean(view.site && hasMap());
-    if (mapOn) html += '<div class="card"><div id="map" role="img" aria-label="Map showing your house and the truck"></div><p class="small" id="mapnote"></p></div>';
+    if (mapOn) html += '<div class="card"><h2>Live map</h2><div id="map" role="img" aria-label="Map showing your house and the truck"></div><p class="small" id="mapnote"></p></div>';
     const tips = s.payApps && s.payApps.length;
     if (tips || s.reviewURL) {
-      html += '<div class="card"><p>';
+      html += `<div class="card"><h2>${SPARKLE}Say thanks</h2>`;
+      if (tips) html += '<p class="small">Optional. The money goes straight to the crew.</p>';
+      html += '<div class="actions">';
       if (tips) {
         for (const [key, [label, emoji]] of Object.entries(payReasons)) html += `<a class="tipbtn" href="/c/${t}/pay?for=${key}" target="_blank" rel="noopener">${emoji} ${esc(EMBED_PAY_LABELS[key] || label)}</a>`;
       }
       if (s.reviewURL) html += `<a class="btn alt" href="${esc(s.reviewURL)}" target="_blank" rel="noopener noreferrer">Leave us a review</a>`;
-      html += '</p></div>';
+      html += '</div></div>';
     }
     // The driver's note uses the client page's own thanks form; back=embed brings the answer back into this frame.
     const note = NOTE_SENT[sent];
     html += `<div class="card" id="note"><h2>Leave a note for the driver</h2>${note ? `<p class="${note[0]}" role="status">${esc(note[1])}</p>` : ''}
 <form method="post" action="/c/${t}/thanks"><input type="hidden" name="back" value="embed">
 <label>Your note <textarea name="message" maxlength="200" rows="3" placeholder="Thank you for clearing the drive so early!"></textarea></label>
-<label>Your first name (optional) <input name="from" maxlength="40"></label>
+<label>Your first name (optional) <input name="from" maxlength="40" autocomplete="given-name"></label>
 <button type="submit">Send note</button></form></div>`;
-    html += '<p class="small">';
+    html += '<p class="small links">';
     html += s.canRequest
       ? `<a href="/c/${t}#ask" target="_blank" rel="noopener">Request service</a>`
       : `<a href="/c/${t}" target="_blank" rel="noopener">Open my full page</a>`;
-    html += ` · <a href="/embed/tracker">Look up a different property</a></p>${FOOTER}`;
+    html += ' · <a href="/embed/tracker">Look up a different property</a></p>';
     return framePage('Track your service', html, {
       head: mapOn ? '<link rel="stylesheet" href="/assets/leaflet.css">' : '',
       bodyAttrs: ` data-token="${t}"`,
@@ -239,23 +268,22 @@ export function createEmbed(ctx) {
   }
 
   /** POST /embed/tracker. Rate limited per connection and for the whole server; at least `lookupMinMs` per answer so
-   *  a hit and a miss take about as long. On a match: 303 to ?code=<token> (the name never goes into a URL). */
+   *  a hit and a miss take about as long. On a match: 303 to ?code=<token> (the email never goes into a URL). */
   async function postLookup(req, res) {
     const started = Date.now();
     if (!lookup.allowed(req)) {
-      return send(res, 429, framePage('Slow down', `${brandCard(getState().public?.company)}<div class="card"><p class="err" role="alert">Too many tries. Please wait a few minutes and try again.</p><p class="small"><a href="/embed/tracker">Back</a></p></div>${FOOTER}`));
+      return send(res, 429, framePage('Slow down', `${brandHeader(getState().public?.company)}<div class="card"><p class="err" role="alert">Too many tries. Please wait a few minutes and try again.</p><p class="small"><a href="/embed/tracker">Back</a></p></div>`));
     }
     let form = null;
     try { form = new URLSearchParams(await readBody(req, 4000)); }
     catch (e) { if (e.status === 413) res.on('finish', () => req.destroy()); }
-    const result = form ? lookup.find(form.get('lastName'), form.get('houseNumber')) : { fail: true };
+    const result = form ? lookup.find(form.get('email'), form.get('houseNumber')) : { fail: true };
     const wait = (config.lookupMinMs ?? 250) - (Date.now() - started);
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     if (result.token) {
       res.writeHead(303, { location: `/embed/tracker?code=${result.token}`, 'content-length': 0, ...headers });
       return res.end();
     }
-    if (result.needNumber) return send(res, 200, signInPage({ needNumber: true, name: String(form.get('lastName') || '').slice(0, 80) }));
     return send(res, 404, signInPage({ error: LOOKUP_FAIL }));
   }
 
@@ -265,7 +293,7 @@ export function createEmbed(ctx) {
     const age = now() - p.updatedAt;
     const total = p.planned + p.done;
     if (p.planned > 0 && age <= PROGRESS_FRESH_MS) return `Crews are out: ${p.done} of ${total} ${total === 1 ? 'stop' : 'stops'} done`;
-    if (p.planned === 0 && p.done > 0 && age <= FINISHED_FRESH_MS) return `All ${p.done} ${p.done === 1 ? 'stop is' : 'stops are'} done for this storm`;
+    if (p.planned === 0 && p.done > 0 && age <= FINISHED_FRESH_MS) return `All ${p.done} ${p.done === 1 ? 'stop is' : 'stops are'} done ${p.routeDay ? 'for today' : 'for this storm'}`;
     return '';
   }
 

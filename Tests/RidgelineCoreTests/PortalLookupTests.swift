@@ -7,27 +7,16 @@ final class PortalLookupTests: XCTestCase {
     private let salt = "0123456789abcdef0123456789abcdef"
     private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 
-    func testNormalizationFoldsAccentsAndDropsApostrophesAndHyphens() {
-        XCTAssertEqual(PortalLookup.normalize("O'Neil"), "oneil")
-        XCTAssertEqual(PortalLookup.normalize("O\u{2019}NEIL"), "oneil")
-        XCTAssertEqual(PortalLookup.normalize("García"), "garcia")
-        XCTAssertEqual(PortalLookup.normalize("Smith-Jones"), "smithjones")
-        XCTAssertEqual(PortalLookup.normalize("123"), "")
-    }
+    private let vector = "ab508baedc83fe128f13848a6210cf0da0fc9ee4a8ffa58aad168f5ac2765649"
 
-    func testTheLastWordOfTheNameIsUsedUnlessTheOwnerSetANameForTheTracker() {
-        XCTAssertEqual(PortalLookup.lastName(for: Customer(name: "Pat O'Neil")), "oneil")
-        XCTAssertEqual(PortalLookup.lastName(for: Customer(name: "José García")), "garcia")
-        XCTAssertEqual(PortalLookup.lastName(for: Customer(name: "Ann Smith-Jones")), "smithjones")
-        XCTAssertEqual(PortalLookup.lastName(for: Customer(name: "Lakeside Clinic")), "clinic")
-        XCTAssertEqual(PortalLookup.lastName(for: Customer(name: "Pat Miller  2")), "miller")
-        var c = Customer(name: "Lakeside Clinic")
-        c.portalLastName = "Lakeside"
-        XCTAssertEqual(PortalLookup.lastName(for: c), "lakeside")
-        c.portalLastName = "Van Dyke"
-        XCTAssertEqual(PortalLookup.lastName(for: c), "vandyke")
-        c.portalLastName = "  "
-        XCTAssertEqual(PortalLookup.lastName(for: c), "clinic")
+    func testEmailIsTrimmedAndLowercasedButDotsAndPlusTagsAreKept() {
+        XCTAssertEqual(PortalLookup.normalizeEmail("  Pat.Miller@Example.COM "), "pat.miller@example.com")
+        XCTAssertEqual(PortalLookup.normalizeEmail("jose+snow@example.com"), "jose+snow@example.com")
+        XCTAssertEqual(PortalLookup.normalizeEmail("patmiller@example.com"), "patmiller@example.com")
+        XCTAssertNotEqual(PortalLookup.normalizeEmail("pat.miller@example.com"), PortalLookup.normalizeEmail("patmiller@example.com"))
+        for bad in ["", "   ", "pat", "@example.com", "pat@", "pat miller@example.com", "a@" + String(repeating: "b", count: 260)] {
+            XCTAssertEqual(PortalLookup.normalizeEmail(bad), "", bad)
+        }
     }
 
     func testHouseNumberIsTheLeadingDigitsOfTheAddress() {
@@ -36,14 +25,17 @@ final class PortalLookupTests: XCTestCase {
         XCTAssertEqual(PortalLookup.houseNumber("Elm Ave 14"), "")
     }
 
-    func testHashesMatchTheKnownVectorTheServerTestUses() {
-        XCTAssertEqual(PortalLookup.lookup(salt: salt, lastName: "oneil", houseNumber: "14"),
-                       "43443a09da5ad7258ff6eea3c740d9ce55bb9f79b573f98a966883a8fa9ef554")
-        XCTAssertEqual(PortalLookup.lookupName(salt: salt, lastName: "oneil"),
-                       "3e000e0bfeec41d7b5bb938ab2d4469bc826ee8fd62d1fb88aa4b7f3563f087b")
-        XCTAssertNil(PortalLookup.lookup(salt: "short", lastName: "oneil", houseNumber: "14"))
-        XCTAssertNil(PortalLookup.lookup(salt: salt, lastName: "oneil", houseNumber: ""))
-        XCTAssertNil(PortalLookup.lookupName(salt: salt, lastName: ""))
+    func testHashMatchesTheKnownVectorTheServerTestUses() {
+        // sha256("0123456789abcdef0123456789abcdef|pat.miller@example.com|14"), the same as server/test/lookup.test.mjs.
+        XCTAssertEqual(PortalLookup.lookup(salt: salt, email: "pat.miller@example.com", houseNumber: "14"), vector)
+        XCTAssertEqual(PortalLookup.lookup(salt: salt, email: " Pat.Miller@EXAMPLE.com", houseNumber: "14"), vector)
+        XCTAssertNotEqual(PortalLookup.lookup(salt: salt, email: "patmiller@example.com", houseNumber: "14"), vector)
+        XCTAssertNil(PortalLookup.lookup(salt: "short", email: "pat.miller@example.com", houseNumber: "14"))
+        XCTAssertNil(PortalLookup.lookup(salt: salt, email: "pat.miller@example.com", houseNumber: ""))
+        XCTAssertNil(PortalLookup.lookup(salt: salt, email: "", houseNumber: "14"))
+        let c = Customer(name: "Pat Miller", email: "Pat.Miller@example.com")
+        XCTAssertEqual(PortalLookup.lookup(salt: salt, customer: c, site: Site(customerID: c.id, address: "14B Elm Ave", triggerInches: 2)), vector)
+        XCTAssertNil(PortalLookup.lookup(salt: salt, customer: Customer(name: "No Email"), site: Site(customerID: c.id, address: "14 Elm Ave", triggerInches: 2)))
     }
 
     func testSaltIsMadeOnceAndIsThirtyTwoHexCharacters() {
@@ -57,11 +49,11 @@ final class PortalLookupTests: XCTestCase {
         XCTAssertNotEqual(PortalLookup.newSalt(), PortalLookup.newSalt())
     }
 
-    func testSaltAndTrackerNameSurviveSavingAndOldFilesLoad() throws {
+    func testSaltSurvivesSavingAndTheOldTrackerNameStillLoads() throws {
         var d = AppData()
         d.portalLookupSalt = salt
         var c = Customer(name: "Lakeside Clinic")
-        c.portalLastName = "Lakeside"
+        c.portalLastName = "Lakeside"                       // no longer used for sign-in, but kept in saved files
         d.customers = [c]
         let back = try JSONDecoder().decode(AppData.self, from: try JSONEncoder().encode(d))
         XCTAssertEqual(back.portalLookupSalt, salt)
@@ -71,25 +63,28 @@ final class PortalLookupTests: XCTestCase {
         XCTAssertEqual(old.customers[0].portalLastName, "")
     }
 
-    func testSnapshotCarriesHashesSaltAndReviewLinkButNeverTheName() throws {
+    func testSnapshotCarriesTheHashSaltAndReviewLinkButNeverTheEmail() throws {
         var d = AppData()
         d.companyName = "Ridge Plow"
         d.portalLookupSalt = salt
         d.profile.reviewLink = "https://g.page/r/ridgeplow/review"
-        let c = Customer(name: "Pat O'Neil", email: "pat@example.com")
+        let c = Customer(name: "Pat Miller", email: "pat.miller@example.com")
         let s = Site(customerID: c.id, address: "14B Elm Ave", latitude: 44.97, longitude: -93.26, priority: 3, triggerInches: 2)
-        d.customers = [c]; d.sites = [s]
+        let other = Customer(name: "Lee Park")                // no email: no hash, the private link still works
+        let s2 = Site(customerID: other.id, address: "9 Oak St", priority: 3, triggerInches: 2)
+        d.customers = [c, other]; d.sites = [s, s2]
         d.ensurePortalLinks(now: t0)
         let storm = StormEvent(name: "Nov 18", start: t0, forecastInches: 4)
-        let snap = PortalSnapshotBuilder.build(data: d, storm: storm, forecastInches: 4, servedSiteIDs: [s.id], visitStormName: "Nov 18",
+        let snap = PortalSnapshotBuilder.build(data: d, storm: storm, forecastInches: 4, servedSiteIDs: [s.id, s2.id], visitStormName: "Nov 18",
                                                now: t0, timeZone: TimeZone(identifier: "UTC")!)
         XCTAssertEqual(snap.lookupSalt, salt)
         XCTAssertEqual(snap.reviewURL, "https://g.page/r/ridgeplow/review")
-        XCTAssertEqual(snap.sites[0].lookup, "43443a09da5ad7258ff6eea3c740d9ce55bb9f79b573f98a966883a8fa9ef554")
-        XCTAssertEqual(snap.sites[0].lookupName, "3e000e0bfeec41d7b5bb938ab2d4469bc826ee8fd62d1fb88aa4b7f3563f087b")
+        XCTAssertEqual(snap.sites.first { $0.label == "14B Elm Ave" }?.lookup, vector)
+        XCTAssertNil(snap.sites.first { $0.label == "9 Oak St" }?.lookup)
+        XCTAssertEqual(snap.sites.count, 2)
         let json = String(data: try JSONEncoder().encode(snap), encoding: .utf8)!
-        for key in ["lookupSalt", "reviewURL", "\"lookup\"", "lookupName"] { XCTAssertTrue(json.contains(key), key) }
-        for secret in ["O'Neil", "Neil", "oneil", "pat@example.com"] { XCTAssertFalse(json.contains(secret), secret) }
+        for key in ["lookupSalt", "reviewURL", "\"lookup\""] { XCTAssertTrue(json.contains(key), key) }
+        for secret in ["pat.miller", "example.com", "Pat Miller", "Miller", "lookupName", "Lee Park"] { XCTAssertFalse(json.contains(secret), secret) }
 
         // A review link that fails the ReviewLink rules is not sent; without a salt no hashes are sent.
         d.profile.reviewLink = "https://evil.example.com/review"
@@ -98,7 +93,6 @@ final class PortalLookupTests: XCTestCase {
                                                 now: t0, timeZone: TimeZone(identifier: "UTC")!)
         XCTAssertNil(plain.reviewURL)
         XCTAssertNil(plain.lookupSalt)
-        XCTAssertNil(plain.sites[0].lookup)
-        XCTAssertNil(plain.sites[0].lookupName)
+        XCTAssertTrue(plain.sites.allSatisfy { $0.lookup == nil })
     }
 }

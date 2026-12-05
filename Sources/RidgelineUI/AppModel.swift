@@ -23,6 +23,10 @@ public final class AppModel {
     public let teamSyncRuntime = TeamSyncRuntime()
     /// The last route worked out for today's jobs, shown as numbers on the Home map. It is checked against today's jobs before use.
     public var plannedRoute: RoutePlanResult?
+    /// Today's client stops (in order) and finished stops, as of the last save. When a save changes them (optimize, a
+    /// dragged stop, a job added, finished or moved), the client pages are published again (`portalRouteDidSave`).
+    @ObservationIgnored var lastPortalRouteSignature: [String] = []
+    @ObservationIgnored var portalRouteDebounce: Task<Void, Never>?
     /// The assistant chat on screen, the conversation as the AI service needs it, and what is happening now.
     public var assistantLines: [AssistantLine] = []
     var assistantHistory: [AssistantMessage] = []
@@ -74,6 +78,7 @@ public final class AppModel {
         let before = data.portalLinks.count
         data.ensurePortalLinks(now: Date())
         if data.portalLinks.count != before { save() }
+        lastPortalRouteSignature = portalRouteSignature()   // what is on the route at launch is not a change
         #if canImport(StoreKit)
         purchases.onEntitlement = { [weak self] tier in
             guard let self, self.data.subscription.plan != tier else { return }
@@ -148,6 +153,7 @@ public final class AppModel {
             try store?.save(data)
             saveError = nil
             teamSyncDidSave()                                // AppModel+TeamSync.swift: sync about 5 seconds later
+            portalRouteDidSave()                             // client pages follow the route: published about 3 seconds later
         } catch {
             saveError = "Could not save: \(error.localizedDescription)"
         }
@@ -446,23 +452,60 @@ public final class AppModel {
         stormName = StormNaming.uniqueName(base: Date().formatted(.dateTime.month(.abbreviated).day()), existing: data.storms.map(\.name))
     }
 
-    func portalSnapshot(storm: StormEvent, inches: Double, routeStart: Date?, offsets: [UUID: Double]) -> PortalSnapshot {
+    /// - Parameter storm: the storm being worked, or nil on a day with only a route (lawn care, cleanups, a regular round).
+    func portalSnapshot(storm: StormEvent?, inches: Double, routeStart: Date?, offsets: [UUID: Double]) -> PortalSnapshot {
         // The website tracker sign-in needs the business's salt; it is made once and saved before the first publish.
         if !PortalLookup.isSalt(data.portalLookupSalt) { edit { $0.ensurePortalLookupSalt() } }
-        let served = Set(DispatchRules.effectiveSites(sites: data.sites, inches: inches, stormID: storm.id, requests: data.serviceRequests).map(\.id))
+        // Every client site on today's route goes on the pages, with its arrival window and stops before it. A site
+        // that somehow has no page link yet gets one here, saved before it is published.
+        let now = Date()
+        let route = data.portalRouteDay(on: now, now: now)
+        if let route, route.stops.contains(where: { stop in !data.portalLinks.contains { $0.siteID == stop.siteID } }) {
+            edit { _ = $0.ensurePortalLinks(for: route, now: now) }
+        }
+        let served = storm.map { storm in
+            Set(DispatchRules.effectiveSites(sites: data.sites, inches: inches, stormID: storm.id, requests: data.serviceRequests).map(\.id))
+        } ?? []
         return PortalSnapshotBuilder.build(data: data, storm: storm, forecastInches: inches, servedSiteIDs: served,
-                                           visitStormName: storm.name, routeStart: routeStart, arrivalOffsets: offsets,
-                                           weather: PortalWeather.make(from: forecast, alerts: winterAlerts))
+                                           visitStormName: storm?.name ?? "", routeStart: routeStart, arrivalOffsets: offsets,
+                                           routeDay: route, weather: PortalWeather.make(from: forecast, alerts: winterAlerts), now: now)
     }
 
-    /// Keeps the client pages current (status, bills) after something changes. Does nothing without a server or a storm.
+    /// Keeps the client pages current (status, bills, today's route) after something changes. Does nothing without a
+    /// server, or when there is neither a storm nor a route today.
     public func republishPortal() async -> String? {
-        guard let client = portalClient(), let storm = data.storms.first(where: { $0.name == stormName }) else { return nil }
+        guard let client = portalClient() else { return nil }
+        let storm = data.storms.first(where: { $0.name == stormName })
+        guard storm != nil || data.portalRouteDay(on: Date(), now: Date()) != nil else { return nil }
         do {
-            try await client.publish(portalSnapshot(storm: storm, inches: storm.effectiveInches, routeStart: nil, offsets: [:]))
+            try await client.publish(portalSnapshot(storm: storm, inches: storm?.effectiveInches ?? 0, routeStart: nil, offsets: [:]))
             return nil
         } catch {
             return "Could not update client pages."
+        }
+    }
+
+    /// Today's client stops in driving order, then the finished ones: what the client pages show about the route.
+    func portalRouteSignature() -> [String] {
+        let now = Date()
+        guard let route = data.portalRouteDay(on: now, now: now) else { return [] }
+        return [route.day] + route.stops.map(\.siteID.uuidString) + ["done"] + route.doneSiteIDs.map(\.uuidString).sorted()
+    }
+
+    /// Called after every save (AppModel.save). When today's route changed (optimized, a stop dragged, a job added,
+    /// finished, cancelled or moved, a one-off stop added), the client pages are published once, about 3 seconds later,
+    /// so a burst of changes sends one update. Nothing runs on a timer: no change, no publish.
+    func portalRouteDidSave() {
+        let signature = portalRouteSignature()
+        guard signature != lastPortalRouteSignature else { return }
+        lastPortalRouteSignature = signature
+        guard serverConfigured else { return }
+        portalRouteDebounce?.cancel()
+        portalRouteDebounce = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            // A fresh task, so a later change that restarts the wait never cancels a publish already on its way.
+            Task { _ = await self.republishPortal() }
         }
     }
 

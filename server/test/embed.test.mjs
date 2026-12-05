@@ -88,9 +88,9 @@ test('the tracker without a code shows only the sign-in form and the business na
     const res = await fetch(`${s.base}/embed/tracker${q}`);
     assert.equal(res.status, 200);
     const html = await res.text();
-    assert.ok(html.includes('Track your service') && html.includes('<h1 class="biz">Ridge Plow</h1>') && html.includes('Powered by Ridgeline Ops'));
-    assert.ok(html.includes('name="lastName"') && html.includes('name="houseNumber"') && html.includes('>Find my service<'));
-    assert.ok(html.includes('Use the last name on your account and your house number.'));
+    assert.ok(html.includes('<h1>Track your service</h1>') && html.includes('Service by Ridge Plow') && html.includes('<span class="wordmark">Ridgeline Ops</span>'));
+    assert.ok(html.includes('name="email"') && html.includes('name="houseNumber"') && html.includes('>Find my service<') && !html.includes('name="lastName"'));
+    assert.ok(html.includes('Use the email address your service has for you and your house number.'));
     assert.ok(html.includes('name="code"') && html.includes('>Show<'));              // a private link still works
     for (const x of ['14 Elm Ave', TOKEN, 'Planned for this storm', 'venmo', 'id="live"']) assert.ok(!html.includes(x), x);
     assert.ok(html.includes('src="/assets/frame.js"'));
@@ -116,6 +116,43 @@ test('the tracker with a valid code shows status, arrival, stops ahead, the map 
   // The frame script and the live data it polls are served.
   assert.equal((await fetch(`${s.base}/assets/frame.js`)).status, 200);
   assert.equal((await fetch(`${s.base}/c/${TOKEN}/live.json`)).status, 200);
+});
+
+test('the tracker pages carry the Ridgeline Ops brand once, with the business underneath, and keep every key feature', async (t) => {
+  const s = await boot(); t.after(s.close);
+  // Before anything is published: the brand without a business line.
+  const bare = await (await fetch(`${s.base}/embed/tracker`)).text();
+  assert.ok(bare.includes('Ridgeline Ops') && !bare.includes('Service by'));
+  await s.publish([mapped], { weather, tips: TIPS, company: 'Ridge Plow & Lawn', reviewURL: 'https://g.page/r/ridgeplow/review' });
+  for (const p of ['/embed/tracker', `/embed/tracker?code=${TOKEN}`]) {
+    const html = await (await fetch(s.base + p)).text();
+    assert.ok(html.includes('<header class="brand"><span class="logo"><svg viewBox="0 0 24 24"'), p);       // the snowflake tile, drawn inline
+    assert.ok(html.includes('aria-hidden="true"'), p);
+    assert.ok(html.includes('<span class="by">Service by Ridge Plow &amp; Lawn</span>'), p);
+    assert.equal(html.split('Ridgeline Ops</span>').length - 1, 1, `${p}: the name appears once`);
+    assert.ok(!html.includes('Powered by Ridgeline Ops'), `${p}: no second footer`);
+    assert.ok(!/<img|https?:\/\/(?!tile\.openstreetmap)[a-z]/i.test(html.replace(/https:\/\/(g\.page|venmo\.com|paypal\.me|cash\.app)[^"]*/g, '')), `${p}: no outside assets`);
+    assert.ok(html.includes('--brand:#0a84ff') && html.includes('--page:#1b1b1d') && html.includes('--violet-text:'), p);
+    assert.ok(html.includes('name="viewport" content="width=device-width, initial-scale=1"'), p);
+  }
+  const html = await (await fetch(`${s.base}/embed/tracker?code=${TOKEN}`)).text();
+  for (const x of ['<h2>Live map</h2>', 'id="map"', 'Estimated arrival', 'Expected between 7:15 AM and 8:45 AM.', '<p id="ahead" aria-live="polite">3 stops before your house.</p>',
+    'Tip the driver', 'Send a coffee', '>Leave us a review<', 'Leave a note for the driver', 'Say thanks']) assert.ok(html.includes(x), x);
+  // The arrival time comes before the map, and the map before the thanks buttons.
+  assert.ok(html.indexOf('id="eta"') < html.indexOf('id="map"') && html.indexOf('id="map"') < html.indexOf('Tip the driver'));
+});
+
+test('a route day without a storm (storm.kind "route") says "On today\'s route", in the page and in the live data', async (t) => {
+  const s = await boot(); t.after(s.close);
+  await s.publish([mapped, site(TOKEN2, '9 Oak St', 'done')], { storm: { id: 'route-2027-01-15', name: "Today's route", expected: '', kind: 'route' } });
+  const html = await (await fetch(`${s.base}/embed/tracker?code=${TOKEN}`)).text();
+  assert.ok(html.includes('On today&#39;s route') && !html.includes('Planned for this storm') && html.includes('3 stops before your house.'));
+  assert.equal((await (await fetch(`${s.base}/c/${TOKEN}/live.json`)).json()).statusText, "On today's route");
+  assert.ok((await (await fetch(`${s.base}/c/${TOKEN}`)).text()).includes('On today&#39;s route'));
+  assert.ok((await (await fetch(`${s.base}/embed/tips`)).text()).includes('Crews are out: 1 of 2 stops done'));
+  // A storm publish afterwards switches the words back.
+  await s.publish([mapped]);
+  assert.equal((await (await fetch(`${s.base}/c/${TOKEN}/live.json`)).json()).statusText, 'Planned for this storm');
 });
 
 test('unknown and malformed codes get the same answer, and the tracker is rate limited like client pages', async (t) => {

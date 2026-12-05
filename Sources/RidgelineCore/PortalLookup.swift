@@ -1,26 +1,18 @@
 import Foundation
 
-/// Clients sign in to the tracker on the owner's website with their last name and house number instead of a code
-/// (server/lookup.mjs). Names never leave the phone: per site the snapshot carries
-///   lookup     = SHA-256 of "<salt>|<last name>|<house number>"   (lowercase hex)
-///   lookupName = SHA-256 of "<salt>|<last name>"                  (for servers set to PORTAL_LOOKUP=lastname)
+/// Clients sign in to the tracker on the owner's website with their email address and house number instead of a code
+/// (server/lookup.mjs). Email addresses never leave the phone for this: per site the snapshot carries
+///   lookup = SHA-256 of "<salt>|<email>|<house number>"   (lowercase hex)
 /// and the business's random salt. The server hashes what the visitor types the same way and compares.
-/// `normalize` must stay the same as normalizeName in server/lookup.mjs.
+/// `normalizeEmail` must stay the same as normalizeEmail in server/lookup.mjs.
 public enum PortalLookup {
-    /// Letters only, lowercase, accents folded, apostrophes and hyphens gone: "O'Neil" -> "oneil", "García" -> "garcia",
-    /// "Smith-Jones" -> "smithjones". Compatibility decomposition, combining marks dropped, lowercased, a to z kept.
-    public static func normalize(_ text: String) -> String {
-        let unmarked = text.decomposedStringWithCompatibilityMapping.unicodeScalars.filter { !(0x300...0x36F).contains($0.value) }
-        let lower = String(String.UnicodeScalarView(unmarked)).lowercased()
-        return String(String.UnicodeScalarView(lower.unicodeScalars.filter { (97...122).contains($0.value) }))
-    }
-
-    /// The name this client signs in with: the owner's "Name for their tracker" when set (used whole), otherwise the last
-    /// word of the client's name ("Lakeside Clinic" gives "clinic"). Empty when neither has a letter.
-    public static func lastName(for customer: Customer) -> String {
-        let own = normalize(customer.portalLastName)
-        if !own.isEmpty { return own }
-        return customer.name.split(whereSeparator: { $0.isWhitespace }).map { normalize(String($0)) }.last(where: { !$0.isEmpty }) ?? ""
+    /// Trimmed and lowercased. Dots and plus tags are kept: "Pat.Miller+snow@Example.com " -> "pat.miller+snow@example.com".
+    /// Empty when it is not email-shaped: no "@" with text on both sides, a space inside, or over 254 characters.
+    public static func normalizeEmail(_ text: String) -> String {
+        let e = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !e.isEmpty, e.utf16.count <= 254, !e.contains(where: { $0.isWhitespace }),
+              let at = e.firstIndex(of: "@"), at != e.startIndex, e.index(after: at) != e.endIndex else { return "" }
+        return e
     }
 
     /// The leading digits of the address: "14B Elm Ave" -> "14". Empty when the address does not start with a number.
@@ -38,15 +30,16 @@ public enum PortalLookup {
         return (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255, using: &rng)) }.joined()
     }
 
-    /// Nil when there is no usable salt, last name or house number: that site simply cannot be found by name.
-    public static func lookup(salt: String, lastName: String, houseNumber: String) -> String? {
-        guard isSalt(salt), !lastName.isEmpty, !houseNumber.isEmpty else { return nil }
-        return SHA256.hex("\(salt)|\(lastName)|\(houseNumber)")
+    /// Nil when there is no usable salt, email or house number: that site simply cannot be found by email.
+    public static func lookup(salt: String, email: String, houseNumber: String) -> String? {
+        let e = normalizeEmail(email)
+        guard isSalt(salt), !e.isEmpty, !houseNumber.isEmpty else { return nil }
+        return SHA256.hex("\(salt)|\(e)|\(houseNumber)")
     }
 
-    public static func lookupName(salt: String, lastName: String) -> String? {
-        guard isSalt(salt), !lastName.isEmpty else { return nil }
-        return SHA256.hex("\(salt)|\(lastName)")
+    /// The sign-in hash for one client site: the client's email and the house number of the site address.
+    public static func lookup(salt: String, customer: Customer, site: Site) -> String? {
+        lookup(salt: salt, email: customer.email, houseNumber: houseNumber(site.address))
     }
 }
 

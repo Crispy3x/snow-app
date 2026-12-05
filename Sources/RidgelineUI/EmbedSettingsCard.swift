@@ -27,7 +27,7 @@ struct EmbedSettingsCard: View {
                    let frame = EmbedSnippets.iframe(portalBaseURL: base, mode: .tracker) {
                     Text("Clients can follow the plow from your own website. Paste one of these into a page there; the tips box lets anyone tip the crew.")
                         .font(.callout).foregroundStyle(.secondary)
-                    Text("Clients sign in with their last name and house number. For a business client, set \"Name for their tracker\" on their profile.")
+                    Text("Clients sign in with the email address you have for them and their house number. Every address on today's route is added automatically, with its arrival time.")
                         .font(.callout).foregroundStyle(.secondary)
                     snippet(title: "Tracker", text: tracker)
                     snippet(title: "Tips only", text: tips)

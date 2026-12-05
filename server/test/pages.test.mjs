@@ -32,7 +32,7 @@ test('the three public pages need no token, are real pages in the client-page st
     assert.match(r.headers.get('content-type'), /^text\/html/);
     const html = await r.text();
     assert.ok(html.includes(words), `${path} is missing "${words}"`);
-    assert.ok(html.includes('class="card') && html.includes('--card:#2b2b2f'), `${path} uses the dark card style`);
+    assert.ok(html.includes('class="card') && html.includes('--card:#2a2a2d'), `${path} uses the dark card style`);
     assert.ok(!html.includes('name="robots"'), `${path} must not ask search engines to skip it`);
     assert.equal(r.headers.get('x-robots-tag'), 'all');
     assert.equal(r.headers.get('x-content-type-options'), 'nosniff');

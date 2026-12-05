@@ -18,9 +18,8 @@ public struct Customer: Identifiable, Equatable, Codable, Sendable {
     public var isLead: Bool
     /// When the owner last asked this client for a review (see ReviewRequests.swift). Nil means never.
     public var reviewAskedAt: Date? = nil
-    /// The name this client types to sign in to the tracker on the owner's website ("Name for their tracker").
-    /// Empty: the last word of `name` is used. Set it for business clients ("Lakeside Clinic") or names like "Van Dyke".
-    /// Only a salted hash of it ever leaves the phone (see PortalLookup.swift).
+    /// No longer used: clients now sign in to the website tracker with `email` and their house number (PortalLookup.swift).
+    /// Kept so files saved while sign-in used a last name still load and save unchanged.
     public var portalLastName: String = ""
 
     public init(id: UUID = UUID(), name: String, phone: String = "", email: String = "", notes: String = "",
