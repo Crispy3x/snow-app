@@ -47,7 +47,7 @@ final class PreLaunchSweepTests: XCTestCase {
                      "expenses and receipt photos", "Contacts you pick", "never reads the rest of your address book", "notifications made on your device",
                      // Where everything else goes.
                      "Apple Maps", "National Weather Service", "email provider", "Purchases are handled by Apple", "We do not sell your data",
-                     "Delete my account and data"] {
+                     "Delete my account and data", "hosted by Supabase", "one-way hashes"] {
             XCTAssertTrue(p.contains(fact), fact)
         }
         XCTAssertFalse(p.contains("\\")); XCTAssertFalse(p.contains("`"))                                 // the server shows the same text from JavaScript
