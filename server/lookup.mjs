@@ -65,11 +65,12 @@ export function createLookup({ config, getState, clientIp, now = () => Date.now(
     return true;
   }
 
-  /** { token } on exactly one match, otherwise { fail: true }. The same work is done whether or not anything matches. */
-  function find(email, houseNumber) {
+  /** { token } on exactly one match (among `owner`'s pages when given), otherwise { fail: true }. The same work is done whether or not anything matches. */
+  function find(email, houseNumber, owner = '') {
     const e = normalizeEmail(email);
     const num = houseNumberOf(houseNumber);
-    const snaps = getState().snapshots;
+    // `owner`: only that business's pages (its website widget says which business it is for).
+    const snaps = owner ? Object.fromEntries(Object.entries(getState().snapshots).filter(([, s]) => s.owner === owner)) : getState().snapshots;
     // Only the most recent publish of each business counts: a deleted client's old page is not found by email.
     const latest = new Map();
     for (const s of Object.values(snaps)) if (s.lookupSalt && s.publishedAt) latest.set(s.lookupSalt, Math.max(latest.get(s.lookupSalt) ?? 0, s.publishedAt));

@@ -225,7 +225,7 @@ extension AppData {
               let site = sites.first(where: { $0.id == invoice.siteID }) else { return nil }
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = calendar.timeZone; f.dateFormat = "MMM d, yyyy"
-        let base = broadcastSettings.portalBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = clientPageBaseURL
         let token = portalLinks.first { $0.siteID == site.id }?.token
         let portal = (RoutingServerSettings.validatedURL(base) != nil && token != nil) ? "\(base.hasSuffix("/") ? String(base.dropLast()) : base)/c/\(token!)" : nil
         let company = companyName.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -48,6 +48,31 @@ Run by the same server. Owner endpoints use the same `API_TOKENS` bearer token.
 - `GET /c/<token>` and `POST /c/<token>/request`: the client's page and request form (public, no login).
 - `GET /privacy`, `GET /support`, `GET /terms`: the public pages for the App Store listing (see below).
 
+### One hosted server for many businesses (`PORTAL_APP_TOKENS`)
+The app works with no setup against the Ridgeline Ops server (`https://ridgelineops.app`): it is built with that address and an app token
+(GitHub secrets `RIDGELINE_PORTAL_URL` and `RIDGELINE_PORTAL_APP_TOKEN`, Info.plist keys `RidgelinePortalURL` and `RidgelinePortalAppToken`).
+- `POST /v1/portal/companies` with `Authorization: Bearer <app token>` registers a business and answers `201 {"companyId": "<24 hex>", "key": "<43 characters>"}`.
+  The key (32 random bytes, base64url) is shown this once; the server keeps only its SHA-256. The app keeps it in the Keychain. Limited to
+  `PORTAL_REGISTER_PER_IP_HOUR` per connection and `PORTAL_REGISTER_PER_HOUR` for the whole server. The app token reaches nothing else.
+- That key works on every owner endpoint above, but only for that business: the first `PUT /v1/portal/snapshot` of a new page token claims it;
+  a page another business (or an owner token) published answers `403 {"error":"Forbidden"}` and nothing is stored. Requests, decisions,
+  live arrival times (other pages are counted as `ignored`, like unknown ones), truck positions (each business sees only its own trucks) and
+  the website widgets (`data-company="<companyId>"`, the tips box and sign-in) stay per business. Email has a per-business daily share.
+- `DELETE /v1/portal/snapshot` with `{"tokens": [...]}` takes pages down at once, with their requests and live times (pages the caller does not own count as `ignored`).
+- `POST /v1/portal/companies/rotate` with the business key returns a new key; the old one stops working at once.
+- `DELETE /v1/portal/companies/me` with the business key deletes the business with all its pages, requests and trucks (the app does this when the owner erases all data).
+- `API_TOKENS` owner tokens keep full access to every page (self-hosting). Pages saved before this existed have no business and stay owner-token-only.
+- A business that has no page left and has not published for `PORTAL_SNAPSHOT_TTL_DAYS` is forgotten; the app registers again when it next publishes.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `PORTAL_APP_TOKENS` | (empty) | Comma-separated tokens built into the app (GitHub secret `RIDGELINE_PORTAL_APP_TOKEN`). They may only register a business. Empty: registration is off (a self-hosted server). |
+| `PORTAL_REGISTER_PER_IP_HOUR` | 10 | Registrations per connection per hour. |
+| `PORTAL_REGISTER_PER_HOUR` | 300 | Registrations per hour for the whole server. |
+| `PORTAL_MAX_COMPANIES` | 20000 | Most businesses on the server (503 after that). |
+| `PORTAL_MAX_SITES_PER_COMPANY` | 2000 | Most client pages one business may hold. |
+| `PORTAL_COMPANY_EMAIL_DAILY_CAP` | 200 | Emails per day for one business (`EMAIL_DAILY_CAP` stays the limit for the whole server). |
+
 | Variable | Default | What it does |
 |---|---|---|
 | `PORTAL_DATA_FILE` | none | Where pages and requests are saved. Without it they are lost on restart. Use a persistent disk. |
@@ -66,7 +91,7 @@ Privacy: the server never stores phone numbers, email addresses or customer name
 ```
 cd server && npm test
 ```
-`node --test test/*.test.mjs` runs the test files against stand-ins for Google, the email provider and Claude (no real key, no real calls): routing (`server.test.mjs`), client pages and email (`portal.test.mjs`), the assistant (`ai.test.mjs`) the public pages plus the pre-launch fixes (`pages.test.mjs`) the website widget (`embed.test.mjs`), its email sign-in (`lookup.test.mjs`) and the live arrival times from crew phones (`eta.test.mjs`). Two of them also read the app's Swift sources when the whole repository is there, to check that the privacy policy and the assistant's house rules are word for word the same in the app and on the server.
+`node --test test/*.test.mjs` runs the test files against stand-ins for Google, the email provider and Claude (no real key, no real calls): routing (`server.test.mjs`), client pages and email (`portal.test.mjs`), the assistant (`ai.test.mjs`) the public pages plus the pre-launch fixes (`pages.test.mjs`) the website widget (`embed.test.mjs`), its email sign-in (`lookup.test.mjs`), the live arrival times from crew phones (`eta.test.mjs`) and one hosted server for many businesses (`companies.test.mjs`). Two of them also read the app's Swift sources when the whole repository is there, to check that the privacy policy and the assistant's house rules are word for word the same in the app and on the server.
 
 ## Before you rely on it
 - **Not run against real Google yet.** The request and response shapes follow Google's documented Routes API, but they have only been exercised against a stand-in. Test with a real key and a small matrix first.

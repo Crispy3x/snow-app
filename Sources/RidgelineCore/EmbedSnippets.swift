@@ -16,19 +16,22 @@ public enum EmbedSnippets {
         return root.isEmpty ? nil : root
     }
 
-    /// `<div data-ridgeline></div>` plus the script tag. The tips box adds `data-mode="tips"`.
-    public static func script(portalBaseURL: String, mode: Mode = .tracker) -> String? {
+    /// `<div data-ridgeline></div>` plus the script tag. The tips box adds `data-mode="tips"`. On the shared Ridgeline Ops
+    /// server, `companyID` (see `PortalCompanyKey`) adds `data-company="..."`, so the box shows this business only.
+    public static func script(portalBaseURL: String, mode: Mode = .tracker, companyID: String? = nil) -> String? {
         guard let root = serverRoot(portalBaseURL) else { return nil }
-        let div = mode == .tips ? "<div data-ridgeline data-mode=\"tips\"></div>" : "<div data-ridgeline></div>"
+        let company = companyID.map { PortalCompanyKey.isCompanyID($0) ? " data-company=\"\($0)\"" : "" } ?? ""
+        let div = mode == .tips ? "<div data-ridgeline data-mode=\"tips\"\(company)></div>" : "<div data-ridgeline\(company)></div>"
         return div + "\n<script src=\"\(root)/embed.js\" async></script>"
     }
 
     /// For site builders that remove scripts: a plain iframe with a fixed height.
-    public static func iframe(portalBaseURL: String, mode: Mode = .tracker) -> String? {
+    public static func iframe(portalBaseURL: String, mode: Mode = .tracker, companyID: String? = nil) -> String? {
         guard let root = serverRoot(portalBaseURL) else { return nil }
         let title = mode == .tips ? "Tip the crew" : "Track your service"
         let height = mode == .tips ? 320 : 640
-        return "<iframe src=\"\(root)/embed/\(mode.rawValue)\" title=\"\(title)\" loading=\"lazy\" referrerpolicy=\"no-referrer\" style=\"width:100%;height:\(height)px;border:0\"></iframe>"
+        let query = companyID.map { PortalCompanyKey.isCompanyID($0) ? "?company=\($0)" : "" } ?? ""
+        return "<iframe src=\"\(root)/embed/\(mode.rawValue)\(query)\" title=\"\(title)\" loading=\"lazy\" referrerpolicy=\"no-referrer\" style=\"width:100%;height:\(height)px;border:0\"></iframe>"
     }
 
     /// The owner's tracking page on their own website, cleaned: https, a real host, no login or fragment.
@@ -77,7 +80,7 @@ extension AppData {
     /// The link a client is sent for their page: the owner's website tracking page with ?code= when one is saved,
     /// otherwise the server page /c/<token>. Nil when no client page address is set up.
     public func clientPageLink(token: String) -> String? {
-        let base = broadcastSettings.portalBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = clientPageBaseURL
         guard RoutingServerSettings.validatedURL(base) != nil else { return nil }
         if let site = EmbedSnippets.clientLink(websitePage: profile.websiteTrackingPage, token: token) { return site }
         return (base.hasSuffix("/") ? String(base.dropLast()) : base) + "/c/" + token

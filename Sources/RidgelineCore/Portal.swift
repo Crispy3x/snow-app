@@ -429,6 +429,12 @@ public struct PortalClient: Sendable {
         _ = try await send(request("PUT", "v1/portal/eta", body: try JSONEncoder().encode(update)))
     }
 
+    /// On the Ridgeline Ops server: deletes this business, its key and all its client pages, requests and trucks there
+    /// (DELETE /v1/portal/companies/me). Used when the owner erases all data. A server of their own answers 400.
+    public func deleteBusiness() async throws {
+        _ = try await send(request("DELETE", "v1/portal/companies/me"))
+    }
+
     /// New client requests since `date` (or all, if nil). Importing the same request twice is harmless.
     public func fetchRequests(since date: Date? = nil) async throws -> [IncomingRequest] {
         var query: [URLQueryItem] = []

@@ -21,6 +21,8 @@ services:
         generateValue: true  # the owner token for the app's Settings (client pages, email)
       - key: AI_APP_TOKENS
         generateValue: true  # built into the app so the assistant works with no setup; reaches only the assistant
+      - key: PORTAL_APP_TOKENS
+        generateValue: true  # built into the app so the client tracker works with no setup; may only register a business, which gets its own key
       - key: AI_MODEL
         value: claude-haiku-5-5
       - key: AI_MAX_TOKENS

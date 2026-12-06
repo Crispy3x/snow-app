@@ -127,13 +127,17 @@ struct SubscriptionView: View {
 
     /// Only what the app really does today. The Max line is exactly what the code unlocks for Max and not for Pro:
     /// custom permissions (Feature.rolesAndReports), next to the higher employee limit (TeamRules.employeeLimit).
-    /// Anything that needs the owner's own server says so.
+    /// Client pages and invoice email run on the Ridgeline Ops server built into the app (PortalBuiltIn); a build
+    /// without it says they need the owner's own server.
     private var features: [String] {
+        let tracker = PortalBuiltIn.current != nil
+            ? "Client tracker hosted for you, nothing to set up: private client pages with a live truck map, arrival times, requests, thank-you messages and tips, and invoices sent by email"
+            : "With your own Ridgeline server: client pages with a live truck map, arrival times, requests, thank-you messages and tips, and invoices sent by email"
         var f = ["Client and lead management", "Jobs, calendar and scheduling", "Route planning with Apple Maps drive times",
                  "Quotes and invoices as a PDF with your pay links", "Expenses, receipts and profit reports",
                  "Time clock and timesheets", "Proof of service photos for every visit",
                  "AI assistant for invoices, jobs and routes",
-                 "With your own Ridgeline server: client pages with a live truck map, arrival times, requests, thank-you messages and tips, and invoices sent by email",
+                 tracker,
                  employeeLine]
         if tier == .max { f += ["Custom permissions for each person"] }
         return f

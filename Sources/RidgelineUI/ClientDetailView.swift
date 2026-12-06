@@ -88,7 +88,7 @@ struct ClientDetailView: View {
     private var tint: Color { Theme.accent(model.data.profile.accentColor) }
 
     private func pageURL(for site: Site) -> String? {
-        let base = model.data.broadcastSettings.portalBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = model.data.clientPageBaseURL
         guard RoutingServerSettings.validatedURL(base) != nil,
               let token = model.data.portalLinks.first(where: { $0.siteID == site.id })?.token else { return nil }
         // The owner's own website page (Settings, Put it on your website) when one is saved; the server page otherwise.

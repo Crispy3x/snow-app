@@ -138,7 +138,7 @@ extension AppModel {
     }
 
     /// Whether the assistant can answer on this device.
-    var assistantReady: Bool { ownAssistantKeySet || serverConfigured || Self.builtInAssistant != nil }
+    var assistantReady: Bool { ownAssistantKeySet || ownServerConfigured || Self.builtInAssistant != nil }
 
     /// Saves or clears the owner's own Anthropic key in the Keychain. Returns a note for the screen.
     @discardableResult
@@ -148,7 +148,7 @@ extension AppModel {
         if key.isEmpty {
             _ = KeychainStore.save("", for: Self.assistantKeyKey)
             refreshServerFlag()
-            return serverConfigured ? "Removed. The assistant uses your server now." : "Removed."
+            return ownServerConfigured ? "Removed. The assistant uses your server now." : "Removed."
         }
         guard DirectAssistantTransport.looksLikeKey(key) else { return "That doesn't look like an Anthropic key. It starts with sk-ant-." }
         guard KeychainStore.save(key, for: Self.assistantKeyKey) else { return "Could not save the key on this device." }
@@ -363,7 +363,7 @@ extension AppModel {
 
     /// Emails the invoice as a PDF, with the owner's pay links, to the client. Only the real result is reported.
     public func emailInvoice(number: String) async -> String {
-        guard let client = portalClient() else { return "Set up your server in Settings first." }
+        guard let client = await readyPortalClient() else { return Self.noPortalText }
         switch data.invoiceEmail(number: number) {
         case .problem(let why): return why
         case .ready(let message):
@@ -374,19 +374,19 @@ extension AppModel {
 
     /// Puts every client's page online for the winter, so the link works before the first storm.
     func publishSeasonPages() async -> String? {
-        guard let client = portalClient() else { return "Set up your server in Settings first." }
+        guard let client = await readyPortalClient() else { return Self.noPortalText }
         let season = SeasonWelcome.season(for: Date())
         let name = "Winter \(season)"
         edit { $0.ensurePortalLinks(now: Date()); if !$0.storms.contains(where: { $0.name == name }) { $0.storms.append(StormEvent(name: name, start: Date(), forecastInches: 0)) } }
         guard let storm = data.storms.first(where: { $0.name == name }) else { return "Could not set up the winter pages." }
         do { try await client.publish(portalSnapshot(storm: storm, inches: 0, routeStart: nil, offsets: [:])); return nil }
-        catch { return "Could not put the client pages online. Check your server." }
+        catch { portalCallFailed(error); return "Could not put the client pages online. Check your connection." }
     }
 
     public func seasonLinkPlan() -> SeasonWelcomePlan { SeasonWelcome.plan(data: data, now: Date()) }
 
     public func sendSeasonLinks() async -> String {
-        guard let client = portalClient() else { return "Set up your server in Settings first." }
+        guard let client = await readyPortalClient() else { return Self.noPortalText }
         let plan = seasonLinkPlan()
         if !plan.problem.isEmpty { return plan.problem }
         guard !plan.messages.isEmpty else { return "No one is waiting for a link." }
@@ -410,8 +410,8 @@ extension AppModel {
         defer { removePending(action) }
         switch action.kind {
         case .sendInvoice(let number):
-            guard let client = portalClient() else {
-                assistantLines.append(AssistantLine(kind: .problem, text: "Set up your server in Settings first."))
+            guard let client = await readyPortalClient() else {
+                assistantLines.append(AssistantLine(kind: .problem, text: Self.noPortalText))
                 return
             }
             switch data.invoiceEmail(number: number) {
@@ -462,7 +462,7 @@ extension AppModel {
         liveETASent = nil
         liveLeg = nil
         truckSharer.start(label: label) { [weak self] truck in
-            guard let self, let client = self.portalClient() else { return false }
+            guard let self, let client = await self.readyPortalClient() else { return false }
             let ok = (try? await client.publishTrucks([truck])) != nil
             // The arrival times on client pages follow the truck too, sent only when they moved (AppModel+LiveETA.swift).
             Task { await self.liveETATick() }

@@ -138,7 +138,7 @@ public enum StormBroadcast {
                             calendar: Calendar = .current) -> BroadcastPlan {
         let company = data.companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Your snow crew" : data.companyName.trimmingCharacters(in: .whitespacesAndNewlines)
         let settings = data.broadcastSettings
-        let base = settings.portalBaseURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmingSuffix("/")
+        let base = data.clientPageBaseURL.trimmingSuffix("/")
         let baseOK = RoutingServerSettings.validatedURL(base) != nil
         let sendAfter = urgent ? now : settings.quietHours.nextAllowed(after: now, calendar: calendar)
         let estimate = SnowEstimateText.describe(forecastInches: forecastInches)

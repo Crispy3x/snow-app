@@ -11,8 +11,20 @@ import AuthenticationServices
 public final class AppModel {
     public var data: AppData
     public var saveError: String?
-    /// Whether a server address and token are saved. Kept as a value so screens do not read the Keychain on every redraw.
+    /// Whether client pages, requests and email can run: the owner's own server (address and token saved), or the
+    /// Ridgeline Ops server built into the app (with this business's key, or one that will be registered on first use).
+    /// Kept as a value so screens do not read the Keychain on every redraw.
     public private(set) var serverConfigured = false
+    /// True only for the owner's own server (address and token typed in Settings, Advanced).
+    public private(set) var ownServerConfigured = false
+    /// True when client pages run on the Ridgeline Ops server built into the app (Settings shows "Hosted by Ridgeline Ops").
+    public private(set) var portalIsHosted = false
+    /// This business's id on the Ridgeline Ops server, for the website snippets. Nil until it is registered.
+    public private(set) var hostedCompanyID: String?
+    /// Registering this business on the Ridgeline Ops server (AppModel+PortalHosting.swift): one at a time, and not
+    /// again for a few minutes after a failure.
+    @ObservationIgnored var hostedRegistration: Task<Void, Never>?
+    @ObservationIgnored var hostedRegistrationFailedAt: Date?
     /// True when the owner pasted their own Anthropic key, so the assistant works without a server.
     public var ownAssistantKeySet = false
     /// A short message about something that just happened (for example an invoice was created). The user can dismiss it.
@@ -332,6 +344,8 @@ public final class AppModel {
     /// The trial or plan stays, because it belongs to the device's Apple account.
     public func deleteAccountAndData() {
         stopSharing()                                        // no truck position is sent after the account is gone
+        // On the Ridgeline Ops server: this business's pages, requests, trucks and key are deleted there too.
+        if case .hosted = portalConnection(), let client = portalClient() { Task { try? await client.deleteBusiness() } }
         teamSyncForget()                                     // signs out of team sync; the business in the cloud is left alone
         assistantLines = []; assistantHistory = []; assistantUpdates = []
         try? photoStorage?.deleteAll()
@@ -348,6 +362,7 @@ public final class AppModel {
         #if canImport(Security)
         KeychainStore.save("", for: Self.routingTokenKey)
         KeychainStore.save("", for: Self.assistantKeyKey)
+        KeychainStore.save("", for: Self.portalCompanyKeyKey)
         ownAssistantKeySet = false
         #endif
         #if canImport(MapKit)
@@ -363,7 +378,7 @@ public final class AppModel {
             for copy in store.dailyCopyURLs() + [store.backupURL] { try? FileManager.default.removeItem(at: copy) }
         }
         data = data.erasedCopy()
-        serverConfigured = false
+        refreshServerFlag()
         forecast = nil; winterAlerts = []; pendingRestore = nil; lastSafetyCopy = nil; notice = nil
         save()
     }
@@ -371,20 +386,21 @@ public final class AppModel {
     // MARK: client portal, requests and storm messages
 
     func refreshServerFlag() {
-        serverConfigured = portalClient() != nil
+        let connection = portalConnection()
+        serverConfigured = connection.isAvailable
+        portalIsHosted = connection.isHosted
+        if case .ownServer = connection { ownServerConfigured = true } else { ownServerConfigured = false }
+        if case .hosted(_, let company) = connection { hostedCompanyID = company.companyID } else { hostedCompanyID = nil }
         #if canImport(Security)
         ownAssistantKeySet = !(KeychainStore.load(Self.assistantKeyKey) ?? "").isEmpty
         #endif
     }
 
+    /// The client for the owner's own server, or for the Ridgeline Ops server with this business's key. Nil when there
+    /// is none yet: use `readyPortalClient()` where a key may still need registering.
     func portalClient() -> PortalClient? {
-        #if canImport(Security)
-        guard let url = RoutingServerSettings.validatedURL(data.routingServerURL),
-              let token = KeychainStore.load(Self.routingTokenKey), !token.isEmpty else { return nil }
-        return PortalClient(baseURL: url, token: token)
-        #else
-        return nil
-        #endif
+        guard let c = portalConnection().credentials else { return nil }
+        return PortalClient(baseURL: c.baseURL, token: c.token)
     }
 
     /// The storm the owner is working on, created the first time it is needed.
@@ -397,7 +413,7 @@ public final class AppModel {
 
     /// Fetches new client requests from the server and adds them to the inbox.
     public func refreshRequests() async -> String {
-        guard let client = portalClient() else { return "Set up your server in Settings to receive client requests." }
+        guard let client = await readyPortalClient() else { return "Client pages are not available right now. Check your connection, or your server in Settings." }
         let resent = await retryUnsyncedDecisions()
         do {
             let incoming = try await client.fetchRequests()
@@ -407,13 +423,14 @@ public final class AppModel {
             if resent > 0 { text += " Sent \(resent) earlier answer\(resent == 1 ? "" : "s") to client pages." }
             return text
         } catch {
-            return "Could not reach your server."
+            portalCallFailed(error)
+            return "Could not reach the client page server."
         }
     }
 
     /// Answers given here that the client's page has not been told about yet (for example the server was unreachable).
     func retryUnsyncedDecisions() async -> Int {
-        guard let client = portalClient() else { return 0 }
+        guard let client = await readyPortalClient() else { return 0 }
         var done = 0
         for r in data.unsyncedDecisions {
             guard let remote = r.remoteID else { continue }
@@ -435,7 +452,7 @@ public final class AppModel {
     public func decideRequest(_ id: UUID, accept: Bool, message: String) async -> String {
         guard let request = data.serviceRequests.first(where: { $0.id == id }) else { return "That request no longer exists." }
         if let problem = edit({ try $0.decideRequest(id: id, accept: accept, message: message, now: Date()) }) { return problem }
-        guard let remote = request.remoteID, let client = portalClient() else { return accept ? "Accepted." : "Declined." }
+        guard let remote = request.remoteID, let client = await readyPortalClient() else { return accept ? "Accepted." : "Declined." }
         do {
             try await client.decide(remoteRequestID: remote, accept: accept, message: message)
             edit { $0.markDecisionSynced(id: id) }
@@ -480,13 +497,15 @@ public final class AppModel {
     /// Keeps the client pages current (status, bills, today's route) after something changes. Does nothing without a
     /// server, or when there is neither a storm nor a route today.
     public func republishPortal() async -> String? {
-        guard let client = portalClient() else { return nil }
+        guard serverConfigured else { return nil }
         let storm = data.storms.first(where: { $0.name == stormName })
-        guard storm != nil || data.portalRouteDay(on: Date(), now: Date()) != nil else { return nil }
+        guard storm != nil || data.portalRouteDay(on: Date(), now: Date()) != nil else { return nil }     // nothing to show: no need to register
+        guard let client = await readyPortalClient() else { return "Could not update client pages." }
         do {
             try await client.publish(portalSnapshot(storm: storm, inches: storm?.effectiveInches ?? 0, routeStart: nil, offsets: [:]))
             return nil
         } catch {
+            portalCallFailed(error)
             return "Could not update client pages."
         }
     }
@@ -518,7 +537,7 @@ public final class AppModel {
     /// Publishes the client pages, then sends the storm messages that are allowed to go out now. Messages held for
     /// quiet hours stay unsent and are planned again next time. Only messages that really went out are recorded.
     public func sendBroadcast(storm: StormEvent, inches: Double, plan: BroadcastPlan, routeStart: Date, offsets: [UUID: Double]) async -> String {
-        guard let client = portalClient() else { return "Set up your server in Settings first." }
+        guard let client = await readyPortalClient() else { return Self.noPortalText }
         edit { $0.ensurePortalLinks(now: Date()); if !$0.storms.contains(where: { $0.id == storm.id }) { $0.storms.append(storm) } }
         let now = Date()
         let due = plan.messages.filter { $0.sendAfter <= now }
@@ -550,7 +569,7 @@ public final class AppModel {
 
     /// Sends the reminders that are due now. Only reminders that really went out are recorded, which also enforces the pause between them.
     public func sendReminders() async -> String {
-        guard let client = portalClient() else { return "Set up your server in Settings first." }
+        guard let client = await readyPortalClient() else { return Self.noPortalText }
         let plan = reminderPlan()
         let now = Date()
         let due = zip(plan.messages, plan.invoiceNumbers).filter { $0.0.sendAfter <= now }
@@ -678,13 +697,17 @@ public final class AppModel {
         save()
         if outcome.invoice != nil { notice = outcome.note }
         if let message = outcome.message, let invoice = outcome.invoice {
-            if let client = portalClient() {
-                Task { await sendInvoiceEmail(message, number: invoice.number, client: client) }
-            } else {
-                notice = "Draft invoice \(invoice.number) created. Set up your server in Settings to email it."
+            Task {
+                if let client = await readyPortalClient() {
+                    await sendInvoiceEmail(message, number: invoice.number, client: client)
+                } else {
+                    notice = "Draft invoice \(invoice.number) created. It could not be emailed right now; send it from Invoices later."
+                    _ = await republishPortal()
+                }
             }
+        } else {
+            Task { _ = await republishPortal() }
         }
-        Task { _ = await republishPortal() }
     }
 
     func sendInvoiceEmail(_ message: PlannedMessage, number: String, client: PortalClient) async {

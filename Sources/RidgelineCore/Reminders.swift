@@ -18,7 +18,7 @@ public enum ReminderPlanner {
 
     public static func plan(data: AppData, now: Date, minDaysBetween: Int = 7, calendar: Calendar = .current) -> ReminderPlan {
         let company = data.companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Your snow crew" : data.companyName
-        let base = data.broadcastSettings.portalBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = data.clientPageBaseURL
         let baseOK = RoutingServerSettings.validatedURL(base) != nil
         let sendAfter = data.broadcastSettings.quietHours.nextAllowed(after: now, calendar: calendar)
         let f = DateFormatter()

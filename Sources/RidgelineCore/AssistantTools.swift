@@ -58,7 +58,7 @@ extension AppData {
         }
         guard customer.optedOutAt == nil, customer.emailConsent else { return .problem("\(customer.name) has not agreed to emails, so it cannot be emailed. You can send it another way and mark it sent in Invoices.") }
         guard ContactValidation.isValidEmail(customer.email) else { return .problem("\(customer.name) has no valid email address.") }
-        let base = broadcastSettings.portalBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = clientPageBaseURL
         let token = portalLinks.first { $0.siteID == site.id }?.token
         let portal = (RoutingServerSettings.validatedURL(base) != nil && token != nil) ? "\(base.hasSuffix("/") ? String(base.dropLast()) : base)/c/\(token!)" : nil
         let company = companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Your snow crew" : companyName

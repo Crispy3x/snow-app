@@ -149,7 +149,7 @@ extension AppData {
     /// The client's private page for a site, when a page address is set up in Settings. Nil otherwise.
     public func clientPageLink(siteID: UUID?) -> String? {
         guard let siteID else { return nil }
-        var base = broadcastSettings.portalBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        var base = clientPageBaseURL
         while base.hasSuffix("/") { base.removeLast() }
         guard RoutingServerSettings.validatedURL(base) != nil,
               let token = portalLinks.first(where: { $0.siteID == siteID })?.token else { return nil }

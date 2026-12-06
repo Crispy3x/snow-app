@@ -9,6 +9,7 @@
 import { createLookup, LOOKUP_FAIL } from './lookup.mjs';
 
 const CODE_RE = /^[A-Za-z0-9_-]{22,64}$/;          // the same shape as a client page token
+const COMPANY_RE = /^[0-9a-f]{24}$/;                // a business on a shared server (portal.mjs), from data-company="..."
 const ORIGIN_RE = /^https?:\/\/(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*(:\d{1,5})?$/;
 const HOST_RE = /^[A-Za-z0-9.-]{1,253}(:\d{1,5})?$/;
 // The Ridgeline Ops tile: a white six-armed snowflake, drawn here so the page needs no image file.
@@ -62,7 +63,7 @@ export function extractCode(raw) {
 function embedScript(originSet, originGuess) {
   const lit = (s) => JSON.stringify(s).replace(/</g, '\\u003c');
   return `/* Ridgeline Ops widget. Paste: <div data-ridgeline></div><script src="${originSet || originGuess || 'https://YOUR-SERVER'}/embed.js" async></script>
-   data-mode="tracker" (default) or data-mode="tips". Makes no requests of its own; the iframe loads from the server. */
+   data-mode="tracker" (default) or data-mode="tips"; data-company="..." on a shared server. Makes no requests of its own; the iframe loads from the server. */
 (function () {
   'use strict';
   var ORIGIN_SET = ${lit(originSet)};
@@ -77,6 +78,7 @@ function embedScript(originSet, originGuess) {
   origin = origin || ORIGIN_GUESS;
   if (!origin) return;
   var CODE_RE = /^[A-Za-z0-9_-]{22,64}$/;
+  var COMPANY_RE = /^[0-9a-f]{24}$/;
   var W = window.__ridgelineEmbed = window.__ridgelineEmbed || { frames: [], listening: false };
 
   // The season email can link to the owner's own page, for example their-site.com/track?code=<client code>
@@ -91,7 +93,11 @@ function embedScript(originSet, originGuess) {
     var mode = host.getAttribute('data-mode') === 'tips' ? 'tips' : 'tracker';
     var src = origin + '/embed/' + mode;
     var code = mode === 'tracker' ? pageCode() : '';
-    if (code) src += '?code=' + encodeURIComponent(code);
+    var company = host.getAttribute('data-company') || '';
+    var q = [];
+    if (code) q.push('code=' + encodeURIComponent(code));
+    if (COMPANY_RE.test(company)) q.push('company=' + company);
+    if (q.length) src += '?' + q.join('&');
     var f = document.createElement('iframe');
     f.setAttribute('src', src);
     f.setAttribute('title', mode === 'tips' ? 'Tip the crew' : 'Track your service');
@@ -142,6 +148,11 @@ export function createEmbed(ctx) {
   const now = ctx.now ?? (() => Date.now());
   const lookup = createLookup({ config, getState, clientIp: ctx.clientIp ?? ((req) => req.socket.remoteAddress || 'unknown'), now });
   const readBody = ctx.readBody;
+  /** The business a widget is for: ?company=<id> on a shared server, or none (a server of the business's own). */
+  const companyOf = (url) => { const c = url.searchParams.get('company') || ''; return COMPANY_RE.test(c) && getState().companies?.[c] ? c : ''; };
+  /** What the tips box and the sign-in page header may show for that business: its own latest publish only. */
+  const publicOf = (company) => (company ? getState().companies?.[company]?.public : getState().public) || null;
+  const withCompany = (path, company, sep = '?') => (company ? `${path}${sep}company=${company}` : path);
   const origins = config.embedOrigins === undefined ? null : config.embedOrigins;
   // Unset: '*' (any website may show the widget; the pages hold nothing without a valid code, and the code is the secret).
   // Set: only those sites. Set but nothing valid: no site (the owner sees a warning at start).
@@ -191,13 +202,13 @@ export function createEmbed(ctx) {
    * The sign-in page. Every failed lookup gets exactly the same page (nothing typed is echoed back), so it tells a
    * guesser nothing.
    */
-  function signInPage({ error = '', codeError = false } = {}) {
-    const p = getState().public;
+  function signInPage({ error = '', codeError = false, company = '' } = {}) {
+    const p = publicOf(company);
     let html = brandHeader(p && p.company);
     html += '<div class="card hero"><h1>Track your service</h1><p class="lead">See the live map, your arrival time and how many stops are before your house.</p>';
     if (error) html += `<p class="err" role="alert">${esc(error)}</p>`;
     html += '<p class="small">Use the email address your service has for you and your house number.</p>';
-    html += `<form method="post" action="/embed/tracker"><label>Email
+    html += `<form method="post" action="${withCompany('/embed/tracker', company)}"><label>Email
 <input type="email" name="email" required maxlength="254" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="name@example.com"></label>
 <label>House number
 <input name="houseNumber" required maxlength="12" inputmode="numeric" autocomplete="off" placeholder="For example 14"></label>
@@ -206,7 +217,7 @@ export function createEmbed(ctx) {
     // Same words for a mistyped, malformed, old or unknown code: nothing here helps anyone guess.
     html += `<details class="card"${codeError ? ' open' : ''}><summary class="small">Have a private link from your service?</summary>`;
     if (codeError) html += '<p class="err" role="alert">We could not find that code. Please check it and try again.</p>';
-    html += `<form method="get" action="/embed/tracker"><label>Your link or code
+    html += `<form method="get" action="/embed/tracker">${company ? `<input type="hidden" name="company" value="${company}">` : ''}<label>Your link or code
 <input name="code" required maxlength="300" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste the link"></label>
 <button type="submit">Show</button></form></details>`;
     return framePage('Track your service', html);
@@ -257,7 +268,7 @@ export function createEmbed(ctx) {
     html += s.canRequest
       ? `<a href="/c/${t}#ask" target="_blank" rel="noopener">Request service</a>`
       : `<a href="/c/${t}" target="_blank" rel="noopener">Open my full page</a>`;
-    html += ' · <a href="/embed/tracker">Look up a different property</a></p>';
+    html += ` · <a href="${withCompany('/embed/tracker', s.owner && COMPANY_RE.test(s.owner) ? s.owner : '')}">Look up a different property</a></p>`;
     return framePage('Track your service', html, {
       head: mapOn ? '<link rel="stylesheet" href="/assets/leaflet.css">' : '',
       bodyAttrs: ` data-token="${t}"`,
@@ -267,22 +278,23 @@ export function createEmbed(ctx) {
 
   /** POST /embed/tracker. Rate limited per connection and for the whole server; at least `lookupMinMs` per answer so
    *  a hit and a miss take about as long. On a match: 303 to ?code=<token> (the email never goes into a URL). */
-  async function postLookup(req, res) {
+  async function postLookup(req, res, company) {
     const started = Date.now();
     if (!lookup.allowed(req)) {
-      return send(res, 429, framePage('Slow down', `${brandHeader(getState().public?.company)}<div class="card"><p class="err" role="alert">Too many tries. Please wait a few minutes and try again.</p><p class="small"><a href="/embed/tracker">Back</a></p></div>`));
+      return send(res, 429, framePage('Slow down', `${brandHeader(publicOf(company)?.company)}<div class="card"><p class="err" role="alert">Too many tries. Please wait a few minutes and try again.</p><p class="small"><a href="${withCompany('/embed/tracker', company)}">Back</a></p></div>`));
     }
     let form = null;
     try { form = new URLSearchParams(await readBody(req, 4000)); }
     catch (e) { if (e.status === 413) res.on('finish', () => req.destroy()); }
-    const result = form ? lookup.find(form.get('email'), form.get('houseNumber')) : { fail: true };
+    // On a business's own website (data-company), only that business's clients are looked up.
+    const result = form ? lookup.find(form.get('email'), form.get('houseNumber'), company) : { fail: true };
     const wait = (config.lookupMinMs ?? 250) - (Date.now() - started);
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     if (result.token) {
       res.writeHead(303, { location: `/embed/tracker?code=${result.token}`, 'content-length': 0, ...headers });
       return res.end();
     }
-    return send(res, 404, signInPage({ error: LOOKUP_FAIL }));
+    return send(res, 404, signInPage({ error: LOOKUP_FAIL, company }));
   }
 
   // ---- business-wide tips widget: no client data at all
@@ -295,15 +307,15 @@ export function createEmbed(ctx) {
     return '';
   }
 
-  function tipsWidget() {
-    const p = getState().public;
+  function tipsWidget(company) {
+    const p = publicOf(company);
     if (!p) return framePage('Tip the crew', '<div class="card"><h1>Say thanks to the crew</h1><p class="small">This is not set up yet.</p></div>');
     let html = `<div class="card"><p class="small">Say thanks to the crew</p><h1>${esc(p.company || 'Your snow crew')}</h1>`;
     const line = progressLine(p);
     if (line) html += `<p><span class="status" id="progress">${esc(line)}</span></p>${p.stormName ? `<p class="small">${esc(p.stormName)}</p>` : ''}`;
     if (p.payApps && p.payApps.length) {
       html += '<p class="small">Optional. You choose Venmo, PayPal or Cash App. The money goes straight to the crew.</p><p>';
-      for (const [key, [label, emoji]] of Object.entries(payReasons)) html += `<a class="tipbtn" href="/embed/tips/pay?for=${key}" target="_blank" rel="noopener">${emoji} ${esc(label)}</a>`;
+      for (const [key, [label, emoji]] of Object.entries(payReasons)) html += `<a class="tipbtn" href="${withCompany(`/embed/tips/pay?for=${key}`, company, '&')}" target="_blank" rel="noopener">${emoji} ${esc(label)}</a>`;
       html += '</p>';
     } else {
       html += '<p class="small">Thank you for choosing us.</p>';
@@ -311,8 +323,8 @@ export function createEmbed(ctx) {
     return framePage('Tip the crew', `${html}</div>`);
   }
 
-  function tipsPay(reason) {
-    const p = getState().public;
+  function tipsPay(reason, company) {
+    const p = publicOf(company);
     const [label, emoji, line] = payReasons[reason] || payReasons.tip;
     const apps = (p && p.payApps) || [];
     let inner = `<div class="card"><h1>${emoji} ${esc(label)}</h1>`;
@@ -346,16 +358,17 @@ export function createEmbed(ctx) {
         return res.end(req.method === 'HEAD' ? undefined : body);
       }
       if (!ipAllowed(req)) return send(res, 429, framePage('Slow down', '<div class="card"><p>Too many requests from your connection. Please try again in a minute.</p></div>'));
-      if (isLookup) return await postLookup(req, res);
+      const company = companyOf(url);
+      if (isLookup) return await postLookup(req, res, company);
       if (path === '/embed/tracker') {
         const raw = url.searchParams.get('code');
-        if (raw === null || !raw.trim()) return send(res, 200, signInPage());
+        if (raw === null || !raw.trim()) return send(res, 200, signInPage({ company }));
         const code = extractCode(raw);
-        if (!CODE_RE.test(code) || !getState().snapshots[code]) return send(res, 404, signInPage({ codeError: true }));
+        if (!CODE_RE.test(code) || !getState().snapshots[code]) return send(res, 404, signInPage({ codeError: true, company }));
         return send(res, 200, trackerView(code, url.searchParams.get('sent')));
       }
-      if (path === '/embed/tips') return send(res, 200, tipsWidget());
-      if (path === '/embed/tips/pay') return send(res, 200, tipsPay(url.searchParams.get('for')));
+      if (path === '/embed/tips') return send(res, 200, tipsWidget(company));
+      if (path === '/embed/tips/pay') return send(res, 200, tipsPay(url.searchParams.get('for'), company));
       return send(res, 404, framePage('Page not available', '<div class="card"><h1>This page is not available</h1></div>'));
     },
   };

@@ -38,7 +38,7 @@ struct SeasonLinksSheet: View {
                     } else {
                         if !model.serverConfigured {
                             // Said up front, not only after tapping Send.
-                            Label("Emails go out through your own server, which is not set up yet. Add it in Settings, under Advanced.", systemImage: "exclamationmark.triangle.fill")
+                            Label("Emails go out through the client page server, which is not set up in this build. Add your own server in Settings, under Advanced.", systemImage: "exclamationmark.triangle.fill")
                                 .font(.callout).foregroundStyle(.orange)
                         }
                         Card {

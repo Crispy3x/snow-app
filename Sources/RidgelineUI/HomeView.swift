@@ -88,7 +88,7 @@ struct HomeView: View {
                 if !model.isHintDismissed("tour") {
                     BannerRow(icon: "safari", title: "New here? Take a quick tour", onClose: { model.dismissHint("tour") }, action: startTour)
                 }
-                if model.data.isOwnerSession && !model.isHintDismissed("form") && model.data.broadcastSettings.portalBaseURL.isEmpty {
+                if model.data.isOwnerSession && !model.isHintDismissed("form") && model.data.clientPageBaseURL.isEmpty {
                     BannerRow(icon: "link", title: "Set up your service request form", onClose: nil) { openScreen(.settings) }
                 }
             }

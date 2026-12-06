@@ -26,7 +26,7 @@ public enum SeasonWelcome {
 
     public static func plan(data: AppData, now: Date, calendar: Calendar = .current) -> SeasonWelcomePlan {
         let season = season(for: now, calendar: calendar)
-        let base = data.broadcastSettings.portalBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = data.clientPageBaseURL
         guard RoutingServerSettings.validatedURL(base) != nil else {
             return SeasonWelcomePlan(season: season, messages: [], skipped: [], problem: "Add your client page address first, in Settings under Invoices and client messages. It is the web address your clients open.")
         }

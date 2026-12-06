@@ -16,15 +16,23 @@ struct EmbedSettingsCard: View {
     @State private var loaded = false
     @State private var copied: String?
 
-    private var base: String { model.data.broadcastSettings.portalBaseURL }
+    /// The client page address, or the Ridgeline Ops server built into the app (AppData.clientPageBaseURL).
+    private var base: String { model.data.clientPageBaseURL }
+    /// On the Ridgeline Ops server the snippets name this business, so its website shows only its own clients and tips.
+    private var companyID: String? { model.portalIsHosted ? model.hostedCompanyID : nil }
+    /// Hosted, but this business is not registered yet: the snippets wait for its id.
+    private var waitingForID: Bool { model.portalIsHosted && model.hostedCompanyID == nil }
 
     var body: some View {
         if model.data.can(.manageSettings) {
             CardGroup(title: "Put it on your website",
                       footer: "Paste it into an HTML or Embed block on your website. It works on Wix, Squarespace, WordPress, GoDaddy and Shopify.") {
-                if let tracker = EmbedSnippets.script(portalBaseURL: base, mode: .tracker),
-                   let tips = EmbedSnippets.script(portalBaseURL: base, mode: .tips),
-                   let frame = EmbedSnippets.iframe(portalBaseURL: base, mode: .tracker) {
+                if waitingForID {
+                    Label("Getting your tracker ready. Check your connection if this stays.", systemImage: "hourglass")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else if let tracker = EmbedSnippets.script(portalBaseURL: base, mode: .tracker, companyID: companyID),
+                   let tips = EmbedSnippets.script(portalBaseURL: base, mode: .tips, companyID: companyID),
+                   let frame = EmbedSnippets.iframe(portalBaseURL: base, mode: .tracker, companyID: companyID) {
                     Text("Clients can follow the plow from your own website. Paste one of these into a page there; the tips box lets anyone tip the crew.")
                         .font(.callout).foregroundStyle(.secondary)
                     Text("Clients sign in with the email address you have for them and their house number. Every address on today's route is added automatically, with its arrival time.")
@@ -44,6 +52,7 @@ struct EmbedSettingsCard: View {
             .onAppear {
                 if !loaded { draft = model.data.profile.websiteTrackingPage ?? ""; loaded = true }
             }
+            .task { await model.ensureHostedPortalKey() }
             .onChange(of: draft) { _, new in
                 let trimmed = new.trimmingCharacters(in: .whitespacesAndNewlines)
                 if trimmed.isEmpty {

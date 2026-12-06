@@ -7,6 +7,8 @@ import { createEmbed, parseEmbedOrigins, cleanPublicUrl } from './embed.mjs';
 import { SALT_RE, HASH_RE, cleanReviewUrl } from './lookup.mjs';
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{22,64}$/;
+// Hosted server: each business (company) gets an id and its own private publish key (POST /v1/portal/companies).
+export const COMPANY_RE = /^[0-9a-f]{24}$/;
 const STATUSES = new Set(['planned', 'done', 'skipped', 'notExpected']);
 const KINDS = new Set(['service', 'urgent', 'skip']);
 // The crew's own Venmo, PayPal and Cash App links. Tip and coffee buttons lead to a page that lists them; nothing is paid through this server.
@@ -37,6 +39,14 @@ export function loadPortalConfig(env = process.env) {
   const num = (v, d) => (v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d);
   return {
     ownerTokens: (env.API_TOKENS || '').split(',').map((t) => t.trim()).filter(Boolean),
+    // Built into the app so the client tracker works with no setup: they may only register a business (POST
+    // /v1/portal/companies), which returns that business's own publish key. Everything else needs that key.
+    appTokens: (env.PORTAL_APP_TOKENS || '').split(',').map((t) => t.trim()).filter(Boolean),
+    registerPerIpPerHour: num(env.PORTAL_REGISTER_PER_IP_HOUR, 10),
+    registerPerHour: num(env.PORTAL_REGISTER_PER_HOUR, 300),        // for the whole server
+    maxCompanies: num(env.PORTAL_MAX_COMPANIES, 20_000),
+    maxSitesPerCompany: num(env.PORTAL_MAX_SITES_PER_COMPANY, 2000),
+    companyEmailDailyCap: num(env.PORTAL_COMPANY_EMAIL_DAILY_CAP, 200),
     dataFile: env.PORTAL_DATA_FILE || '',
     resendKey: env.RESEND_API_KEY || '',
     emailUrl: env.EMAIL_API_URL || 'https://api.resend.com/emails',
@@ -155,12 +165,19 @@ export function createPortal(config, deps = {}) {
   const now = deps.now ?? (() => Date.now());
   const log = deps.log ?? ((l) => console.log(l));
   const ownerDigests = config.ownerTokens.map(digest);
+  const appDigests = (config.appTokens || []).map(digest);
   const ipHits = new Map();
   const emailDaily = new Map();
-  let state = { snapshots: {}, requests: [] };
+  const registerHits = new Map();
+  let registerAll = [];
+  // companies: id -> { keyHash (sha256 hex of the publish key; the key itself is never stored), createdAt, lastUsedAt, public }
+  // Snapshots carry `owner` (a company id) once a business's key published them. Without one (written with an owner token,
+  // or before companies existed) only owner tokens may change them.
+  let state = { snapshots: {}, requests: [], companies: {} };
+  let keyIndex = new Map();            // keyHash -> company id
   // Truck positions are short-lived, so they live in memory only and are never saved to disk.
-  const trucks = new Map();            // label -> { label, latitude, longitude, updatedAt }
-  // Live arrival times from crew phones, also in memory only: page token -> (truck label -> entry). Each phone sends the
+  const trucks = new Map();            // "<scope>|<label>" -> { scope, label, latitude, longitude, updatedAt }; scope is the company id, '' for owner tokens
+  // Live arrival times from crew phones, also in memory only: page token -> ("<scope>|<truck label>" -> entry). Each phone sends the
   // stops on its own route, so a property's time comes from the crew whose route holds it.
   const etas = new Map();
   const assets = new Map();
@@ -175,6 +192,8 @@ export function createPortal(config, deps = {}) {
       const parsed = JSON.parse(fs.readFileSync(config.dataFile, 'utf8'));
       if (parsed && typeof parsed.snapshots === 'object' && Array.isArray(parsed.requests)) state = parsed;
       else throw new Error('bad shape');
+      // Files from before businesses had their own keys have no companies: every snapshot stays owner-token-only.
+      if (!state.companies || typeof state.companies !== 'object' || Array.isArray(state.companies)) state.companies = {};
     } catch {
       // Keep the unreadable file for recovery instead of overwriting it.
       try { fs.renameSync(config.dataFile, `${config.dataFile}.unreadable-${now()}`); } catch { /* ignore */ }
@@ -185,6 +204,16 @@ export function createPortal(config, deps = {}) {
     const t = now();
     for (const [token, s] of Object.entries(state.snapshots)) if (t - s.updatedAt > config.snapshotTtlDays * DAY) delete state.snapshots[token];
     state.requests = state.requests.filter((r) => t - Date.parse(r.createdAt) <= config.requestTtlDays * DAY);
+    // A business that has published nothing for as long as a page lasts, and has no page left, is forgotten (its key stops working;
+    // the app registers again when it next publishes).
+    const owners = new Set(Object.values(state.snapshots).map((s) => s.owner).filter(Boolean));
+    for (const [id, c] of Object.entries(state.companies)) {
+      if (!owners.has(id) && t - (c.lastUsedAt || c.createdAt || 0) > config.snapshotTtlDays * DAY) delete state.companies[id];
+    }
+    indexKeys();
+  }
+  function indexKeys() {
+    keyIndex = new Map(Object.entries(state.companies).filter(([, c]) => c && typeof c.keyHash === 'string').map(([id, c]) => [c.keyHash, id]));
   }
   function save() {
     purge();
@@ -206,14 +235,37 @@ export function createPortal(config, deps = {}) {
     res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'content-length': Buffer.byteLength(html), ...SECURITY_HEADERS, ...extra });
     res.end(html);
   };
-  const isOwner = (req) => {
+  const bearerDigest = (req) => {
     const h = req.headers.authorization || '';
-    if (!h.startsWith('Bearer ')) return false;
-    const d = digest(h.slice(7));
+    return h.startsWith('Bearer ') && h.length > 7 ? digest(h.slice(7)) : null;
+  };
+  const anyMatch = (list, d) => {
     let ok = false;
-    for (const t of ownerDigests) if (crypto.timingSafeEqual(t, d)) ok = true;
+    for (const t of list) if (crypto.timingSafeEqual(t, d)) ok = true;
     return ok;
   };
+  /** Who is calling: { owner: true } for an owner token (API_TOKENS, full access), { company: id } for a business's own
+   *  publish key (only that business's pages), or null. The key is looked up by its SHA-256, so it is never compared as text. */
+  const authOf = (req) => {
+    const d = bearerDigest(req);
+    if (!d) return null;
+    if (anyMatch(ownerDigests, d)) return { owner: true, company: null };
+    const id = keyIndex.get(d.toString('hex'));
+    return id && state.companies[id] ? { owner: false, company: id } : null;
+  };
+  const isApp = (req) => { const d = bearerDigest(req); return Boolean(d) && anyMatch(appDigests, d); };
+  /** A business may write a page it owns, or claim one nobody has published yet. Owner tokens may write any. */
+  const mayWrite = (auth, token) => {
+    if (auth.owner) return true;
+    const s = state.snapshots[token];
+    return !s || s.owner === auth.company;
+  };
+  /** A page this caller may see the requests of, send live times to, or delete. */
+  const mayManage = (auth, token) => {
+    const s = state.snapshots[token];
+    return Boolean(s) && (auth.owner || s.owner === auth.company);
+  };
+  const scopeOf = (auth) => (auth.owner ? '' : auth.company);
   const readBody = (req, limit = config.maxBodyBytes) => new Promise((resolve, reject) => {
     let size = 0; let tooLarge = false; const chunks = [];
     req.on('data', (c) => {
@@ -297,7 +349,9 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
   function liveView(token) {
     const s = state.snapshots[token];
     const t = now();
-    const live = [...trucks.values()].filter((x) => t - x.updatedAt <= TRUCK_FRESH_MS);
+    // Only this business's trucks: a page published with a business's key shows that business's trucks; an owner-token page shows the owner-token trucks.
+    const scope = s.owner || '';
+    const live = [...trucks.values()].filter((x) => x.scope === scope && t - x.updatedAt <= TRUCK_FRESH_MS);
     const age = (x) => Math.max(0, Math.round((t - x.updatedAt) / 1000));
     const eta = liveEta(token, s, t);
     const words = etaWording(s, eta, t);
@@ -436,22 +490,24 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
   // ---- owner API
   /** A truck's position, sent every half minute while its crew shares location. Each truck is added or updated by its label, so
    *  several trucks can share at once; `remove` takes a truck off the map when its crew stops. Kept in memory only. */
-  async function putTrucks(req, res) {
+  async function putTrucks(req, res, auth) {
     const body = await jsonBody(req, res); if (body === undefined) return;
+    const scope = scopeOf(auth);
+    const key = (label) => `${scope}|${label}`;
     if (!body || !Array.isArray(body.trucks) || body.trucks.length > MAX_TRUCKS || (body.remove !== undefined && (!Array.isArray(body.remove) || body.remove.length > MAX_TRUCKS))) {
       return sendJson(res, 400, { error: `trucks and remove must be lists of at most ${MAX_TRUCKS}` });
     }
     const incoming = [];
     for (const x of body.trucks) {
       if (!validCoord(x)) return sendJson(res, 400, { error: 'each truck needs a valid latitude and longitude' });
-      incoming.push({ label: cleanText(x.label, 24) || 'Truck', latitude: round(x.latitude, 4), longitude: round(x.longitude, 4), updatedAt: now() });
+      incoming.push({ scope, label: cleanText(x.label, 24) || 'Truck', latitude: round(x.latitude, 4), longitude: round(x.longitude, 4), updatedAt: now() });
     }
-    for (const label of body.remove || []) trucks.delete(cleanText(label, 24) || 'Truck');
-    for (const x of incoming) trucks.set(x.label, x);
-    for (const x of [...trucks.values()]) if (now() - x.updatedAt > TRUCK_FRESH_MS) trucks.delete(x.label);   // stale ones are gone for good
-    if (trucks.size > MAX_TRUCKS) {                          // never grow without bound: drop the stalest
-      const stale = [...trucks.values()].sort((a, b) => a.updatedAt - b.updatedAt).slice(0, trucks.size - MAX_TRUCKS);
-      for (const x of stale) trucks.delete(x.label);
+    for (const label of body.remove || []) trucks.delete(key(cleanText(label, 24) || 'Truck'));
+    for (const x of incoming) trucks.set(key(x.label), x);
+    for (const [k, x] of [...trucks]) if (now() - x.updatedAt > TRUCK_FRESH_MS) trucks.delete(k);   // stale ones are gone for good
+    const mine = [...trucks].filter(([, x]) => x.scope === scope);
+    if (mine.length > MAX_TRUCKS) {                          // never grow without bound: drop this business's stalest
+      for (const [k] of mine.sort((a, b) => a[1].updatedAt - b[1].updatedAt).slice(0, mine.length - MAX_TRUCKS)) trucks.delete(k);
     }
     sendJson(res, 200, { stored: incoming.length });
   }
@@ -463,14 +519,15 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
    * entry is kept under the phone's truck label (`source`), and `clear` first drops everything that phone sent before
    * (its route changed, or it stopped sharing). Kept in memory only.
    */
-  async function putEta(req, res) {
+  async function putEta(req, res, auth) {
     const body = await jsonBody(req, res); if (body === undefined) return;
     if (!body || typeof body !== 'object' || (body.sites !== undefined && (typeof body.sites !== 'object' || body.sites === null || Array.isArray(body.sites)))) {
       return sendJson(res, 400, { error: 'sites must be an object keyed by page token' });
     }
     const entries = Object.entries(body.sites || {});
     if (entries.length > config.maxSites) return sendJson(res, 400, { error: `at most ${config.maxSites} sites` });
-    const source = cleanText(body.source, 24) || 'Truck';
+    // Kept per business: one business's "Truck 1" never replaces or clears another's.
+    const source = `${scopeOf(auth)}|${cleanText(body.source, 24) || 'Truck'}`;
     const timeZone = cleanTimeZone(body.timeZone);
     const t = now();
     const near = (v) => Number.isFinite(v) && Math.abs(v - t) <= 24 * HOUR;
@@ -481,7 +538,8 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
       const doneAt = e.doneAt === undefined || e.doneAt === null ? null : e.doneAt;
       if (doneAt !== null && !(near(doneAt) && doneAt <= t + 60_000)) return sendJson(res, 400, { error: 'doneAt must be a recent time in milliseconds' });
       if (doneAt === null && !(near(e.arrival) && near(e.windowStart) && near(e.windowEnd))) return sendJson(res, 400, { error: 'arrival, windowStart and windowEnd must be times in milliseconds within a day' });
-      if (!TOKEN_RE.test(token) || !state.snapshots[token]) { ignored++; continue; }     // never makes a page
+      // Never makes a page; another business's page is ignored exactly like one that does not exist.
+      if (!TOKEN_RE.test(token) || !mayManage(auth, token)) { ignored++; continue; }
       const arrival = doneAt ?? e.arrival;
       next.push([token, { arrival, windowStart: doneAt ?? Math.min(e.windowStart, arrival), windowEnd: doneAt ?? Math.max(e.windowEnd, arrival),
         stopsAhead: Number.isInteger(e.stopsAhead) && e.stopsAhead >= 0 && e.stopsAhead <= 500 ? e.stopsAhead : null,
@@ -497,7 +555,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     sendJson(res, 200, { stored: next.length, ignored });
   }
 
-  async function putSnapshot(req, res) {
+  async function putSnapshot(req, res, auth) {
     const body = await jsonBody(req, res); if (body === undefined) return;
     if (!body || typeof body !== 'object' || !body.storm || !Array.isArray(body.sites)) return sendJson(res, 400, { error: 'company, storm and sites are required' });
     if (body.sites.length > config.maxSites) return sendJson(res, 400, { error: `at most ${config.maxSites} sites` });
@@ -532,36 +590,127 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
         weather, payApps, reviewURL, lookupSalt, lookup: hash(s.lookup), publishedAt,
         canRequest: s.canRequest === true, updatedAt: now() }]);
     }
-    for (const [token, snap] of next) state.snapshots[token] = snap;
-    // What the public tips widget (/embed/tips) may show: no addresses, no tokens, counts only.
-    state.public = { company, payApps, stormName, routeDay, planned: next.filter(([, x]) => x.status === 'planned').length,
+    if (!auth.owner) {
+      // A business may replace only its own pages and claim new ones. A page another business (or an owner token) published: 403, nothing stored.
+      if (next.some(([token]) => !mayWrite(auth, token))) return sendJson(res, 403, { error: 'Forbidden' });
+      const owned = new Set(Object.entries(state.snapshots).filter(([, x]) => x.owner === auth.company).map(([tk]) => tk));
+      for (const [token] of next) owned.add(token);
+      if (owned.size > config.maxSitesPerCompany) return sendJson(res, 400, { error: `at most ${config.maxSitesPerCompany} pages per business` });
+    }
+    for (const [token, snap] of next) {
+      // Who owns the page: the business whose key published it. An owner token keeps whatever owner the page already had.
+      const owner = auth.owner ? state.snapshots[token]?.owner : auth.company;
+      state.snapshots[token] = owner ? { ...snap, owner } : snap;
+    }
+    // What the public tips widget (/embed/tips) may show: no addresses, no tokens, counts only. Kept per business, so one
+    // business never shows up on another's website.
+    const pub = { company, payApps, stormName, routeDay, planned: next.filter(([, x]) => x.status === 'planned').length,
       done: next.filter(([, x]) => x.status === 'done').length, updatedAt: now() };
+    if (auth.owner) state.public = pub;
+    else { state.companies[auth.company].public = pub; state.companies[auth.company].lastUsedAt = now(); }
     save();
     sendJson(res, 200, { stored: next.length });
   }
 
-  function getRequests(req, res, url) {
+  function getRequests(req, res, url, auth) {
     const since = url.searchParams.get('since');
     let sinceMs = 0;
     if (since) { sinceMs = Date.parse(since); if (!Number.isFinite(sinceMs)) return sendJson(res, 400, { error: 'since must be an ISO date' }); }
     // Oldest first. With `since` the caller is paging forward, so it gets the first 200 after that moment. Without it the caller
     // wants what is current, so it gets the newest 200: the oldest 200 would hide every new request once 200 had piled up.
     // `status` lets the app leave out requests that were already answered (from another device, or before a reinstall).
-    const all = state.requests.filter((r) => Date.parse(r.createdAt) > sinceMs).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const all = state.requests.filter((r) => Date.parse(r.createdAt) > sinceMs && (auth.owner || mayManage(auth, r.token))).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     const out = (since ? all.slice(0, 200) : all.slice(-200))
       .map((r) => ({ id: r.id, token: r.token, kind: r.kind, reason: r.reason || null, note: r.note, createdAt: r.createdAt, stormId: r.stormId, status: r.status }));
     sendJson(res, 200, { requests: out });
   }
 
-  async function postDecision(req, res) {
+  async function postDecision(req, res, auth) {
     const body = await jsonBody(req, res); if (body === undefined) return;
     if (!body || !['accepted', 'declined'].includes(body.status) || typeof body.id !== 'string') return sendJson(res, 400, { error: 'id and status (accepted or declined) are required' });
     const r = state.requests.find((x) => x.id === body.id);
-    if (!r) return sendJson(res, 404, { error: 'No such request' });
+    if (!r || !(auth.owner || mayManage(auth, r.token))) return sendJson(res, 404, { error: 'No such request' });
     if (r.status !== 'pending') return sendJson(res, 409, { error: 'Already decided' });
     r.status = body.status; r.message = cleanText(body.message, 300); r.decidedAt = new Date(now()).toISOString();
     save();
     sendJson(res, 200, { ok: true });
+  }
+
+  /** Takes pages down at once: { tokens: [...] }. Their client requests and live times go too. A page this caller may not
+   *  manage, or that does not exist, is counted as ignored (the same answer either way). */
+  async function deleteSnapshots(req, res, auth) {
+    const body = await jsonBody(req, res); if (body === undefined) return;
+    if (!body || !Array.isArray(body.tokens) || body.tokens.length > config.maxSites) return sendJson(res, 400, { error: `tokens must be a list of at most ${config.maxSites}` });
+    const gone = new Set();
+    let ignored = 0;
+    for (const token of body.tokens) {
+      if (typeof token === 'string' && TOKEN_RE.test(token) && mayManage(auth, token)) gone.add(token); else ignored++;
+    }
+    removePages(gone);
+    sendJson(res, 200, { removed: gone.size, ignored });
+  }
+
+  function removePages(tokens) {
+    if (!tokens.size) return;
+    for (const token of tokens) { delete state.snapshots[token]; etas.delete(token); }
+    state.requests = state.requests.filter((r) => !tokens.has(r.token));
+    save();
+  }
+
+  // ---- businesses on a shared (hosted) server
+  const newKey = () => {
+    const key = crypto.randomBytes(32).toString('base64url');
+    return { key, keyHash: digest(key).toString('hex') };
+  };
+
+  /** Every try counts: PORTAL_REGISTER_PER_IP_HOUR per connection and PORTAL_REGISTER_PER_HOUR for the whole server. */
+  function registerAllowed(req) {
+    const t = now(); const ip = clientIp(req);
+    registerAll = registerAll.filter((x) => t - x < HOUR);
+    const mine = (registerHits.get(ip) ?? []).filter((x) => t - x < HOUR);
+    if (mine.length >= config.registerPerIpPerHour || registerAll.length >= config.registerPerHour) { registerHits.set(ip, mine); return false; }
+    mine.push(t); registerAll.push(t); registerHits.set(ip, mine);
+    if (registerHits.size > 5000) for (const [k, v] of registerHits) if (!v.length || t - v[v.length - 1] >= HOUR) registerHits.delete(k);
+    return true;
+  }
+
+  /** POST /v1/portal/companies with the app token built into the app (PORTAL_APP_TOKENS), or an owner token. Makes a new
+   *  business and its private publish key. The key is returned this once and only its SHA-256 is stored. */
+  function postCompany(req, res) {
+    if (!isApp(req) && !authOf(req)?.owner) return sendJson(res, 401, { error: 'Missing or invalid token' });
+    if (!registerAllowed(req)) return sendJson(res, 429, { error: 'Too many requests' });
+    if (Object.keys(state.companies).length >= config.maxCompanies) return sendJson(res, 503, { error: 'Not accepting new businesses right now' });
+    let companyId;
+    do { companyId = crypto.randomBytes(12).toString('hex'); } while (state.companies[companyId]);
+    const { key, keyHash } = newKey();
+    const t = now();
+    state.companies[companyId] = { keyHash, createdAt: t, lastUsedAt: t };
+    indexKeys();
+    save();
+    log('portal: business registered');                     // never the key
+    sendJson(res, 201, { companyId, key });
+  }
+
+  /** POST /v1/portal/companies/rotate with a business's key: a new key; the old one stops working at once. */
+  function rotateCompanyKey(res, auth) {
+    const { key, keyHash } = newKey();
+    const c = state.companies[auth.company];
+    c.keyHash = keyHash; c.rotatedAt = now(); c.lastUsedAt = now();
+    indexKeys();
+    save();
+    sendJson(res, 200, { companyId: auth.company, key });
+  }
+
+  /** DELETE /v1/portal/companies/me with a business's key: the business, its key and all its pages, requests, trucks and live times are deleted. */
+  function deleteCompany(res, auth) {
+    const id = auth.company;
+    const pages = new Set(Object.entries(state.snapshots).filter(([, x]) => x.owner === id).map(([tk]) => tk));
+    for (const [k, x] of [...trucks]) if (x.scope === id) trucks.delete(k);
+    delete state.companies[id];
+    indexKeys();
+    removePages(pages);
+    save();
+    sendJson(res, 200, { removed: pages.size });
   }
 
   // ---- email
@@ -575,13 +724,17 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     return [{ filename: a.filename, content }];
   }
 
-  async function sendEmail(req, res) {
+  async function sendEmail(req, res, auth) {
     if (!config.resendKey || !config.fromEmail) return sendJson(res, 503, { error: 'Email is not configured' });
     const body = await jsonBody(req, res, config.maxEmailBodyBytes); if (body === undefined) return;
     if (!body || !Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > 100) return sendJson(res, 400, { error: 'messages must be a list of 1 to 100' });
     const day = new Date(now()).toISOString().slice(0, 10);
     const used = emailDaily.get(day) ?? 0;
     if (used + body.messages.length > config.emailDailyCap) return sendJson(res, 429, { error: 'Daily email limit reached' });
+    // Each business also has its own daily share, so one business cannot use up the server's limit for everyone.
+    const companyDay = auth.owner ? '' : `${day}|${auth.company}`;
+    const usedByCompany = companyDay ? emailDaily.get(companyDay) ?? 0 : 0;
+    if (companyDay && usedByCompany + body.messages.length > config.companyEmailDailyCap) return sendJson(res, 429, { error: 'Daily email limit reached' });
     const results = [];
     let sent = 0;
     for (let i = 0; i < body.messages.length; i++) {
@@ -601,6 +754,8 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
       } catch { results.push({ index: i, ok: false, error: 'provider_unreachable' }); }
     }
     emailDaily.set(day, used + sent);
+    if (companyDay) emailDaily.set(companyDay, usedByCompany + sent);
+    for (const k of emailDaily.keys()) if (!k.startsWith(day)) emailDaily.delete(k);     // only today's counts are kept
     log(`email batch: ${sent} of ${body.messages.length} sent`);          // counts only: never addresses or text
     sendJson(res, 200, { results });
   }
@@ -705,13 +860,22 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
         }
         // Anything else under /c/ is a mistyped client link: show the plain page, not the owner API's "invalid token".
         if (path.startsWith('/c/') || path === '/c') return notFound(res);
-        if (!isOwner(req)) return sendJson(res, 401, { error: 'Missing or invalid token' });
-        if (req.method === 'PUT' && path === '/v1/portal/snapshot') return await putSnapshot(req, res);
-        if (req.method === 'PUT' && path === '/v1/portal/trucks') return await putTrucks(req, res);
-        if (req.method === 'PUT' && path === '/v1/portal/eta') return await putEta(req, res);
-        if (req.method === 'GET' && path === '/v1/portal/requests') return getRequests(req, res, url);
-        if (req.method === 'POST' && path === '/v1/portal/decisions') return await postDecision(req, res);
-        if (req.method === 'POST' && path === '/v1/send/email') return await sendEmail(req, res);
+        if (req.method === 'POST' && path === '/v1/portal/companies') return postCompany(req, res);
+        const auth = authOf(req);
+        if (!auth) return sendJson(res, 401, { error: 'Missing or invalid token' });
+        if (path === '/v1/portal/companies/rotate' || path === '/v1/portal/companies/me') {
+          if (!auth.company) return sendJson(res, 400, { error: 'Only a business key can do this' });
+          if (req.method === 'POST' && path === '/v1/portal/companies/rotate') return rotateCompanyKey(res, auth);
+          if (req.method === 'DELETE' && path === '/v1/portal/companies/me') return deleteCompany(res, auth);
+          return sendJson(res, 405, { error: 'Method not allowed' });
+        }
+        if (req.method === 'PUT' && path === '/v1/portal/snapshot') return await putSnapshot(req, res, auth);
+        if (req.method === 'DELETE' && path === '/v1/portal/snapshot') return await deleteSnapshots(req, res, auth);
+        if (req.method === 'PUT' && path === '/v1/portal/trucks') return await putTrucks(req, res, auth);
+        if (req.method === 'PUT' && path === '/v1/portal/eta') return await putEta(req, res, auth);
+        if (req.method === 'GET' && path === '/v1/portal/requests') return getRequests(req, res, url, auth);
+        if (req.method === 'POST' && path === '/v1/portal/decisions') return await postDecision(req, res, auth);
+        if (req.method === 'POST' && path === '/v1/send/email') return await sendEmail(req, res, auth);
         return sendJson(res, 404, { error: 'Not found' });
       } catch {
         return sendJson(res, 500, { error: 'Internal error' });

@@ -201,7 +201,9 @@ struct SettingsView: View {
             if !locationNote.isEmpty { Text(locationNote).font(.footnote).foregroundStyle(.secondary) }
         }
         CardGroup(title: "Invoices and client messages",
-                  footer: "Messages and client pages need clients who agreed to messages and your own server, set up once under Advanced below. Storm messages wait out quiet hours unless you mark them urgent.") {
+                  footer: model.portalIsHosted
+                    ? "Messages go only to clients who agreed to them. Client pages, the live tracker and invoice emails are hosted by Ridgeline Ops, with nothing to set up. Storm messages wait out quiet hours unless you mark them urgent."
+                    : "Messages and client pages need clients who agreed to messages and your own server, set up once under Advanced below. Storm messages wait out quiet hours unless you mark them urgent.") {
             invoiceTerms
             RowDivider()
             clientMessages
@@ -228,8 +230,15 @@ struct SettingsView: View {
                isOn: binding({ model.data.profile.stormMessagesOn }, { model.data.profile.stormMessagesOn = $0 }))
         Toggle("Show invoice amounts on client pages",
                isOn: binding({ model.data.profile.portalShowsAmounts }, { model.data.profile.portalShowsAmounts = $0 }))
-        SettingsEntry(label: "Client page address", placeholder: "https://...",
-                      text: binding({ model.data.broadcastSettings.portalBaseURL }, { model.data.broadcastSettings.portalBaseURL = $0 }))
+        if model.portalIsHosted {
+            Label("Hosted by Ridgeline Ops. Client pages and the live tracker work with no setup.", systemImage: "checkmark.seal")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        // With the hosted tracker the address is filled in by itself; the field stays for a server of your own (Advanced below).
+        if !model.portalIsHosted || !model.data.broadcastSettings.portalBaseURL.isEmpty {
+            SettingsEntry(label: "Client page address", placeholder: "https://...",
+                          text: binding({ model.data.broadcastSettings.portalBaseURL }, { model.data.broadcastSettings.portalBaseURL = $0 }))
+        }
         if !model.data.broadcastSettings.portalBaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            RoutingServerSettings.validatedURL(model.data.broadcastSettings.portalBaseURL) == nil {
             Label("That address will not work, so clients get no page link. Use the full web address, starting with https://",
@@ -254,8 +263,11 @@ struct SettingsView: View {
     /// What the saved server is used for right now, in plain words.
     private var serverStatus: String {
         if model.data.routingProvider != .server {
-            return model.serverConfigured
-                ? "Saved. Client pages and emails use this server. Drive times use it only when \"My own server\" is chosen above."
+            if model.ownServerConfigured {
+                return "Saved. Client pages and emails use this server. Drive times use it only when \"My own server\" is chosen above."
+            }
+            return model.portalIsHosted
+                ? "Not set up, so client pages and emails are hosted by Ridgeline Ops."
                 : "Not set up. Client pages and emails to clients stay off until it is."
         }
         if model.data.routingServerURL.isEmpty { return "Not set, so routes use an offline estimate of drive times." }
@@ -274,7 +286,9 @@ struct SettingsView: View {
                      selection: binding({ model.data.routingProvider }, { model.setRoutingProvider($0) }))
         }
         CardGroup(title: "Advanced: your own server",
-                  footer: "Optional. Most of the app works without it. Client pages, emails to clients and live-traffic drive times run through a small server of your own that someone technical sets up once. They give you its web address and its access code (also called a token).") {
+                  footer: model.portalIsHosted
+                    ? "Optional, and most businesses never need it. Client pages and emails are hosted by Ridgeline Ops. A server of your own, set up once by someone technical, takes over client pages and emails and adds live-traffic drive times. They give you its web address and its access code (also called a token)."
+                    : "Optional. Most of the app works without it. Client pages, emails to clients and live-traffic drive times run through a small server of your own that someone technical sets up once. They give you its web address and its access code (also called a token).") {
             SettingsEntry(label: "Server address", optional: true, placeholder: "https://...", text: $serverAddress)
             SettingsEntry(label: "Access code",
                           placeholder: model.hasRoutingToken ? "Saved (leave blank to keep it)" : "Access code (token)",

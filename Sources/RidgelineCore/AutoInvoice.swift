@@ -77,7 +77,7 @@ extension AppData {
         guard !optedOut, customer.emailConsent, ContactValidation.isValidEmail(customer.email) else {
             return AutoInvoiceOutcome(invoice: invoice, message: nil, note: "Draft invoice \(number) created. It was not emailed because this client has not agreed to messages or has no valid email.")
         }
-        let base = broadcastSettings.portalBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = clientPageBaseURL
         let token = portalLinks.first { $0.siteID == site.id }?.token
         let portal = (RoutingServerSettings.validatedURL(base) != nil && token != nil) ? "\(base.hasSuffix("/") ? String(base.dropLast()) : base)/c/\(token!)" : nil
         let company = companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Your snow crew" : companyName
