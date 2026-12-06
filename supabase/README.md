@@ -13,6 +13,7 @@ What is here:
 |---|---|
 | `CONTRACT.md` | The exact agreement between the app and this backend. |
 | `migrations/0001_team_sync.sql` | Creates the database tables, the security rules and the photo storage. You paste it into Supabase once. |
+| `migrations/0002_portal_keys.sql` | Lets the owner's phone hand the client tracker keys to the rest of the team (see "How it works"). Paste it after 0001. |
 | `functions/team/index.ts` | A small server program ("Edge Function") the app uses to create, change and remove employee logins. |
 | `tests/` | Automated checks of the security rules and of the Edge Function (for developers; you don't need them). |
 
@@ -41,6 +42,8 @@ Employees get made-up email addresses that can't receive mail, and you should be
 3. Paste it into the SQL Editor and click **Run**.
 4. You should see *Success. No rows returned*. (If Supabase warns that the query has "destructive operations", that
    is because the file safely replaces its own rules if you run it again; click to run it anyway.)
+5. Do the same with `supabase/migrations/0002_portal_keys.sql` (click **New query** again, paste, **Run**). Without it,
+   crew phones cannot show their truck or live arrival times on the hosted client tracker.
 
 ### 4. Deploy the `team` Edge Function
 Pick **one** of the two ways. Either way, **JWT verification must stay ON** (it is on by default). Do not turn it off
@@ -104,6 +107,14 @@ may do. They sign in on their own phones with just that username and password.
 - **Team logins** (create, reset password, change access, remove) go through the `team` Edge Function, which checks
   that the caller is the owner or has *Manage team*. A manager can never hand out a permission they don't have
   themselves, can't touch the owner's login, and can't change someone who has more access than they do.
+- **Client tracker keys** (`portal_keys`, migration 0002). The owner's phone gets a private key for the business from
+  the Ridgeline Ops tracker server and keeps one row here for it (slot `owner`, readable only by the owner's login, so
+  the owner's iPad or second phone uses the same business). For each active employee who may log visits it also asks
+  the tracker server for a *crew key* and stores it in that employee's row (slot = their member id). A crew key can only
+  send truck positions and live arrival times, never change client pages or read requests. Row security lets each
+  employee read only their own crew key, and only while they are active with *Log visits*; only the owner writes rows.
+  When an employee is switched off, removed or loses *Log visits*, the owner's phone revokes the crew key on the
+  tracker server at its next sync, so it stops working even on a phone that kept a copy.
 - **Photos** (coming in round 2) go into a private storage bucket called `photos`, one folder per business.
 
 ## Costs
@@ -122,8 +133,8 @@ may do. They sign in on their own phones with just that username and password.
 ## For developers
 
 - `tests/run.sh` loads a stub of Supabase's `auth`/`storage` schemas plus the migration into a scratch PostgreSQL
-  database (15+) and runs `tests/rls_test.sql` (80 checks). Use `tests/run.sh --temp-cluster` to have it start and
+  database (15+) and runs `tests/rls_test.sql` (100 checks). Use `tests/run.sh --temp-cluster` to have it start and
   stop its own throwaway server, or point it at a server with `PGHOST`/`PGPORT`/`PGUSER` (superuser).
 - `tests/team_function_test.ts` exercises the Edge Function against an in-memory fake of Supabase Auth and PostgREST:
   `deno test --allow-env --allow-net=registry.npmjs.org supabase/tests/team_function_test.ts`.
-- The migration is safe to run more than once. Later changes go in new files (`0002_...sql`).
+- The migrations are safe to run more than once. Later changes go in new files (`0003_...sql`).

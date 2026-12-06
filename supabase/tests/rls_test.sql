@@ -307,6 +307,67 @@ select t.ok('another business cannot read them', (select count(*) = 0 from stora
 reset role; select t.login(:'disA');
 select t.ok('a disabled member cannot read them', (select count(*) = 0 from storage.objects where bucket_id = 'photos'));
 
+\echo '--- client tracker keys (0002_portal_keys.sql)'
+\set KEYO 'oooooooooooooooooooooooooooooooooooooooooo_'
+\set KEY1 '1111111111111111111111111111111111111111111'
+\set KEY3 '3333333333333333333333333333333333333333333'
+\set KEY4 '4444444444444444444444444444444444444444444'
+\set CO   '0123456789abcdef01234567'
+reset role;
+-- Rows changed by an update or delete, run as the signed-in caller (row security applies).
+create function t.affected(stmt text) returns bigint language plpgsql as $$
+declare n bigint;
+begin
+  execute stmt;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+grant execute on function t.affected(text) to public;
+select t.login(:'ownerA');
+select t.succeeds('owner stores the business key and crew keys', format($f$
+  insert into public.portal_keys (business_id, slot, company_id, key) values
+    (%1$L, 'owner', %2$L, %3$L), (%1$L, upper(%4$L), %2$L, %5$L), (%1$L, %6$L, %2$L, %7$L), (%1$L, %8$L, %2$L, %9$L)
+$f$, :'ba', :'CO', :'KEYO', :'M1', :'KEY1', :'M3', :'KEY3', :'M4', :'KEY4'));
+select t.ok('slots are kept lowercase', (select count(*) = 1 from public.portal_keys where slot = lower(:'M1')));
+select t.ok('owner reads every key of the business (4)', (select count(*) = 4 from public.portal_keys where business_id = :'ba'));
+select t.succeeds('owner replaces a crew key (upsert)', format($f$
+  insert into public.portal_keys (business_id, slot, company_id, key) values (%1$L, %2$L, %3$L, %4$L)
+  on conflict (business_id, slot) do update set company_id = excluded.company_id, key = excluded.key
+$f$, :'ba', :'M1', :'CO', :'KEY1'));
+select t.fails('a slot that is neither owner nor a member id is refused',
+  format($$insert into public.portal_keys (business_id, slot, company_id, key) values (%L, 'boss', %L, %L)$$, :'ba', :'CO', :'KEYO'));
+select t.fails('a key of the wrong shape is refused',
+  format($$insert into public.portal_keys (business_id, slot, company_id, key) values (%L, %L, %L, 'short')$$, :'ba', :'M2', :'CO'));
+reset role; select t.login(:'crewA');
+select t.ok('crew (logVisits) reads only their own crew key',
+  (select count(*) = 1 and bool_and(slot = lower(:'M1') and key = :'KEY1') from public.portal_keys));
+select t.ok('crew never reads the business key', (select count(*) = 0 from public.portal_keys where slot = 'owner'));
+select t.fails('crew cannot write keys',
+  format($$insert into public.portal_keys (business_id, slot, company_id, key) values (%L, %L, %L, %L)$$, :'ba', :'M2', :'CO', :'KEY1'));
+select t.ok('crew cannot change their key (no row updated)',
+  t.affected(format($$update public.portal_keys set key = %L where slot = lower(%L)$$, :'KEYO', :'M1')) = 0);
+select t.ok('crew cannot delete keys (no row deleted)',
+  t.affected('delete from public.portal_keys') = 0);
+reset role; select t.login(:'crew2A');
+select t.ok('another crew member does not read someone else''s key', (select count(*) = 0 from public.portal_keys));
+reset role; select t.login(:'viewA');
+select t.ok('a member without logVisits does not read their key', (select count(*) = 0 from public.portal_keys));
+reset role; select t.login(:'disA');
+select t.ok('a disabled member does not read their key', (select count(*) = 0 from public.portal_keys));
+reset role; select t.login(:'mgrA');
+select t.ok('a manager does not read the business key or others'' keys', (select count(*) = 0 from public.portal_keys));
+select t.fails('a manager cannot write keys',
+  format($$insert into public.portal_keys (business_id, slot, company_id, key) values (%L, %L, %L, %L)$$, :'ba', :'MG', :'CO', :'KEY1'));
+reset role; select t.login(:'ownerB');
+select t.ok('another business reads none of them', (select count(*) = 0 from public.portal_keys));
+select t.fails('another business cannot write into A',
+  format($$insert into public.portal_keys (business_id, slot, company_id, key) values (%L, 'owner', %L, %L)$$, :'ba', :'CO', :'KEYO'));
+reset role; select t.login(null); set role anon;
+select t.fails('anon cannot read keys', $$select count(*) from public.portal_keys$$);
+reset role; select t.login(:'ownerA');
+select t.ok('owner deletes a revoked crew key',
+  t.affected(format($$delete from public.portal_keys where business_id = %L and slot = lower(%L)$$, :'ba', :'M3')) = 1);
+
 \echo '--- removing a user'
 reset role;
 delete from auth.users where id = :'crew2A';

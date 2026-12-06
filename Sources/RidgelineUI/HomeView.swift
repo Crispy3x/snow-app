@@ -69,7 +69,7 @@ struct HomeView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 JobsMap(points: points, height: 280, onExpand: openSmartRoute)   // opens the route planner
-                if model.serverConfigured && model.data.can(.logVisits) { ShareLocationCard() }
+                if model.truckSharingConfigured && model.data.can(.logVisits) { ShareLocationCard() }
                 #if canImport(CoreLocation)
                 AutoCheckInCard()   // AutoCheckInViews.swift: hides itself when there is nothing to check in to
                 #endif

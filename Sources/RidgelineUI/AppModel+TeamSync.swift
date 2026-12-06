@@ -169,6 +169,8 @@ extension AppModel {
             d.teamSync?.lastError = pushProblem ?? accessProblem
         }
         teamSyncRuntime.signedIn = true
+        // The client tracker keys for the owner's other devices and the crew (AppModel+PortalHosting.swift).
+        await syncPortalKeysWithTeam(cloud)
     }
 
     private func recordTeamSyncError(_ error: Error) {
@@ -431,6 +433,7 @@ extension AppModel {
         }
         notice = message
         teamSyncRuntime.signedIn = false
+        forgetCrewKey()                                      // no more truck positions or live times from this phone
         Task { await cloud?.signOut() }
     }
 
@@ -444,6 +447,7 @@ extension AppModel {
         let snapshot = data
         let businessID = snapshot.teamSync?.businessID
         teamSyncRuntime.signedIn = false
+        if snapshot.teamSync?.isOwner == false { forgetCrewKey() }   // the next sign-in brings it back from the team
         Task { [weak self] in
             let user = await cloud.userID
             if snapshot.teamSync != nil {

@@ -51,11 +51,15 @@ public struct PortalSiteSnapshot: Codable, Equatable, Sendable {
     public let stopsAhead: Int?
     /// Website tracker sign-in: SHA-256 of "<salt>|<email>|<house number>", lowercase hex. Never the email itself.
     public let lookup: String?
+    /// The app's own id for the site (a random UUID, lowercase), so a crew phone, whose page tokens are its own, can send
+    /// live arrival times for this page by site (PortalETAUpdate.refs). Nil leaves it out.
+    public let ref: String?
 
     public init(token: String, label: String, status: PortalStatus, detail: String, canRequest: Bool,
                 eta: String = "", summary: String = "", bills: [PortalBill] = [],
-                siteLocation: Coordinate? = nil, stopsAhead: Int? = nil, lookup: String? = nil) {
+                siteLocation: Coordinate? = nil, stopsAhead: Int? = nil, lookup: String? = nil, ref: String? = nil) {
         self.lookup = lookup
+        self.ref = ref
         self.siteLocation = siteLocation
         self.stopsAhead = stopsAhead
         self.token = token
@@ -325,7 +329,8 @@ public enum PortalSnapshotBuilder {
                                             eta: eta, summary: winterSummary(site: site, data: data, now: now),
                                             bills: bills(for: site, data: data, now: now, timeZone: timeZone),
                                             siteLocation: place, stopsAhead: ahead,
-                                            lookup: PortalLookup.lookup(salt: data.portalLookupSalt, customer: customer, site: site)))
+                                            lookup: PortalLookup.lookup(salt: data.portalLookupSalt, customer: customer, site: site),
+                                            ref: PortalPage.ref(for: site.id)))
         }
         let info: PortalStormInfo
         if let storm {
@@ -433,6 +438,38 @@ public struct PortalClient: Sendable {
     /// (DELETE /v1/portal/companies/me). Used when the owner erases all data. A server of their own answers 400.
     public func deleteBusiness() async throws {
         _ = try await send(request("DELETE", "v1/portal/companies/me"))
+    }
+
+    /// With the business key: a key for one team member's phone that may only send truck positions and live arrival
+    /// times (POST /v1/portal/crew-keys). Minting again for the same label replaces the old key.
+    public func mintCrewKey(label: String) async throws -> PortalCompanyKey {
+        struct Body: Encodable { let label: String }
+        struct Wire: Decodable { let companyId: String; let key: String }
+        let data = try await send(request("POST", "v1/portal/crew-keys", body: try JSONEncoder().encode(Body(label: label))))
+        guard let wire = try? JSONDecoder().decode(Wire.self, from: data),
+              let key = PortalCompanyKey(companyID: wire.companyId, key: wire.key) else { throw PortalError.unreadable }
+        return key
+    }
+
+    /// The labels that have a crew key now.
+    public func crewKeyLabels() async throws -> [String] {
+        struct Wire: Decodable { let labels: [String] }
+        let data = try await send(request("GET", "v1/portal/crew-keys"))
+        guard let wire = try? JSONDecoder().decode(Wire.self, from: data) else { throw PortalError.unreadable }
+        return wire.labels
+    }
+
+    /// That phone's crew key stops working at once.
+    public func revokeCrewKey(label: String) async throws {
+        _ = try await send(request("DELETE", "v1/portal/crew-keys/\(label)"))
+    }
+
+    /// This business's pages on the server (GET /v1/portal/pages), so another device of the owner uses the same links.
+    public func pages() async throws -> [PortalPage] {
+        struct Wire: Decodable { let pages: [PortalPage] }
+        let data = try await send(request("GET", "v1/portal/pages"))
+        guard let wire = try? JSONDecoder().decode(Wire.self, from: data) else { throw PortalError.unreadable }
+        return wire.pages
     }
 
     /// New client requests since `date` (or all, if nil). Importing the same request twice is harmless.

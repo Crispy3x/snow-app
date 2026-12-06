@@ -61,6 +61,13 @@ The app works with no setup against the Ridgeline Ops server (`https://ridgeline
 - `DELETE /v1/portal/snapshot` with `{"tokens": [...]}` takes pages down at once, with their requests and live times (pages the caller does not own count as `ignored`).
 - `POST /v1/portal/companies/rotate` with the business key returns a new key; the old one stops working at once.
 - `DELETE /v1/portal/companies/me` with the business key deletes the business with all its pages, requests and trucks (the app does this when the owner erases all data).
+- Crew keys, for the rest of the team (shared through team sync, `supabase/CONTRACT.md`): `POST /v1/portal/crew-keys {"label": "<member id>"}` with the
+  business key answers `{"companyId", "label", "key"}` (minting again for a label replaces its key; at most 200 per business);
+  `GET /v1/portal/crew-keys` answers `{"labels": [...]}`; `DELETE /v1/portal/crew-keys/<label>` revokes one at once. Only hashes are stored. A crew key
+  may only `PUT /v1/portal/trucks` and `PUT /v1/portal/eta` for its business; everything else answers 403. Crew keys survive a key rotation and go with the business.
+- Each snapshot site may carry `ref` (the app's random site id), and `PUT /v1/portal/eta` takes `"refs": {"<site ref>": {...}}` next to `sites`, resolved to
+  the caller's own pages (a token entry wins over a ref for the same page), so a crew phone whose page tokens are its own still reaches the owner's pages.
+- `GET /v1/portal/pages` with the business key answers `{"pages": [{"token", "ref", "publishedAt"}]}`, so the owner's other devices reuse the same client links.
 - `API_TOKENS` owner tokens keep full access to every page (self-hosting). Pages saved before this existed have no business and stay owner-token-only.
 - A business that has no page left and has not published for `PORTAL_SNAPSHOT_TTL_DAYS` is forgotten; the app registers again when it next publishes.
 

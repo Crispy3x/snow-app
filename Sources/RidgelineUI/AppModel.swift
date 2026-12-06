@@ -15,6 +15,9 @@ public final class AppModel {
     /// Ridgeline Ops server built into the app (with this business's key, or one that will be registered on first use).
     /// Kept as a value so screens do not read the Keychain on every redraw.
     public private(set) var serverConfigured = false
+    /// Whether this phone can show its truck and live arrival times on client pages: everything `serverConfigured`
+    /// covers, plus a crew phone with the crew key the owner's phone shared through team sync.
+    public private(set) var truckSharingConfigured = false
     /// True only for the owner's own server (address and token typed in Settings, Advanced).
     public private(set) var ownServerConfigured = false
     /// True when client pages run on the Ridgeline Ops server built into the app (Settings shows "Hosted by Ridgeline Ops").
@@ -347,6 +350,7 @@ public final class AppModel {
         // On the Ridgeline Ops server: this business's pages, requests, trucks and key are deleted there too.
         if case .hosted = portalConnection(), let client = portalClient() { Task { try? await client.deleteBusiness() } }
         teamSyncForget()                                     // signs out of team sync; the business in the cloud is left alone
+        forgetCrewKey()
         assistantLines = []; assistantHistory = []; assistantUpdates = []
         try? photoStorage?.deleteAll()
         UserDefaults.standard.removeObject(forKey: "crewMemberName")
@@ -388,6 +392,7 @@ public final class AppModel {
     func refreshServerFlag() {
         let connection = portalConnection()
         serverConfigured = connection.isAvailable
+        truckSharingConfigured = connection.isAvailable || connection.truckCredentials != nil
         portalIsHosted = connection.isHosted
         if case .ownServer = connection { ownServerConfigured = true } else { ownServerConfigured = false }
         if case .hosted(_, let company) = connection { hostedCompanyID = company.companyID } else { hostedCompanyID = nil }
@@ -400,6 +405,12 @@ public final class AppModel {
     /// is none yet: use `readyPortalClient()` where a key may still need registering.
     func portalClient() -> PortalClient? {
         guard let c = portalConnection().credentials else { return nil }
+        return PortalClient(baseURL: c.baseURL, token: c.token)
+    }
+
+    /// The client for truck positions and live arrival times: `portalClient()`, or on a crew phone its crew key.
+    func truckClient() -> PortalClient? {
+        guard let c = portalConnection().truckCredentials else { return nil }
         return PortalClient(baseURL: c.baseURL, token: c.token)
     }
 

@@ -334,38 +334,52 @@ public struct PortalETAUpdate: Codable, Equatable, Sendable {
     /// Drop what this phone sent before (its route changed, or it stopped sharing).
     public let clear: Bool
     public let sites: [String: PortalSiteETA]
+    /// The same times keyed by site ref (`PortalPage.ref(for:)`), for pages published by another device of the team, whose
+    /// page tokens this phone does not have. The server uses a page's token entry first. Nil leaves it out.
+    public let refs: [String: PortalSiteETA]?
 
-    public init(source: String, timeZone: String, clear: Bool, sites: [String: PortalSiteETA]) {
+    public init(source: String, timeZone: String, clear: Bool, sites: [String: PortalSiteETA], refs: [String: PortalSiteETA]? = nil) {
         self.source = source
         self.timeZone = timeZone
         self.clear = clear
         self.sites = sites
+        self.refs = refs
     }
 }
 
 public enum PortalETABuilder {
     static func ms(_ d: Date) -> Int64 { Int64((d.timeIntervalSince1970 * 1000).rounded()) }
 
-    /// Maps sites to their page tokens. Sites with no page link, and clients who said stop, are left out (they have no
-    /// page, as in `PortalSnapshotBuilder`). Always `clear`, so a site that left this phone's route loses its old time.
+    /// Maps sites to their page tokens, and to their site refs for pages another device of the team published (a crew
+    /// phone has page tokens of its own). Clients who said stop are left out (they have no page, as in
+    /// `PortalSnapshotBuilder`). Always `clear`, so a site that left this phone's route loses its old time.
     public static func build(data: AppData, etas: [SiteETA], doneSites: [UUID: Date], source: String,
                              timeZone: TimeZone = .current) -> PortalETAUpdate {
-        func token(_ site: UUID) -> String? {
+        func hasPage(_ site: UUID) -> Bool {
             guard let s = data.sites.first(where: { $0.id == site }),
-                  let customer = data.customers.first(where: { $0.id == s.customerID }), customer.optedOutAt == nil else { return nil }
+                  let customer = data.customers.first(where: { $0.id == s.customerID }) else { return false }
+            return customer.optedOutAt == nil
+        }
+        func token(_ site: UUID) -> String? {
+            guard hasPage(site) else { return nil }
             return data.portalLinks.first { $0.siteID == site }?.token
         }
         var sites: [String: PortalSiteETA] = [:]
-        for e in etas {
-            guard let t = token(e.siteID) else { continue }
-            sites[t] = PortalSiteETA(arrival: ms(e.arrival), windowStart: ms(e.windowStart), windowEnd: ms(e.windowEnd),
-                                     stopsAhead: e.stopsAhead, onSite: e.onSite, doneAt: nil)
+        var refs: [String: PortalSiteETA] = [:]
+        for e in etas where hasPage(e.siteID) {
+            let entry = PortalSiteETA(arrival: ms(e.arrival), windowStart: ms(e.windowStart), windowEnd: ms(e.windowEnd),
+                                      stopsAhead: e.stopsAhead, onSite: e.onSite, doneAt: nil)
+            refs[PortalPage.ref(for: e.siteID)] = entry
+            if let t = token(e.siteID) { sites[t] = entry }
         }
-        for (site, at) in doneSites {
-            guard let t = token(site), sites[t] == nil else { continue }
-            sites[t] = PortalSiteETA(arrival: nil, windowStart: nil, windowEnd: nil, stopsAhead: nil, onSite: false, doneAt: ms(at))
+        for (site, at) in doneSites where hasPage(site) {
+            let entry = PortalSiteETA(arrival: nil, windowStart: nil, windowEnd: nil, stopsAhead: nil, onSite: false, doneAt: ms(at))
+            let ref = PortalPage.ref(for: site)
+            if refs[ref] == nil { refs[ref] = entry }
+            if let t = token(site), sites[t] == nil { sites[t] = entry }
         }
         let label = source.trimmingCharacters(in: .whitespacesAndNewlines)
-        return PortalETAUpdate(source: label.isEmpty ? "Truck" : String(label.prefix(24)), timeZone: timeZone.identifier, clear: true, sites: sites)
+        return PortalETAUpdate(source: label.isEmpty ? "Truck" : String(label.prefix(24)), timeZone: timeZone.identifier, clear: true,
+                               sites: sites, refs: refs.isEmpty ? nil : refs)
     }
 }

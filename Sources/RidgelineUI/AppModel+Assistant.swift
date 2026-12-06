@@ -462,8 +462,14 @@ extension AppModel {
         liveETASent = nil
         liveLeg = nil
         truckSharer.start(label: label) { [weak self] truck in
-            guard let self, let client = await self.readyPortalClient() else { return false }
-            let ok = (try? await client.publishTrucks([truck])) != nil
+            guard let self, let client = await self.readyTruckClient() else { return false }
+            var ok = false
+            do {
+                try await client.publishTrucks([truck])
+                ok = true
+            } catch {
+                await self.portalCallFailed(error)
+            }
             // The arrival times on client pages follow the truck too, sent only when they moved (AppModel+LiveETA.swift).
             Task { await self.liveETATick() }
             return ok
@@ -480,7 +486,7 @@ extension AppModel {
         let hadTimes = liveETASent != nil
         liveETASent = nil
         liveLeg = nil
-        if let client = portalClient() {
+        if let client = truckClient() {
             Task {
                 try? await client.publishTrucks([], remove: [label])
                 // The pages go back to the planned window at once, instead of after the live times expire.

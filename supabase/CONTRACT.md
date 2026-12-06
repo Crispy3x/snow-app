@@ -86,5 +86,28 @@ Body `{action, business_id, ...}`; caller must be the owner or have manageTeam i
   photos and every employee login. Used by Delete account (App Store rule 5.1.1(v)).
 Responses: `200 {ok:true}` or `4xx/5xx {error:"plain sentence"}`. Passwords: at least 8 characters.
 
+## Client tracker keys (migration 0002)
+```
+portal_keys(business_id uuid references businesses on delete cascade,
+            slot text not null,          -- 'owner', or a member_id (uuid, stored lowercase)
+            company_id text not null,    -- the business id on the tracker server (24 lowercase hex)
+            key text not null,           -- the tracker server key (43 base64url characters)
+            updated_at timestamptz not null default now(),
+            primary key (business_id, slot))
+```
+- Read: the owner reads every row; an active member with `logVisits` reads only the row whose slot is their member_id.
+  Nobody else (managers included) reads anything. Write / delete: the owner only.
+- `owner` holds the business key itself (full access on the tracker server for that business). A member row holds a crew
+  key minted by the owner's device with `POST /v1/portal/crew-keys {label: <member id>}` on the tracker server: it may
+  only `PUT /v1/portal/trucks` and `PUT /v1/portal/eta`.
+- REST: `GET {url}/rest/v1/portal_keys?business_id=eq.{b}&select=business_id,slot,company_id,key`;
+  upsert `POST {url}/rest/v1/portal_keys?on_conflict=business_id,slot` with `Prefer: resolution=merge-duplicates` and `[{business_id, slot, company_id, key}]`;
+  `DELETE {url}/rest/v1/portal_keys?business_id=eq.{b}&slot=eq.{slot}`.
+- The owner's device, after each sync round: puts its business key in the `owner` row when there is none (a row already
+  there wins: another owner device, with no key or a different one, takes it from there instead of registering a second business,
+  and adopts the page links from `GET /v1/portal/pages`); when the tracker server rejects the key (401) the device deletes that row; mints a crew key for each active member
+  with `logVisits` (switched-on or invited) that has none; revokes (`DELETE /v1/portal/crew-keys/<member id>`) and deletes
+  the rows of everyone else. An employee's device reads its own row after each round and keeps the key in its Keychain.
+
 ## Round 1 scope in the app
 Synced kinds: customer, site, job, visit, timeEntry, member, memberPay. Money kinds and photos come in round 2.

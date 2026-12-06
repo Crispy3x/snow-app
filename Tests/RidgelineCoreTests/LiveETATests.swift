@@ -273,6 +273,24 @@ final class LiveETATests: XCTestCase {
         XCTAssertEqual(PortalETABuilder.build(data: d, etas: [], doneSites: [:], source: " ").source, "Truck")
         let json = String(data: try JSONEncoder().encode(update), encoding: .utf8)!
         XCTAssertTrue(json.contains("\"arrival\":1800001500000"))
-        for secret in ["Elm Ave", "Client", sites[0].id.uuidString] { XCTAssertFalse(json.contains(secret), secret) }
+        // The same times by site ref, for pages another device of the team published: the app's random site ids, in
+        // lowercase, never a name or an address. A client who said stop is still left out.
+        XCTAssertEqual(Set(update.refs.map { Array($0.keys) } ?? []), [sites[0].id.uuidString.lowercased(), sites[1].id.uuidString.lowercased()])
+        XCTAssertEqual(update.refs?[sites[1].id.uuidString.lowercased()], update.sites[token(1)])
+        XCTAssertEqual(update.refs?[sites[0].id.uuidString.lowercased()]?.doneAt, 1_800_000_900_000)
+        XCTAssertNil(PortalETABuilder.build(data: d, etas: [], doneSites: [:], source: "x").refs)
+        for secret in ["Elm Ave", "Client", sites[0].id.uuidString, sites[2].id.uuidString.lowercased()] { XCTAssertFalse(json.contains(secret), secret) }
+    }
+
+    func testACrewPhoneWithoutPageLinksSendsTimesByRefOnly() throws {
+        var (d, sites, _) = try world()
+        d.portalLinks = []                                                          // the pages were published by the owner's phone
+        let arrive = Date(timeIntervalSince1970: 1_800_001_500)
+        let update = PortalETABuilder.build(data: d, etas: [SiteETA(siteID: sites[1].id, arrival: arrive, windowStart: arrive, windowEnd: arrive,
+                                                                    stopsAhead: 1, onSite: false)], doneSites: [:], source: "Truck 3")
+        XCTAssertTrue(update.sites.isEmpty)
+        XCTAssertEqual(update.refs?.keys.sorted(), [PortalPage.ref(for: sites[1].id)])
+        let json = String(data: try JSONEncoder().encode(update), encoding: .utf8)!
+        XCTAssertTrue(json.contains("\"refs\""))
     }
 }

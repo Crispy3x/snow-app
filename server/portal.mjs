@@ -9,6 +9,11 @@ import { SALT_RE, HASH_RE, cleanReviewUrl } from './lookup.mjs';
 const TOKEN_RE = /^[A-Za-z0-9_-]{22,64}$/;
 // Hosted server: each business (company) gets an id and its own private publish key (POST /v1/portal/companies).
 export const COMPANY_RE = /^[0-9a-f]{24}$/;
+// A crew key's label: the app uses the team member's id. A site's `ref`: the app's own id for the property (a random UUID),
+// so a crew phone, which has its own page tokens, can still send live times for the business's pages.
+const LABEL_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const REF_RE = /^[A-Za-z0-9-]{8,64}$/;
+const MAX_CREW_KEYS = 200;
 const STATUSES = new Set(['planned', 'done', 'skipped', 'notExpected']);
 const KINDS = new Set(['service', 'urgent', 'skip']);
 // The crew's own Venmo, PayPal and Cash App links. Tip and coffee buttons lead to a page that lists them; nothing is paid through this server.
@@ -170,11 +175,13 @@ export function createPortal(config, deps = {}) {
   const emailDaily = new Map();
   const registerHits = new Map();
   let registerAll = [];
-  // companies: id -> { keyHash (sha256 hex of the publish key; the key itself is never stored), createdAt, lastUsedAt, public }
+  // companies: id -> { keyHash (sha256 hex of the publish key; the key itself is never stored), createdAt, lastUsedAt, public,
+  //   crew: { <label>: { keyHash, createdAt } } }. A crew key (minted with the business key for one team member's phone)
+  //   may only send truck positions and live arrival times for that business; it is revoked by deleting it.
   // Snapshots carry `owner` (a company id) once a business's key published them. Without one (written with an owner token,
   // or before companies existed) only owner tokens may change them.
   let state = { snapshots: {}, requests: [], companies: {} };
-  let keyIndex = new Map();            // keyHash -> company id
+  let keyIndex = new Map();            // keyHash -> { id: company id, crew: label or null }
   // Truck positions are short-lived, so they live in memory only and are never saved to disk.
   const trucks = new Map();            // "<scope>|<label>" -> { scope, label, latitude, longitude, updatedAt }; scope is the company id, '' for owner tokens
   // Live arrival times from crew phones, also in memory only: page token -> ("<scope>|<truck label>" -> entry). Each phone sends the
@@ -213,7 +220,12 @@ export function createPortal(config, deps = {}) {
     indexKeys();
   }
   function indexKeys() {
-    keyIndex = new Map(Object.entries(state.companies).filter(([, c]) => c && typeof c.keyHash === 'string').map(([id, c]) => [c.keyHash, id]));
+    keyIndex = new Map();
+    for (const [id, c] of Object.entries(state.companies)) {
+      if (!c || typeof c.keyHash !== 'string') continue;
+      keyIndex.set(c.keyHash, { id, crew: null });
+      for (const [label, k] of Object.entries(c.crew || {})) if (k && typeof k.keyHash === 'string') keyIndex.set(k.keyHash, { id, crew: label });
+    }
   }
   function save() {
     purge();
@@ -249,9 +261,9 @@ export function createPortal(config, deps = {}) {
   const authOf = (req) => {
     const d = bearerDigest(req);
     if (!d) return null;
-    if (anyMatch(ownerDigests, d)) return { owner: true, company: null };
-    const id = keyIndex.get(d.toString('hex'));
-    return id && state.companies[id] ? { owner: false, company: id } : null;
+    if (anyMatch(ownerDigests, d)) return { owner: true, company: null, crew: null };
+    const hit = keyIndex.get(d.toString('hex'));
+    return hit && state.companies[hit.id] ? { owner: false, company: hit.id, crew: hit.crew } : null;
   };
   const isApp = (req) => { const d = bearerDigest(req); return Boolean(d) && anyMatch(appDigests, d); };
   /** A business may write a page it owns, or claim one nobody has published yet. Owner tokens may write any. */
@@ -521,29 +533,57 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
    */
   async function putEta(req, res, auth) {
     const body = await jsonBody(req, res); if (body === undefined) return;
-    if (!body || typeof body !== 'object' || (body.sites !== undefined && (typeof body.sites !== 'object' || body.sites === null || Array.isArray(body.sites)))) {
-      return sendJson(res, 400, { error: 'sites must be an object keyed by page token' });
+    const isMap = (v) => v === undefined || (typeof v === 'object' && v !== null && !Array.isArray(v));
+    if (!body || typeof body !== 'object' || !isMap(body.sites) || !isMap(body.refs)) {
+      return sendJson(res, 400, { error: 'sites must be an object keyed by page token, refs one keyed by site ref' });
     }
     const entries = Object.entries(body.sites || {});
-    if (entries.length > config.maxSites) return sendJson(res, 400, { error: `at most ${config.maxSites} sites` });
+    const refEntries = Object.entries(body.refs || {});
+    if (entries.length + refEntries.length > config.maxSites) return sendJson(res, 400, { error: `at most ${config.maxSites} sites` });
     // Kept per business: one business's "Truck 1" never replaces or clears another's.
     const source = `${scopeOf(auth)}|${cleanText(body.source, 24) || 'Truck'}`;
     const timeZone = cleanTimeZone(body.timeZone);
     const t = now();
     const near = (v) => Number.isFinite(v) && Math.abs(v - t) <= 24 * HOUR;
     const next = [];
+    const taken = new Set();
     let ignored = 0;
-    for (const [token, e] of entries) {
-      if (!e || typeof e !== 'object') return sendJson(res, 400, { error: 'each site needs an arrival time' });
+    const check = (e) => {
+      if (!e || typeof e !== 'object') return 'each site needs an arrival time';
       const doneAt = e.doneAt === undefined || e.doneAt === null ? null : e.doneAt;
-      if (doneAt !== null && !(near(doneAt) && doneAt <= t + 60_000)) return sendJson(res, 400, { error: 'doneAt must be a recent time in milliseconds' });
-      if (doneAt === null && !(near(e.arrival) && near(e.windowStart) && near(e.windowEnd))) return sendJson(res, 400, { error: 'arrival, windowStart and windowEnd must be times in milliseconds within a day' });
-      // Never makes a page; another business's page is ignored exactly like one that does not exist.
-      if (!TOKEN_RE.test(token) || !mayManage(auth, token)) { ignored++; continue; }
+      if (doneAt !== null && !(near(doneAt) && doneAt <= t + 60_000)) return 'doneAt must be a recent time in milliseconds';
+      if (doneAt === null && !(near(e.arrival) && near(e.windowStart) && near(e.windowEnd))) return 'arrival, windowStart and windowEnd must be times in milliseconds within a day';
+      return '';
+    };
+    for (const [, e] of [...entries, ...refEntries]) { const bad = check(e); if (bad) return sendJson(res, 400, { error: bad }); }
+    const add = (token, e) => {
+      if (taken.has(token)) return;
+      taken.add(token);
+      const doneAt = e.doneAt === undefined || e.doneAt === null ? null : e.doneAt;
       const arrival = doneAt ?? e.arrival;
       next.push([token, { arrival, windowStart: doneAt ?? Math.min(e.windowStart, arrival), windowEnd: doneAt ?? Math.max(e.windowEnd, arrival),
         stopsAhead: Number.isInteger(e.stopsAhead) && e.stopsAhead >= 0 && e.stopsAhead <= 500 ? e.stopsAhead : null,
         onSite: doneAt === null && e.onSite === true, doneAt, timeZone, stormId: state.snapshots[token].stormId, updatedAt: t }]);
+    };
+    for (const [token, e] of entries) {
+      // Never makes a page; another business's page is ignored exactly like one that does not exist.
+      if (!TOKEN_RE.test(token) || !mayManage(auth, token)) { ignored++; continue; }
+      add(token, e);
+    }
+    if (refEntries.length) {
+      // By the app's site id: every page of this caller's business (or, for owner tokens, the pages with no business) with that ref.
+      const scope = scopeOf(auth);
+      const byRef = new Map();
+      for (const [token, snap] of Object.entries(state.snapshots)) {
+        if (!snap.ref || (snap.owner || '') !== scope) continue;
+        if (!byRef.has(snap.ref)) byRef.set(snap.ref, []);
+        byRef.get(snap.ref).push(token);
+      }
+      for (const [ref, e] of refEntries) {
+        const tokens = byRef.get(String(ref).toLowerCase());
+        if (!tokens) { ignored++; continue; }
+        for (const token of tokens) add(token, e);
+      }
     }
     if (body.clear === true) for (const [token, per] of [...etas]) { per.delete(source); if (per.size === 0) etas.delete(token); }
     for (const [token, entry] of next) {
@@ -588,6 +628,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
         detail: cleanText(s.detail, 200), eta: cleanText(s.eta, 120), summary: cleanText(s.summary, 160), bills,
         siteLocation: cleanSite(s.siteLocation), stopsAhead: Number.isInteger(s.stopsAhead) && s.stopsAhead >= 0 && s.stopsAhead <= 500 ? s.stopsAhead : null,
         weather, payApps, reviewURL, lookupSalt, lookup: hash(s.lookup), publishedAt,
+        ref: typeof s.ref === 'string' && REF_RE.test(s.ref) ? s.ref.toLowerCase() : '',
         canRequest: s.canRequest === true, updatedAt: now() }]);
     }
     if (!auth.owner) {
@@ -711,6 +752,45 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     removePages(pages);
     save();
     sendJson(res, 200, { removed: pages.size });
+  }
+
+  // ---- crew keys: one per team member's phone, minted with the business key
+  /** POST /v1/portal/crew-keys { label } with the business key: a key that may only send this business's truck positions and
+   *  live arrival times. A label that already has one gets a new key (the old one stops working). Only the hash is stored. */
+  async function postCrewKey(req, res, auth) {
+    const body = await jsonBody(req, res); if (body === undefined) return;
+    const label = body && typeof body.label === 'string' ? body.label : '';
+    if (!LABEL_RE.test(label)) return sendJson(res, 400, { error: 'label must be 1 to 64 letters, digits, - or _' });
+    const c = state.companies[auth.company];
+    c.crew = c.crew || {};
+    if (!c.crew[label] && Object.keys(c.crew).length >= MAX_CREW_KEYS) return sendJson(res, 400, { error: `at most ${MAX_CREW_KEYS} crew keys` });
+    const { key, keyHash } = newKey();
+    c.crew[label] = { keyHash, createdAt: now() };
+    c.lastUsedAt = now();
+    indexKeys();
+    save();
+    sendJson(res, 200, { companyId: auth.company, label, key });
+  }
+
+  function listCrewKeys(res, auth) {
+    sendJson(res, 200, { labels: Object.keys(state.companies[auth.company].crew || {}).sort() });
+  }
+
+  /** DELETE /v1/portal/crew-keys/<label>: that phone's key stops working at once (an employee switched off or removed).
+   *  Its trucks leave the map with the next update of any other phone, and within minutes anyway. */
+  function deleteCrewKey(res, auth, label) {
+    const c = state.companies[auth.company];
+    const had = Boolean(c.crew && c.crew[label]);
+    if (had) { delete c.crew[label]; indexKeys(); save(); }
+    sendJson(res, 200, { removed: had ? 1 : 0 });
+  }
+
+  /** GET /v1/portal/pages: this business's pages as { token, ref }, so the owner's other devices use the same client links. */
+  function getPages(res, auth) {
+    const scope = scopeOf(auth);
+    const pages = Object.entries(state.snapshots).filter(([, s]) => s.ref && (s.owner || '') === scope)
+      .map(([token, s]) => ({ token, ref: s.ref, publishedAt: s.publishedAt || s.updatedAt || 0 }));
+    sendJson(res, 200, { pages });
   }
 
   // ---- email
@@ -863,6 +943,17 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
         if (req.method === 'POST' && path === '/v1/portal/companies') return postCompany(req, res);
         const auth = authOf(req);
         if (!auth) return sendJson(res, 401, { error: 'Missing or invalid token' });
+        // A crew key: truck positions and live arrival times only.
+        if (auth.crew && !(req.method === 'PUT' && (path === '/v1/portal/trucks' || path === '/v1/portal/eta'))) return sendJson(res, 403, { error: 'Forbidden' });
+        const crewPath = path.match(/^\/v1\/portal\/crew-keys(?:\/([^/]+))?$/);
+        if (crewPath) {
+          if (!auth.company) return sendJson(res, 400, { error: 'Only a business key can do this' });
+          if (req.method === 'POST' && !crewPath[1]) return await postCrewKey(req, res, auth);
+          if (req.method === 'GET' && !crewPath[1]) return listCrewKeys(res, auth);
+          if (req.method === 'DELETE' && crewPath[1] && LABEL_RE.test(crewPath[1])) return deleteCrewKey(res, auth, crewPath[1]);
+          return sendJson(res, 405, { error: 'Method not allowed' });
+        }
+        if (req.method === 'GET' && path === '/v1/portal/pages') return getPages(res, auth);
         if (path === '/v1/portal/companies/rotate' || path === '/v1/portal/companies/me') {
           if (!auth.company) return sendJson(res, 400, { error: 'Only a business key can do this' });
           if (req.method === 'POST' && path === '/v1/portal/companies/rotate') return rotateCompanyKey(res, auth);

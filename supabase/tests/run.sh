@@ -30,10 +30,10 @@ psql -X -q -d postgres -c "create database $db" >/dev/null
 trap 'psql -X -q -d postgres -c "drop database if exists $db" >/dev/null 2>&1 || true; stop_cluster' EXIT
 
 psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/supabase_stub.sql" >/dev/null
-echo "Loading migration..."
-psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../migrations/0001_team_sync.sql" >/dev/null
-echo "Running the migration a second time (it must be re-runnable)..."
-psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/../migrations/0001_team_sync.sql" >/dev/null
+echo "Loading migrations..."
+for m in "$here"/../migrations/*.sql; do psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$m" >/dev/null; done
+echo "Running the migrations a second time (they must be re-runnable)..."
+for m in "$here"/../migrations/*.sql; do psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$m" >/dev/null; done
 
 out="$(psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/rls_test.sql" 2>&1)" || { echo "$out"; echo "TEST SCRIPT ERROR"; exit 2; }
 echo "$out" | grep -E '^(PASS|FAIL|---|SUMMARY)' || true

@@ -31,8 +31,8 @@ extension AppModel {
     /// truck to clients"); it uses the same server token as the truck's position.
     func liveETATick() async {
         #if canImport(CoreLocation)
-        guard truckSharer.isSharing, serverConfigured, data.can(.logVisits), !liveETABusy,
-              let fix = truckSharer.lastFix, let client = portalClient() else { return }
+        guard truckSharer.isSharing, truckSharingConfigured, data.can(.logVisits), !liveETABusy,
+              let fix = truckSharer.lastFix, let client = truckClient() else { return }
         let now = Date()
         let route = data.liveCrewRoute(on: now)
         guard !route.stops.isEmpty || !route.doneSites.isEmpty || liveETASent != nil else { return }   // nothing to say

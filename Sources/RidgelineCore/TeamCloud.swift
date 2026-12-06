@@ -363,6 +363,39 @@ public actor TeamCloud: TeamSyncRemote {
         guard (200..<300).contains(status) else { throw Self.dataError(status: status, data: data) }
     }
 
+    // MARK: client tracker keys (table portal_keys)
+
+    /// The tracker key rows this login may read for the business: every row for the owner, only their own row for an
+    /// active employee who logs visits (row security), none otherwise.
+    public func portalKeys(businessID: UUID) async throws -> [PortalKeyRow] {
+        let query = [URLQueryItem(name: "business_id", value: "eq.\(businessID.uuidString.lowercased())"),
+                     URLQueryItem(name: "select", value: "business_id,slot,company_id,key")]
+        let (data, status) = try await authorized { self.request("GET", "/rest/v1/portal_keys", query: query, bearer: $0) }
+        guard status == 200 else { throw Self.dataError(status: status, data: data) }
+        guard let rows = try? JSONDecoder().decode([PortalKeyRow].self, from: data) else { throw TeamCloudError.unreadable }
+        return rows
+    }
+
+    /// Owner only: adds or replaces one row.
+    public func putPortalKey(_ row: PortalKeyRow) async throws {
+        let body = try JSONEncoder().encode([row])
+        let (data, status) = try await authorized { token -> URLRequest in
+            var req = self.request("POST", "/rest/v1/portal_keys", query: [URLQueryItem(name: "on_conflict", value: "business_id,slot")],
+                                   body: body, bearer: token)
+            req.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
+            return req
+        }
+        guard (200..<300).contains(status) else { throw Self.dataError(status: status, data: data) }
+    }
+
+    /// Owner only: removes one row (harmless when it is not there).
+    public func deletePortalKey(businessID: UUID, slot: String) async throws {
+        let query = [URLQueryItem(name: "business_id", value: "eq.\(businessID.uuidString.lowercased())"),
+                     URLQueryItem(name: "slot", value: "eq.\(slot)")]
+        let (data, status) = try await authorized { self.request("DELETE", "/rest/v1/portal_keys", query: query, bearer: $0) }
+        guard (200..<300).contains(status) else { throw Self.dataError(status: status, data: data) }
+    }
+
     // MARK: plumbing
 
     private func setSession(_ new: TeamCloudSession?) {
@@ -520,5 +553,43 @@ public actor TeamCloud: TeamSyncRemote {
         if status == 409 { return .conflict("That already exists.") }
         if status >= 500 { return .rejected("Team sync is having trouble right now. Try again in a few minutes.") }
         return .rejected("Team sync could not do that (code \(status)). Try again later.")
+    }
+}
+
+/// One row of portal_keys: slot "owner" holds the business key, a member id slot holds that member's crew key.
+public struct PortalKeyRow: Codable, Equatable, Sendable {
+    public var businessID: UUID
+    public var slot: String
+    public var companyID: String
+    public var key: String
+
+    public init(businessID: UUID, slot: String, company: PortalCompanyKey) {
+        self.businessID = businessID
+        self.slot = slot.lowercased()
+        self.companyID = company.companyID
+        self.key = company.key
+    }
+
+    /// Nil when the stored values do not have the shape the tracker server makes.
+    public var company: PortalCompanyKey? { PortalCompanyKey(companyID: companyID, key: key) }
+
+    enum CodingKeys: String, CodingKey {
+        case businessID = "business_id", slot, companyID = "company_id", key
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        businessID = try c.decode(UUID.self, forKey: .businessID)
+        slot = try c.decode(String.self, forKey: .slot)
+        companyID = try c.decode(String.self, forKey: .companyID)
+        key = try c.decode(String.self, forKey: .key)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(businessID.uuidString.lowercased(), forKey: .businessID)
+        try c.encode(slot, forKey: .slot)
+        try c.encode(companyID, forKey: .companyID)
+        try c.encode(key, forKey: .key)
     }
 }
