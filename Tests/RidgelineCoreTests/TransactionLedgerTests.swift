@@ -42,7 +42,8 @@ final class TransactionLedgerTests: XCTestCase {
     }
 
     func testBuildsEveryKindFromTheRecordsWithoutVoidOrGuessedPay() throws {
-        let entries = TransactionLedger.entries(for: try sample(), now: now)
+        let data = try sample()   // one sample: each call makes new record ids
+        let entries = TransactionLedger.entries(for: data, now: now)
         XCTAssertEqual(entries.map(\.kind), [.payment, .crewPay, .payment, .payment, .expense, .expense])   // newest first
         XCTAssertFalse(entries.contains { $0.invoiceNumber == "INV-0003" })
 
@@ -65,7 +66,7 @@ final class TransactionLedgerTests: XCTestCase {
         XCTAssertEqual(entries.first { $0.category == "Salt and materials" }?.name, "Salt and materials")   // no vendor: the category
 
         // Ids come from the records, so the same data always gives the same ids.
-        XCTAssertEqual(entries.map(\.id), TransactionLedger.entries(for: try sample(), now: now.addingTimeInterval(60)).map(\.id))
+        XCTAssertEqual(entries.map(\.id), TransactionLedger.entries(for: data, now: now.addingTimeInterval(60)).map(\.id))
         XCTAssertEqual(Set(entries.map(\.id)).count, entries.count)
     }
 
