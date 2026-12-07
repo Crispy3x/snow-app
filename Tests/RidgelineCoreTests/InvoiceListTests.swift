@@ -155,6 +155,7 @@ final class InvoiceListTests: XCTestCase {
     func testOnlyADraftCanBeDeletedAndItsJobCanBeBilledAgain() throws {
         var d = world()
         d.profile.netDays = 14
+        d.profile.invoiceAutomation = .off   // the job is billed here, not when it is marked done
         let pat = d.customers[0]
         let job = try d.addJob(title: "Mow and trim", kind: .lawnCare, customerID: pat.id, siteID: d.sites[0].id, start: day(2026, 12, 1), now: day(2026, 12, 1))
         try d.setJobPrice([JobPriceLine(name: "Lawn mow", quantity: 1, unitPrice: Money(dollars: 40))], id: job.id)
@@ -179,6 +180,7 @@ final class InvoiceListTests: XCTestCase {
     func testRunBillingBillsUnbilledStormsOnTheCurrentContractAndFinishedJobsOnce() throws {
         var d = AppData()
         d.profile.netDays = 14
+        d.profile.invoiceAutomation = .off   // the job is billed here, not when it is marked done
         let pat = Customer(name: "Pat Miller"), sam = Customer(name: "Sam Lee")
         let elm = Site(customerID: pat.id, address: "14 Elm Ave"), oak = Site(customerID: sam.id, address: "2 Oak St")
         d.customers = [pat, sam]
