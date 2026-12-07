@@ -383,6 +383,7 @@ struct MemberDetailView: View {
                             message = model.edit { try $0.setHourlyRate(Int(v) == 0 ? nil : Money(dollars: Int(v)), forMember: m.id) }
                         }), range: 0...500, step: 1, format: { $0 == 0 ? "not set" : Money(dollars: Int($0)).formatted })
                     }
+                    MemberPINCard(member: m)   // TimeClockPINViews.swift: never shown to employees
                 }
                 CardGroup(title: "What they can see and do",
                           footer: (canEdit && !canCustomize) ? "Choosing permissions one by one is part of the Max plan. Roles above work on every plan." : nil) {

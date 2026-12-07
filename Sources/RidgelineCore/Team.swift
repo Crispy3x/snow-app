@@ -93,6 +93,13 @@ public struct TeamMember: Identifiable, Equatable, Codable, Sendable {
     public var joinedAt: Date?
     /// What this person is paid per hour. Used only for the pay-owed figure on timesheets.
     public var hourlyRate: Money?
+    /// Time clock PIN, as a salted one-way hash only (see ClockPIN.swift). Nil until the owner sets one.
+    /// Kept out of the `member` sync row, like pay; it travels in the owner-only `memberPay` row.
+    public var pinHash: String?
+    public var pinSalt: String?
+    public var pinIterations: Int?
+    /// Wrong-PIN tries on this device. Never synced.
+    public var pinLockout: PINLockout?
 
     public init(id: UUID = UUID(), name: String, phone: String = "", email: String = "", role: TeamRole,
                 permissions: Set<Permission>? = nil, status: MemberStatus = .invited, createdAt: Date, joinedAt: Date? = nil,

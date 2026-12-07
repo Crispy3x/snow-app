@@ -81,13 +81,28 @@ public enum SyncKind: String, CaseIterable, Codable, Sendable {
 }
 
 /// What a `memberPay` row holds: pay is kept out of the `member` row, which every employee can read.
+/// It also carries the time clock PIN hash (ClockPIN.swift): a 4-digit PIN's hash must not reach every employee.
+/// Nil fields are left out of the JSON, so rows without a PIN look exactly as they did before PINs existed.
 public struct MemberPay: Equatable, Codable, Sendable {
     public var memberID: UUID
     public var hourlyRate: Money?
-    public init(memberID: UUID, hourlyRate: Money?) {
+    public var pinHash: String?
+    public var pinSalt: String?
+    public var pinIterations: Int?
+    public init(memberID: UUID, hourlyRate: Money?, pinHash: String? = nil, pinSalt: String? = nil, pinIterations: Int? = nil) {
         self.memberID = memberID
         self.hourlyRate = hourlyRate
+        self.pinHash = pinHash
+        self.pinSalt = pinSalt
+        self.pinIterations = pinIterations
     }
+
+    init(_ m: TeamMember) {
+        self.init(memberID: m.id, hourlyRate: m.hourlyRate, pinHash: m.pinHash, pinSalt: m.pinSalt, pinIterations: m.pinIterations)
+    }
+
+    /// Nothing private set: no pay and no PIN.
+    var isEmpty: Bool { hourlyRate == nil && pinHash == nil }
 }
 
 /// This device's link to a team sync business. Saved in AppData; holds no password and no token.
@@ -245,10 +260,14 @@ public enum TeamSync {
         return try? makeDecoder().decode(type, from: raw)
     }
 
-    /// The member as it goes in its row: no pay.
+    /// The member as it goes in its row: no pay, no PIN hash, no PIN lock.
     static func publicMember(_ m: TeamMember) -> TeamMember {
         var copy = m
         copy.hourlyRate = nil
+        copy.pinHash = nil
+        copy.pinSalt = nil
+        copy.pinIterations = nil
+        copy.pinLockout = nil
         return copy
     }
 
@@ -310,7 +329,7 @@ public enum TeamSync {
         }
         if kinds.contains(.memberPay) {
             for m in data.team where wanted(m.id) {
-                if let i = item(.memberPay, m.id, MemberPay(memberID: m.id, hourlyRate: m.hourlyRate)) { out.append(i) }
+                if let i = item(.memberPay, m.id, MemberPay(m)) { out.append(i) }
             }
         }
         if kinds.contains(.job) {
@@ -365,8 +384,8 @@ public enum TeamSync {
             present.insert(key)
             let synced = state.fingerprints[key]
             guard synced != item.fingerprint else { continue }
-            // No pay set and never shared: nothing to tell anyone (crew phones never see pay at all).
-            if item.kind == .memberPay, synced == nil, data.team.first(where: { $0.id == item.id })?.hourlyRate == nil { continue }
+            // No pay or PIN set and never shared: nothing to tell anyone (crew phones never see pay at all).
+            if item.kind == .memberPay, synced == nil, data.team.first(where: { $0.id == item.id }).map({ MemberPay($0).isEmpty }) ?? true { continue }
             guard writer.mayWrite(item.kind, assignees: item.assignees, existing: synced != nil) else { out.notAllowed += 1; continue }
             guard let value = try? makeDecoder().decode(JSONValue.self, from: item.json) else { continue }
             out.rows.append(SyncRow(businessID: state.businessID, kind: item.kind.rawValue, id: item.id, data: value,
@@ -443,7 +462,7 @@ public enum TeamSync {
             let synced = state.fingerprints[key]
             // A change made here and not pushed yet wins, if this login may push it. Otherwise the remote row wins.
             // A person who just arrived in this same batch has an empty pay item here; that is not an edit of ours.
-            let emptyNewPay = kind == .memberPay && synced == nil && data.team.first(where: { $0.id == row.id })?.hourlyRate == nil
+            let emptyNewPay = kind == .memberPay && synced == nil && (data.team.first(where: { $0.id == row.id }).map { MemberPay($0).isEmpty } ?? true)
             let unpushedEdit = local != nil && local != synced && !emptyNewPay
             let unpushedDelete = local == nil && state.tombstones[key] != nil
             if (unpushedEdit || unpushedDelete) && kind != .visit
@@ -491,12 +510,22 @@ public enum TeamSync {
             data.visitLog.appendSynced(v)       // already there: left as recorded
         case .member:
             guard var v = decode(TeamMember.self, from: row.data), v.id == row.id else { return false }
-            v.hourlyRate = data.team.first { $0.id == v.id }?.hourlyRate   // pay comes only from memberPay
+            let here = data.team.first { $0.id == v.id }
+            v.hourlyRate = here?.hourlyRate   // pay and the PIN come only from memberPay
+            v.pinHash = here?.pinHash
+            v.pinSalt = here?.pinSalt
+            v.pinIterations = here?.pinIterations
+            v.pinLockout = here?.pinLockout   // wrong tries stay on this device
             put(v, &data.team)
         case .memberPay:
             guard let v = decode(MemberPay.self, from: row.data), v.memberID == row.id else { return false }
             guard let i = data.team.firstIndex(where: { $0.id == v.memberID }) else { return true }   // person not visible here
             data.team[i].hourlyRate = v.hourlyRate.flatMap { $0.cents >= 0 && $0.cents <= 100_000 ? $0 : nil }
+            let pinOK = v.pinHash.flatMap(PasswordHasher.bytes(fromHex:)) != nil && v.pinSalt.flatMap(PasswordHasher.bytes(fromHex:)) != nil
+            if data.team[i].pinHash != (pinOK ? v.pinHash : nil) { data.team[i].pinLockout = nil }
+            data.team[i].pinHash = pinOK ? v.pinHash : nil
+            data.team[i].pinSalt = pinOK ? v.pinSalt : nil
+            data.team[i].pinIterations = pinOK ? v.pinIterations.map { min(max($0, 1), 200_000) } : nil
         }
         return true
     }
@@ -513,7 +542,12 @@ public enum TeamSync {
             data.logins.removeAll { $0.memberID == id }
             if data.session?.memberID == id { data.session = nil }
         case .memberPay:
-            if let i = data.team.firstIndex(where: { $0.id == id }) { data.team[i].hourlyRate = nil }
+            if let i = data.team.firstIndex(where: { $0.id == id }) {
+                data.team[i].hourlyRate = nil
+                data.team[i].pinHash = nil
+                data.team[i].pinSalt = nil
+                data.team[i].pinIterations = nil
+            }
         }
     }
 

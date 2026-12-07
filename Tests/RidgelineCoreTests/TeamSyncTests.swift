@@ -106,6 +106,34 @@ final class TeamSyncTests: XCTestCase {
         XCTAssertEqual(server.pushes.count, pushesBefore)
     }
 
+    /// A time clock PIN hash goes only in the owner-only memberPay row, reaches the owner's other phone, and wrong tries stay local.
+    func testClockPINSyncsOnlyThroughMemberPay() async throws {
+        let server = FakeTeamServer(biz)
+        var owner = ownerData()
+        try await TeamSync.syncOnce(&owner, remote: server, now: t0)
+        var g = SystemRandomNumberGenerator()
+        try owner.setClockPIN("4821", forMember: dana.id, iterations: 10, using: &g)
+        _ = owner.checkClockPIN("0000", forMember: dana.id, now: t0)
+        try await TeamSync.syncOnce(&owner, remote: server, now: t0)
+        XCTAssertEqual(server.pushes.last?.map(\.kind), ["memberPay"])
+        XCTAssertNil(server.row(.member, dana.id)?.data["pinHash"])
+        XCTAssertNotNil(server.row(.memberPay, dana.id)?.data["pinHash"])
+        XCTAssertNil(server.row(.memberPay, dana.id)?.data["pinLockout"])
+
+        var other = linked()
+        try await TeamSync.syncOnce(&other, remote: server, now: t0)
+        let there = try XCTUnwrap(other.team.first { $0.id == dana.id })
+        XCTAssertTrue(there.hasClockPIN)
+        XCTAssertNil(there.pinLockout)
+        XCTAssertEqual(other.checkClockPIN("4821", forMember: dana.id, now: t0), .ok)
+
+        // Removing the PIN on the owner's phone removes it on the other phone too.
+        try owner.removeClockPIN(forMember: dana.id)
+        try await TeamSync.syncOnce(&owner, remote: server, now: t0)
+        try await TeamSync.syncOnce(&other, remote: server, now: t0)
+        XCTAssertFalse(other.team.first { $0.id == dana.id }?.hasClockPIN ?? true)
+    }
+
     func testOnlyChangedItemsArePushed() async throws {
         let server = FakeTeamServer(biz)
         var owner = ownerData()
