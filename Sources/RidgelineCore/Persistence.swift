@@ -31,6 +31,8 @@ public struct AppData: Equatable, Codable, Sendable {
     public var broadcastLog: [BroadcastRecord] = []
     public var serviceRequests: [ServiceRequest] = []
     public var broadcastSettings = BroadcastSettings()
+    /// Email blasts sent to clients and each client's unsubscribe token (see ClientBlast.swift).
+    public var clientBlasts = ClientBlastState()
     public var profile = BusinessProfile()
     public var account: AccountProfile?
     public var reminderLog: [ReminderRecord] = []
@@ -100,6 +102,7 @@ public struct AppData: Equatable, Codable, Sendable {
         broadcastLog = try c.decodeIfPresent([BroadcastRecord].self, forKey: .broadcastLog) ?? []
         serviceRequests = try c.decodeIfPresent([ServiceRequest].self, forKey: .serviceRequests) ?? []
         broadcastSettings = try c.decodeIfPresent(BroadcastSettings.self, forKey: .broadcastSettings) ?? BroadcastSettings()
+        clientBlasts = (try? c.decodeIfPresent(ClientBlastState.self, forKey: .clientBlasts)) ?? ClientBlastState()
         profile = try c.decodeIfPresent(BusinessProfile.self, forKey: .profile) ?? BusinessProfile()
         account = try c.decodeIfPresent(AccountProfile.self, forKey: .account)
         reminderLog = try c.decodeIfPresent([ReminderRecord].self, forKey: .reminderLog) ?? []

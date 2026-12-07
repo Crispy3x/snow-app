@@ -93,6 +93,11 @@ struct SettingsView: View {
                     CardLinkRow(icon: "person.crop.circle", tint: .purple, title: "Profile and sign-in")
                 }
                 .buttonStyle(.plain)
+                RowDivider()
+                NavigationLink { TaxCurrencySettingsView().circleBack() } label: {   // TaxCurrencySettingsView.swift
+                    CardLinkRow(icon: "percent", tint: .green, title: "Tax & currency", detail: model.data.taxSettings.enabled ? "\(model.data.taxSettings.label) \(TaxSettings.percentText(model.data.taxSettings.rateMillipercent)) \u{00B7} \(model.data.currency.code)" : "No tax \u{00B7} \(model.data.currency.code)")
+                }
+                .buttonStyle(.plain)
             }
         }
         CardGroup(title: "About") {

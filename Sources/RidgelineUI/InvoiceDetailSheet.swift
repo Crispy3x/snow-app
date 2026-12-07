@@ -56,12 +56,14 @@ struct InvoiceDetailSheet: View {
                         Divider()
                         ForEach(inv.lines) { l in HStack(alignment: .top) { Text(l.description).font(.callout); Spacer(); Text(l.amount.formatted).font(.callout.monospacedDigit()) } }
                         Divider()
+                        TaxSummaryRows(totals: inv.totals)   // subtotal, discount, tax (TaxCurrencySettingsView.swift)
                         HStack { Text("Total").font(.headline); Spacer(); Text(inv.total.formatted).font(.headline) }
                         if inv.paid.cents > 0 { HStack { Text("Paid").foregroundStyle(.secondary); Spacer(); Text("-" + inv.paid.formatted).foregroundStyle(.green) } }
                         HStack { Text("Balance due").font(.headline); Spacer(); Text(inv.balance.formatted).font(.headline) }
                         Text("Due \(inv.dueDate.formatted(date: .abbreviated, time: .omitted))").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
+                InvoiceTaxCard(invoiceID: inv.id)   // discount, tax and per-line tax switches while editable (TaxCurrencySettingsView.swift)
                 if model.data.profile.payLink == nil {
                     Label("Add your payment link in Settings so this invoice carries a Pay online link.", systemImage: "link").font(.callout).foregroundStyle(.orange)
                 } else {

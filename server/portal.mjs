@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { PRIVACY, TERMS_URL, cleanSupportEmail, privacySections, supportSections } from './legal.mjs';
 import { createEmbed, parseEmbedOrigins, cleanPublicUrl } from './embed.mjs';
 import { SALT_RE, HASH_RE, cleanReviewUrl } from './lookup.mjs';
+import { createBlast } from './blast.mjs';
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{22,64}$/;
 // Hosted server: each business (company) gets an id and its own private publish key (POST /v1/portal/companies).
@@ -203,6 +204,7 @@ export function createPortal(config, deps = {}) {
   // events: client activity for the owner's notifications ({ seq, id, token, kind, at, text?, request?, owner }), see recordEvent.
   let state = { snapshots: {}, requests: [], companies: {}, events: [], eventSeq: 0 };
   let keyIndex = new Map();            // keyHash -> { id: company id, crew: label or null }
+  let blast = null;                    // email blasts and unsubscribe links (blast.mjs); state.unsubs: token -> { owner, at, c, out? }
   // Truck positions are short-lived, so they live in memory only and are never saved to disk.
   const trucks = new Map();            // "<scope>|<label>" -> { scope, label, latitude, longitude, updatedAt }; scope is the company id, '' for owner tokens
   // Live arrival times from crew phones, also in memory only: page token -> ("<scope>|<truck label>" -> entry). Each phone sends the
@@ -242,6 +244,7 @@ export function createPortal(config, deps = {}) {
     for (const [id, c] of Object.entries(state.companies)) {
       if (!owners.has(id) && t - (c.lastUsedAt || c.createdAt || 0) > config.snapshotTtlDays * DAY) delete state.companies[id];
     }
+    blast?.purge(t, state.companies);
     indexKeys();
   }
   function indexKeys() {
@@ -359,6 +362,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
 .embed main{max-width:none;padding:8px}.embed .card{margin:0 0 10px;padding:16px}.embed h1{font-size:1.35rem}.embed #map{height:220px}.err{color:var(--warn);font-weight:600}</style></head><body${extra.bodyAttrs || ''}><main>${inner}</main>${extra.tail || ''}</body></html>`;
   }
   const notFound = (res) => sendHtml(res, 404, page('Page not available', '<div class="card"><h1>This page is not available</h1><p>The link may be old or mistyped. Please contact your snow service provider.</p></div>'));
+  blast = createBlast({ config, getState: () => state, save, now, fetchImpl, log, emailDaily, sendJson, sendHtml, page, jsonBody, readBody, ipAllowed });
 
   // ---- map, weather, tips: what the client page adds on top of the status
   const round = (n, d) => Math.round(n * 10 ** d) / 10 ** d;
@@ -829,6 +833,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     const pages = new Set(Object.entries(state.snapshots).filter(([, x]) => x.owner === id).map(([tk]) => tk));
     for (const [k, x] of [...trucks]) if (x.scope === id) trucks.delete(k);
     delete state.companies[id];
+    blast.removeBusiness(id);
     indexKeys();
     removePages(pages);
     save();
@@ -975,7 +980,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     /** True for the paths this module owns, so another handler can take everything else. */
     matches(rawUrl) {
       const p = (rawUrl || '').split('?')[0];
-      return p.startsWith('/c/') || p.startsWith('/assets/') || p.startsWith('/v1/portal/') || p.startsWith('/v1/send/') || p === '/embed.js' || p.startsWith('/embed/') || PUBLIC_PAGES.has(p.replace(/\/+$/, ''));
+      return p.startsWith('/c/') || p.startsWith('/u/') || p.startsWith('/assets/') || p.startsWith('/v1/portal/') || p.startsWith('/v1/send/') || p === '/embed.js' || p.startsWith('/embed/') || PUBLIC_PAGES.has(p.replace(/\/+$/, ''));
     },
     async handle(req, res) {
       let url;
@@ -991,6 +996,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
           return res.end(req.method === 'HEAD' ? undefined : html);
         }
         if (embed.matches(path)) return await embed.handle(req, res, path, url);
+        if (blast.matches(path)) return await blast.handlePublic(req, res, path);
         if (path.startsWith('/assets/')) {
           const name = path.slice('/assets/'.length);
           const asset = req.method === 'GET' && /^[a-z.]+$/.test(name) ? assets.get(name) : null;      // only the listed files, never a path
@@ -1064,6 +1070,8 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
         if (req.method === 'GET' && path === '/v1/portal/events') return getEvents(req, res, url, auth);
         if (req.method === 'POST' && path === '/v1/portal/decisions') return await postDecision(req, res, auth);
         if (req.method === 'POST' && path === '/v1/send/email') return await sendEmail(req, res, auth);
+        if (req.method === 'POST' && path === '/v1/send/blast') return await blast.sendBlast(req, res, auth);
+        if (req.method === 'GET' && path === '/v1/portal/unsubscribes') return blast.getUnsubscribes(res, auth);
         return sendJson(res, 404, { error: 'Not found' });
       } catch {
         return sendJson(res, 500, { error: 'Internal error' });

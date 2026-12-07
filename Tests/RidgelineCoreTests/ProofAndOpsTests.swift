@@ -213,6 +213,9 @@ final class EntitlementAndStoreTests: XCTestCase {
         XCTAssertTrue(pro.canUse(.routeOptimizer, now: t0))            // route planning is in every plan, as the plan screen says
         XCTAssertFalse(pro.canUse(.rolesAndReports, now: t0))          // custom permissions are what Max adds
         XCTAssertFalse(pro.canUse(.stormAutomation, now: t0))
+        XCTAssertTrue(pro.canUse(.clientBroadcasts, now: t0))          // email blasts are what Pro adds over Solo
+        XCTAssertFalse(Subscription(plan: .solo).canUse(.clientBroadcasts, now: t0))
+        XCTAssertTrue(Subscription.startTrial(at: t0).canUse(.clientBroadcasts, now: t0 + day))
         let max = Subscription(plan: .max)
         for f in Feature.allCases { XCTAssertTrue(max.canUse(f, now: t0)) }
     }

@@ -88,7 +88,7 @@ enum ScreenshotMode {
     }
 
     /// Screens shown on their own, outside the main shell.
-    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "memberPin", "transactions"]
+    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "memberPin", "transactions", "customers", "broadcast"]
 
     @MainActor static func prepare(_ model: AppModel) {
         guard let shot else { return }
@@ -145,6 +145,7 @@ enum ScreenshotMode {
             }
         }
         if shot.hasPrefix("timeClock") || shot == "memberPin" { addClockTeam(&d) }
+        if shot == "customers" || shot == "broadcast" || shot == "clients" { addBlastSamples(&d) }   // ClientsPage.swift
         if shot == "transactions" { addLedgerSamples(&d, at: at) }   // TransactionsView.swift
         model.data = d
         if shot == "weather" { model.useSampleWeather() }   // AppModel+Weather.swift: a storm day, never fetched
@@ -232,6 +233,8 @@ enum ScreenshotMode {
         case "stormStart": StartStormSheet()
         case "addMember": AddMemberSheet()
         case "paywall": PaywallGate()
+        case "customers": ClientsTabView()
+        case "broadcast": blastSheet(model)
         default: EmptyView()
         }
     }

@@ -77,7 +77,7 @@ jobs:
           }
           SUFFIX=""
           for s in welcome onboarding tutorial home calendar jobs clients tools requests menu fieldWork business profit settings profile subscription paywall \
-                   quotes storm visits timeClock proof team revenue weather assistant route notifications notificationSettings clientDetail invoices invoiceDetail quickInvoice jobEditor jobDetail stormStart addMember timeClockPin memberPin whatsNew transactions; do
+                   quotes storm visits timeClock proof team revenue weather assistant route notifications notificationSettings clientDetail invoices invoiceDetail quickInvoice jobEditor jobDetail stormStart addMember timeClockPin memberPin whatsNew transactions customers broadcast; do
             shoot "$s"
           done
           # Long pages again, half-way down and at the bottom.
@@ -87,7 +87,7 @@ jobs:
           for s in home settings clientDetail profit jobDetail storm visits weather; do shoot "$s" -uiAnchor 1; done
           SUFFIX=""
           shoot routeMap; shoot routeList; shoot drive; shoot driveSummary
-          SUFFIX="-end"; shoot routeList -uiAnchor 1; shoot tools -uiAnchor 1; shoot notificationSettings -uiAnchor 1
+          SUFFIX="-end"; shoot routeList -uiAnchor 1; shoot tools -uiAnchor 1; shoot notificationSettings -uiAnchor 1; shoot customers -uiAnchor 1; shoot broadcast -uiAnchor 1
           SUFFIX="-light"
           for s in home clientDetail jobs weather tools; do shoot "$s" -uiLight YES; done
           rm -f shots/raw.png

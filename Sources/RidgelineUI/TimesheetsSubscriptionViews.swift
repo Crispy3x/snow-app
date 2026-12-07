@@ -126,7 +126,8 @@ struct SubscriptionView: View {
     }
 
     /// Only what the app really does today. The Max line is exactly what the code unlocks for Max and not for Pro:
-    /// custom permissions (Feature.rolesAndReports), next to the higher employee limit (TeamRules.employeeLimit).
+    /// custom permissions (Feature.rolesAndReports), next to the higher employee limit (TeamRules.employeeLimit). Pro and Max
+    /// also list email blasts (Feature.clientBroadcasts), which Solo does not have.
     /// Client pages and invoice email run on the Ridgeline Ops server built into the app (PortalBuiltIn); a build
     /// without it says they need the owner's own server.
     private var features: [String] {
@@ -139,6 +140,7 @@ struct SubscriptionView: View {
                  "AI assistant for invoices, jobs and routes",
                  tracker,
                  employeeLine]
+        if tier >= .pro { f += ["Email blasts to your client lists, with one-click unsubscribe"] }      // Feature.clientBroadcasts
         if tier == .max { f += ["Custom permissions for each person"] }
         return f
     }

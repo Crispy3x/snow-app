@@ -46,6 +46,8 @@ Run by the same server. Owner endpoints use the same `API_TOKENS` bearer token.
 - `GET /v1/portal/events?after=<cursor>`: client activity for the owner's notifications (see Client activity below).
 - `POST /v1/portal/decisions`: accept or decline a request, with a message the client sees.
 - `POST /v1/send/email`: up to 100 messages per call, sent through the email provider.
+- `POST /v1/send/blast`: an email blast to clients (`blast.mjs`), up to 100 per call, one email per client with its own one-click unsubscribe link and `List-Unsubscribe` headers. Counts against the daily email limits; what does not fit comes back as `daily_limit`.
+- `GET /v1/portal/unsubscribes`: the unsubscribe tokens this business's clients used, so the app marks them as stopped. `GET|POST /u/<token>` is the client's unsubscribe page (public).
 - `GET /c/<token>` and `POST /c/<token>/request`: the client's page and request form (public, no login).
 - `GET /privacy`, `GET /support`, `GET /terms`: the public pages for the App Store listing (see below).
 
@@ -130,6 +132,8 @@ The same server also serves each client's private page (`/c/<token>`), sends ema
 ### Email
 - `RESEND_API_KEY` and `FROM_EMAIL` switch email on. An invoice is sent as a PDF attachment (one PDF per message, at most about 1 MB).
 - `PORTAL_MAX_EMAIL_BODY_BYTES` (default 3000000) is the largest email request. Public pages keep the smaller `PORTAL_MAX_BODY_BYTES`.
+- Blasts: set `PUBLIC_URL` (for example `https://ridgelineops.app`) so unsubscribe links point at the public address; without it the request's host is used. Each business may send `PORTAL_COMPANY_EMAIL_DAILY_CAP` emails a day (default 200, invoices and blasts together) within the server's `EMAIL_DAILY_CAP`. Addresses are never stored; only the random token from each unsubscribe link is kept, for up to 400 days unused.
+- Text message blasts are not offered: a hosted SMS provider (for example Twilio) would need carrier 10DLC registration and per-message fees.
 
 ### Public pages for the App Store listing
 Three pages need no token and hold no client data. They use the same dark card style as the client page, and search engines may index them (client pages stay `noindex`).

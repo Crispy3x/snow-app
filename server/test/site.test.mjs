@@ -65,4 +65,9 @@ test('the pricing page lists Solo, Pro, Max and a Fleet quote', async (t) => {
   }
   assert.ok(!/<script(?![^>]*src=)/.test(html), 'no inline scripts');
   assert.ok(site.matches('/pricing/'));
+  // Email blasts are Pro and up (Feature.clientBroadcasts in the app), so they are on Pro's list and not Solo's.
+  const { PLANS } = await import('../site.mjs');
+  assert.ok(PLANS.find((p) => p.id === 'pro').items.includes('Email blasts to your client lists'));
+  assert.ok(!PLANS.find((p) => p.id === 'solo').items.some((i) => /blast/i.test(i)));
+  assert.ok(html.includes('Email blasts to your client lists'));
 });

@@ -37,14 +37,14 @@ final class PricingTests: XCTestCase {
         XCTAssertEqual(Pricing.fleetMinimumPerExtraPhone, Money(dollars: 8))
     }
 
-    func testSoloUnlocksEverythingButMaxFeatures() {
+    func testSoloUnlocksEverythingButProAndMaxFeatures() {
         let solo = Subscription(trialStart: nil, plan: .solo)
         let pro = Subscription(trialStart: nil, plan: .pro)
         let max = Subscription(trialStart: nil, plan: .max)
         for f in Feature.allCases {
-            let needsMax = Entitlements.requiredTier(for: f) == .max
-            XCTAssertEqual(solo.canUse(f, now: Date()), !needsMax, f.rawValue)
-            XCTAssertEqual(pro.canUse(f, now: Date()), !needsMax, f.rawValue)
+            let tier = Entitlements.requiredTier(for: f)
+            XCTAssertEqual(solo.canUse(f, now: Date()), tier == .solo, f.rawValue)
+            XCTAssertEqual(pro.canUse(f, now: Date()), tier != .max, f.rawValue)
             XCTAssertTrue(max.canUse(f, now: Date()), f.rawValue)
         }
     }

@@ -63,10 +63,12 @@ final class PreLaunchSweepTests: XCTestCase {
         // Nothing that was never built is offered as a feature.
         let names = Set(Feature.allCases.map(\.rawValue))
         for ghost in ["subManagement", "quickBooksSync", "marketing"] { XCTAssertFalse(names.contains(ghost), ghost) }
-        // What Max adds: custom permissions and a bigger team. Everything else is in every plan.
+        // What Max adds: custom permissions and a bigger team.
         let maxOnly = Feature.allCases.filter { Entitlements.requiredTier(for: $0) == .max }
         XCTAssertEqual(Set(maxOnly), [.rolesAndReports, .stormAutomation])
         XCTAssertEqual(Entitlements.requiredTier(for: .routeOptimizer), .solo)
+        // What Pro adds over Solo: email blasts to client lists.
+        XCTAssertEqual(Feature.allCases.filter { Entitlements.requiredTier(for: $0) == .pro }, [.clientBroadcasts])
         XCTAssertLessThan(TeamRules.employeeLimit(for: .solo), TeamRules.employeeLimit(for: .pro))
         XCTAssertLessThan(TeamRules.employeeLimit(for: .pro), TeamRules.employeeLimit(for: .max))
         // Six products: Solo, Pro and Max, monthly and yearly, and every one maps back to its plan.

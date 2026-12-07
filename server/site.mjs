@@ -290,7 +290,7 @@ export const PLANS = [
   { id: 'solo', name: 'Solo', for: 'For the owner-operator running their own route.', monthly: '29.99', yearly: '299.99', phones: '1 crew phone',
     items: ['Routes, storms, quotes and invoices', 'Unlimited clients and jobs', 'Live client tracker', 'Office seats free'] },
   { id: 'pro', name: 'Pro', for: 'For a growing crew with a few trucks.', monthly: '64.99', yearly: '649.99', phones: 'Up to 5 crew phones', popular: true,
-    items: ['Everything in Solo', 'Crew logins on their own phones', 'Time clock and timesheets for the team', 'Office seats free'] },
+    items: ['Everything in Solo', 'Crew logins on their own phones', 'Email blasts to your client lists', 'Time clock and timesheets for the team', 'Office seats free'] },
   { id: 'max', name: 'Max', for: 'For bigger operations that want more control.', monthly: '149.99', yearly: '1,499.99', phones: 'Up to 15 crew phones',
     items: ['Everything in Pro', 'Custom permissions for each person', 'Choose who sees pay, clients and money', 'Office seats free'] },
 ];
