@@ -375,31 +375,36 @@ struct PillChoice<T: Hashable>: View {
 
     var body: some View {
         let tint = Theme.accent(model.data.profile.accentColor)
-        HStack(spacing: 12) {
+        // Four or more choices (Week, Month, Season, Year, All) get a smaller label, so every pill keeps the same size
+        // text instead of the longest word shrinking on its own.
+        let compact = options.count > 3
+        HStack(spacing: compact ? 8 : 12) {
             ForEach(Array(options.enumerated()), id: \.offset) { _, o in
                 let on = o.value == selection
                 Button { selection = o.value } label: {
                     HStack(spacing: 8) {
                         if let icon = o.icon { Image(systemName: icon) }
-                        Text(o.title).font(.title3.weight(.medium)).lineLimit(1).minimumScaleFactor(0.6)
+                        Text(o.title).font(compact ? .callout.weight(.semibold) : .title3.weight(.medium)).lineLimit(1).minimumScaleFactor(0.6)
                     }
                     .foregroundStyle(on ? tint : Color.primary)
-                    .padding(.horizontal, 10)
-                    .frame(maxWidth: .infinity).padding(.vertical, 16)
+                    .padding(.horizontal, compact ? 4 : 10)
+                    .frame(maxWidth: .infinity).padding(.vertical, compact ? 13 : 16)
                     .background(on ? tint.opacity(0.16) : Look.field, in: Capsule())
                     .overlay(Capsule().stroke(on ? tint : Look.fieldStroke, lineWidth: on ? 2 : 1))
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
     }
 }
 
+/// The heading above a card, in the same type as "Today's jobs" on Home. It stays in the text color, not the accent:
+/// on iPhone colored text reads as something to tap.
 struct SectionLabel: View {
     let text: String
-    @Environment(AppModel.self) private var model
     var body: some View {
-        Text(text).font(.title2.weight(.semibold)).foregroundStyle(Theme.accent(model.data.profile.accentColor).opacity(0.9))
+        Text(text).font(.title2.bold()).foregroundStyle(.primary).accessibilityAddTraits(.isHeader)
     }
 }
 

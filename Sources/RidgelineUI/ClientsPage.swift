@@ -132,6 +132,7 @@ struct ClientsTabView: View {
                          icon: "dollarsign.circle.fill", tint: s.owingCount == 0 ? .gray : .orange) { segment = .hasBalance }
             }
         }
+        .fixedSize(horizontal: false, vertical: true)   // equal heights, so a long amount drawn smaller does not sit lower
     }
 
     private func filterBar(_ rows: [ClientRow]) -> some View {

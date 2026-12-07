@@ -158,23 +158,25 @@ struct TransactionsView: View {
 
     private func summaryCard(title: String, amount: Money, color: Color, target: LedgerFilter?, tint: Color) -> some View {
         let on = target != nil && filter == target
-        return Button {
-            if let target { filter = on ? .all : target }
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title.uppercased()).font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(.secondary).lineLimit(1)
-                Text(amount.formatted).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(color)
-                    .lineLimit(1).minimumScaleFactor(0.5)
-                Text(period.phrase.capitalizedFirst).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(on ? tint.opacity(0.12) : Look.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(on ? tint : Look.stroke, lineWidth: on ? 2 : 1))
-            .contentShape(Rectangle())
+        let tile = VStack(alignment: .leading, spacing: 6) {
+            Text(title.uppercased()).font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(.secondary).lineLimit(1)
+            Text(amount.formatted).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(color)
+                .lineLimit(1).minimumScaleFactor(0.5)
+            Text(period.phrase.capitalizedFirst).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
         }
-        .buttonStyle(.plain)
-        .disabled(target == nil)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(on ? tint.opacity(0.12) : Look.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(on ? tint : Look.stroke, lineWidth: on ? 2 : 1))
+        .contentShape(Rectangle())
+        // Net is not a filter. It is drawn as a plain tile rather than a disabled button, which iOS would fade out.
+        return Group {
+            if let target {
+                Button { filter = on ? .all : target } label: { tile }.buttonStyle(.plain)
+            } else {
+                tile
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title == "In" ? "Money in" : title == "Out" ? "Money out" : "Net") \(period.phrase), \(amount.formatted)")
         .accessibilityAddTraits(on ? .isSelected : [])

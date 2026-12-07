@@ -115,7 +115,7 @@ private struct QuickAction: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 IconTile(icon: icon, tint: Theme.accent(model.data.profile.accentColor), size: 46)
-                Text(title).font(.title3.weight(.semibold)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title).font(.headline).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
             }
             .padding(12)

@@ -419,6 +419,8 @@ struct ReportsView: View {
                         }
                 }
                 .chartXAxis(.hidden)
+                // Service names in readable type, without the grid lines and ticks the default axis draws.
+                .chartYAxis { AxisMarks { _ in AxisValueLabel().font(.subheadline).foregroundStyle(.primary) } }
                 .chartXScale(domain: 0...max(Self.dollars(s.revenueByService.map(\.amount).max() ?? .zero) * 1.3, 1))
                 .frame(height: CGFloat(s.revenueByService.count) * 42 + 8)
                 .accessibilityElement(children: .ignore)

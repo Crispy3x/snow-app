@@ -73,6 +73,7 @@ struct HomeSummaryCard: View {
                              icon: "location.fill", tint: .teal, action: openRoute)
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)   // both tiles as tall as the taller one
             if model.data.can(.viewRevenue) {
                 let money = owed
                 HStack(spacing: 12) {
@@ -83,6 +84,7 @@ struct HomeSummaryCard: View {
                              detail: money.overdue == 0 ? "Nothing late" : (money.overdue == 1 ? "invoice is late" : "invoices are late"),
                              icon: "exclamationmark.circle.fill", tint: money.overdue == 0 ? .gray : .orange) { openScreen(.revenue) }
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -109,7 +111,8 @@ struct StatTile: View {
                 Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
             }
             .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Tiles in a row share one height and start at the top, even when a long amount is drawn smaller.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Look.card, in: RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous).stroke(Look.stroke, lineWidth: 1))
         }
