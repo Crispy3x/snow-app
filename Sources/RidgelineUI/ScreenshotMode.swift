@@ -72,7 +72,7 @@ enum ScreenshotMode {
     }
 
     /// Screens shown on their own, outside the main shell.
-    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall"]
+    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "memberPin"]
 
     @MainActor static func prepare(_ model: AppModel) {
         guard let shot else { return }
@@ -127,6 +127,7 @@ enum ScreenshotMode {
                                     longitude: AppData.sampleYard.longitude + 0.05, priority: 2, triggerInches: 6))
             }
         }
+        if shot.hasPrefix("timeClock") || shot == "memberPin" { addClockTeam(&d) }
         model.data = d
         if shot == "weather" { model.useSampleWeather() }   // AppModel+Weather.swift: a storm day, never fetched
         if shot == "notifications" || shot == "notificationSettings" { addNotificationSamples(model) }   // ActivityNotifier.swift
@@ -166,8 +167,21 @@ enum ScreenshotMode {
         model.data = d
     }
 
+    /// Three crew members with time clock PINs (TimeClockPINViews.swift), one of them on the clock.
+    static func addClockTeam(_ d: inout AppData) {
+        for (name, pin) in [("Dana Reyes", "4821"), ("Sam Ortiz", "3907"), ("Lee Park", "6150")] {
+            let m = TeamMember(name: name, role: .crewMember, status: .active, createdAt: Date(), joinedAt: Date())
+            d.team.append(m)
+            try? d.setClockPIN(pin, forMember: m.id)
+        }
+        try? d.clockIn(member: "Sam Ortiz", siteID: d.sites.first?.id, now: Date().addingTimeInterval(-95 * 60))
+    }
+
     @MainActor @ViewBuilder static func standaloneView(_ model: AppModel) -> some View {
         switch shot {
+        case "timeClockPin": TimeClockView()
+        case "memberPin":
+            if let m = model.data.team.first { NavigationStack { MemberDetailView(memberID: m.id).pageBackground() } }
         case "clientDetail":
             if let c = model.data.customers.first { NavigationStack { ClientDetailView(customerID: c.id).pageBackground() } }
         case "invoices": NavigationStack { InvoicesView().environment(\.embeddedInStack, true) }
