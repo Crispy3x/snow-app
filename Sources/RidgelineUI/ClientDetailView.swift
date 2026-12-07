@@ -390,6 +390,7 @@ struct ClientDetailView: View {
                     propertyPlace(site)
                     propertySeason(snap.statements[site.id])
                     propertyCrewNotes(site)
+                    PropertyDetailsSection(site: site, canEdit: canEdit, showMoney: showMoney)
                     propertyActions(site, link: snap.pageLinks[site.id])
                 }
             }

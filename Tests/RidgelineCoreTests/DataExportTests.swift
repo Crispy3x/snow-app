@@ -40,7 +40,7 @@ final class DataExportTests: XCTestCase {
         XCTAssertThrowsError(try DataExport.restore(from: Data("not json".utf8))) { XCTAssertEqual($0 as? BackupError, .unreadable) }
         XCTAssertThrowsError(try DataExport.restore(from: Data("[1,2,3]".utf8))) { XCTAssertEqual($0 as? BackupError, .unreadable) }
         XCTAssertThrowsError(try DataExport.restore(from: Data(#"{"schemaVersion":99}"#.utf8))) {
-            XCTAssertEqual($0 as? BackupError, .newerVersion(found: 99, supported: 1))
+            XCTAssertEqual($0 as? BackupError, .newerVersion(found: 99, supported: SchemaMigrations.currentVersion))
         }
         // An old, sparse file still restores with defaults.
         XCTAssertEqual(try DataExport.restore(from: Data(#"{"schemaVersion":1,"companyName":"Old"}"#.utf8)).data.companyName, "Old")

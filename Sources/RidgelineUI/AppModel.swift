@@ -95,6 +95,12 @@ public final class AppModel {
     let store: FileStore?   // internal so AppModel+SavedCopies.swift can list the saved copies
     /// Where photos are kept, next to the data file. nil when there is no place to save (previews, tests).
     public let photoStorage: PhotoStorage?
+    /// The edit log (AppModel+Audit.swift): the audited records as of the last save, and the reason for the change
+    /// being saved now. Nil baseline: the next save starts a new baseline without logging (a restore, a reset).
+    @ObservationIgnored var auditBaseline: AuditSnapshot?
+    @ObservationIgnored var pendingAuditReason: String?
+    /// Photo and document uploads (AppModel+MediaUploads.swift): one runner at a time.
+    @ObservationIgnored var mediaUploadsRunning = false
 
     public init(store: FileStore? = AppModel.defaultStore(), photoStorage: PhotoStorage? = AppModel.defaultPhotoStorage()) {
         self.store = store
@@ -124,6 +130,7 @@ public final class AppModel {
             data.subscription = .startTrial(at: Date())
             save()
         }
+        auditBaseline = AuditSnapshot(data)                  // what was saved before this launch is not a change
     }
 
     nonisolated public static func defaultStore() -> FileStore? {
@@ -184,6 +191,7 @@ public final class AppModel {
             return
         }
         data.stampTaxOnNewInvoices()        // new invoices get the business's tax once (TaxAndCurrency.swift)
+        recordAuditTrail()                  // AppModel+Audit.swift: changes to invoices, quotes, clients, properties, storms
         Currency.current = data.currency
         do {
             try store?.save(data)
@@ -293,6 +301,7 @@ public final class AppModel {
         var restored = DataExport.preparedForDevice(result.data, current: data)   // signs everyone out; keeps this device's owner login
         restored.subscription = data.subscription          // a backup never changes this device's trial or plan
         data = restored
+        auditBaseline = nil                                // a restore is not an edit: the backup's own log comes with it
         save()
         var message = "Restored \(result.customerCount) customers, \(result.siteCount) sites, \(result.invoiceCount) invoices and \(result.visitCount) visits. Settings such as the yard location and drive-time source now come from the backup. Sign in again to keep going." + safetyNote
         if !result.visitLogVerified {
@@ -396,6 +405,8 @@ public final class AppModel {
             for copy in store.dailyCopyURLs() + [store.backupURL] { try? FileManager.default.removeItem(at: copy) }
         }
         data = data.erasedCopy()
+        auditBaseline = nil
+        try? documentStorage?.deleteAll()                    // property documents go with the photos
         refreshServerFlag()
         forecast = nil; winterAlerts = []; pendingRestore = nil; lastSafetyCopy = nil; notice = nil
         clearWeather()                                       // AppModel+Weather.swift: the saved forecast goes too
@@ -770,6 +781,7 @@ public final class AppModel {
         add("Dana Reyes", "7 Birch Ct", 0.040, 0.010, 3, 2, .perPush(rate: Money(dollars: 50), counting: .perVisit))
         add("Maple Plaza", "900 Maple Blvd", -0.010, -0.030, 1, 2, .timeAndMaterials(hourly: Money(dollars: 110), materialsMarkupPercent: 15))
         data = d
+        auditBaseline = nil                                  // sample clients are not edits worth a log line each
         save()
     }
 

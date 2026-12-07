@@ -21,9 +21,29 @@ public enum SchemaMigrationError: Error, Equatable {
 /// Upgrades files saved by older versions of the app instead of failing to read them.
 public enum SchemaMigrations {
     /// The format this version of the app writes. When the format changes, raise this by one and add a step for the old number.
-    public static let currentVersion = 1
-    /// Upgrades in order, one per version. Empty until the format first changes.
-    public static let steps: [SchemaMigrationStep] = []
+    public static let currentVersion = 2
+    /// Upgrades in order, one per version.
+    public static let steps: [SchemaMigrationStep] = [proFoundation]
+
+    /// 1 -> 2 (Ridgeline Ops Pro, phase 1): properties gain tags, ordered services, site notes and documents; the data
+    /// file gains the edit log, route run records and the upload queue. Every new field starts empty. Fields a version-1
+    /// file never had are added with their empty value; anything already there (a newer copy) is left untouched.
+    public static let proFoundation = SchemaMigrationStep(from: 1) { object in
+        if var sites = object["sites"] as? [Any] {
+            for i in sites.indices {
+                guard var site = sites[i] as? [String: Any] else { continue }
+                if site["tags"] == nil { site["tags"] = [String]() }
+                if site["services"] == nil { site["services"] = [Any]() }
+                if site["siteNotes"] == nil { site["siteNotes"] = ["text": "", "items": [Any]()] as [String: Any] }
+                if site["documents"] == nil { site["documents"] = [Any]() }
+                sites[i] = site
+            }
+            object["sites"] = sites
+        }
+        if object["auditLog"] == nil { object["auditLog"] = [Any]() }
+        if object["routeRunRecords"] == nil { object["routeRunRecords"] = [Any]() }
+        if object["uploadQueue"] == nil { object["uploadQueue"] = ["items": [Any]()] as [String: Any] }
+    }
 
     /// The `schemaVersion` written in a file. Files from before it existed count as 1. Nil when the file is not a JSON object.
     public static func version(of json: Data) -> Int? {
@@ -265,6 +285,7 @@ extension DataExport {
         var out = backup
         out.session = nil
         out.teamSync = current.teamSync?.resetForRestore()   // this device's team link stays; the backup's is not used
+        out.uploadQueue = MediaUploadQueue()                  // queued paths name the backup's business; queued again from the files
         guard let same = sameOwner(backup: backup, device: current) else { return out }
         out.account = current.account
         let ownerLogins = current.logins.filter { $0.role == .owner }

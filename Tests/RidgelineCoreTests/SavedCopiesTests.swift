@@ -267,8 +267,8 @@ final class SavedCopiesTests: XCTestCase {
         XCTAssertEqual(try SchemaMigrations.migrate(Data("[1]".utf8), steps: [], to: 4), Data("[1]".utf8))
     }
 
-    func testTheAppStartsWithNoStepsAtTheCurrentVersion() throws {
-        XCTAssertTrue(SchemaMigrations.steps.isEmpty)
+    func testTheAppHasOneStepPerOlderVersion() throws {
+        XCTAssertEqual(SchemaMigrations.steps.map(\.from), Array(1..<SchemaMigrations.currentVersion))
         XCTAssertEqual(AppData().schemaVersion, SchemaMigrations.currentVersion)
         XCTAssertEqual(DataExport.supportedSchemaVersion, SchemaMigrations.currentVersion)
         let file = try FileStore.encoder.encode(business("Ridge"))

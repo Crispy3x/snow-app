@@ -142,6 +142,8 @@ extension AppModel {
             }
             mutateQuietly { TeamSync.applyMembership(m, to: &$0, now: Date()) }
         }
+        // Invoices, quotes, storms, route runs and the edit log wait until the server has migration 0004.
+        await refreshTeamServerLevel(cloud)
         // Push first, so a change made here is never overwritten by an older one from the cloud.
         let snapshot = data
         let out = await Task.detached(priority: .utility) { TeamSync.outgoing(snapshot) }.value
@@ -173,6 +175,8 @@ extension AppModel {
         await syncSavedRoutesWithTeam(cloud, businessID: businessID)
         // The client tracker keys for the owner's other devices and the crew (AppModel+PortalHosting.swift).
         await syncPortalKeysWithTeam(cloud)
+        // Photos and property documents to the team's private storage (AppModel+MediaUploads.swift).
+        await runMediaUploads(cloud)
     }
 
     /// Pull, merge and push saved routes (RouteSync.swift runs the same steps). Never fails the round: routes are a

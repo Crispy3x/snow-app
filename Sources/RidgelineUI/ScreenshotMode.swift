@@ -97,7 +97,7 @@ enum ScreenshotMode {
     }
 
     /// Screens shown on their own, outside the main shell.
-    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "memberPin", "timesheetEdit", "reports", "transactions", "customers", "broadcast", "taxCurrency"]
+    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "memberPin", "timesheetEdit", "reports", "transactions", "customers", "broadcast", "taxCurrency", "propertyDetails"]
 
     @MainActor static func prepare(_ model: AppModel) {
         guard let shot else { return }
@@ -160,6 +160,7 @@ enum ScreenshotMode {
         if shot == "reports" { ReportsSample.add(to: &d, now: Date()) }   // ReportsSnapshot.swift: fifteen months of made-up numbers
         if shot == "customers" || shot == "broadcast" || shot == "clients" { addBlastSamples(&d) }   // ClientsPage.swift
         if shot == "transactions" { addLedgerSamples(&d, at: at) }   // TransactionsView.swift
+        if shot == "clientDetail" || shot == "propertyDetails" { addPropertyDetailsSample(&d) }   // PropertyDetailsViews.swift
         if shot == "taxCurrency", let mn = TaxSuggestion.suggest(country: "US", region: "MN") {   // TaxCurrencySettingsView.swift
             var t = TaxSettings(taxID: "MN Tax ID 1234567")
             t.adopt(mn, force: true)
@@ -273,6 +274,10 @@ enum ScreenshotMode {
         case "reports": NavigationStack { ReportsView().environment(\.embeddedInStack, true) }
         case "customers": ClientsTabView()
         case "broadcast": blastSheet(model)
+        case "propertyDetails":
+            if let c = model.data.customers.first, let site = model.data.sites.first(where: { $0.customerID == c.id }) {
+                PropertyDetailsSheet(siteID: site.id, showMoney: true)
+            }
         default: EmptyView()
         }
     }

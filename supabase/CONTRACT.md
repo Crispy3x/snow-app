@@ -133,6 +133,23 @@ saved_routes(business_id uuid references businesses on delete cascade,
   A device that cannot write drops a route that stops coming back (unassigned). When the table is missing (404,
   `PGRST205` or `42P01`) the app skips route sync quietly and keeps routes on each device.
 
-## Round 1 scope in the app
-Synced kinds: customer, site, job, visit, timeEntry, member, memberPay, plus saved routes in their own table.
-Money kinds and photos come in round 2.
+## Pro foundation (migration 0004)
+- `rpc/ridgeline_schema_level()` returns 4. The app calls it (POST, `{}`) and pushes the kinds below only once it answers
+  4; a 404 (function missing) means the migration has not been run and those records stay on each device.
+- New kinds in `records`: `invoice`, `quote`, `sitePrivate` (a site's service prices and contract documents, id = the
+  site id; the `site` row never carries them), `storm`, `stormRun`, `routeRun` (`assignees` = driver member ids) and
+  `auditEntry` (the edit log; `data.entityKind` is invoice / quote / customer / site / sitePrivate / storm).
+- Read / write: see the header of `migrations/0004_pro_foundation.sql`. Crew roles never read invoices, quotes,
+  `sitePrivate` or edit-log lines about them.
+- Append-only: an update to a stored `auditEntry` or `visit` row is skipped by the trigger (the first copy stays, no
+  error). The app never deletes either.
+- Pulled rows: the app reads `updated_at` to fill an audit entry's server time.
+- Storage: private buckets `photos` (`<business>/<site>/<sha256>.<ext>`, 10 MB, images) and `documents`
+  (`<business>/<site>/<kind>/<sha256>.<ext>`, kind = contract / insuranceCertificate / preseasonPhoto / siteMap, 25 MB,
+  PDF or images). Upload: `POST {url}/storage/v1/object/{bucket}/{path}` with `x-upsert: false`; a duplicate answer
+  (409, or 400 "Duplicate") means the same file is already there. No update or delete policies: files are never
+  overwritten. `delete_me` removes both buckets' folders of the business.
+
+## Scope in the app
+Synced kinds: customer, site, job, visit, timeEntry, member, memberPay, plus saved routes in their own table; after
+migration 0004 also invoice, quote, sitePrivate, storm, stormRun, routeRun and auditEntry, and photo/document uploads.

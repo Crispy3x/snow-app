@@ -72,6 +72,7 @@ struct TeamSyncCard: View {
         if !waiting.isEmpty {
             Text(waitingText(waiting)).font(.footnote).foregroundStyle(.secondary)
         }
+        TeamUploadStatusRows()
         SecondaryActionButton(title: model.teamSyncRuntime.busy ? "Syncing…" : "Sync now", icon: "arrow.triangle.2.circlepath") {
             Task { await model.syncTeamNow() }
         }
@@ -108,6 +109,7 @@ struct EmployeeTeamSyncCard: View {
                 if let error = link.lastError {
                     Text(error).font(.footnote).foregroundStyle(.orange)
                 }
+                TeamUploadStatusRows()
                 SecondaryActionButton(title: model.teamSyncRuntime.busy ? "Syncing…" : "Sync now", icon: "arrow.triangle.2.circlepath") {
                     Task { await model.syncTeamNow() }
                 }

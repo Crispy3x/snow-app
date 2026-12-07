@@ -78,6 +78,12 @@ public struct AppData: Equatable, Codable, Sendable {
     public var deletedTimeEntries: [TimeEntry] = []
     /// Named routes like "Crew 1" (see SavedRoutes.swift). Kept on this device only; not part of team sync yet.
     public var savedRoutes: [SavedRoute] = []
+    /// The shared, append-only edit log for invoices, quotes, clients, properties and storms (AuditTrail.swift).
+    public var auditLog: [AuditEntry] = []
+    /// Route runs with their stops, drivers and breadcrumb trail (RouteRunRecord.swift).
+    public var routeRunRecords: [RouteRunRecord] = []
+    /// Photos and documents waiting to upload to team storage (MediaUploads.swift). Empty while team sync is off.
+    public var uploadQueue = MediaUploadQueue()
 
     public init() {}
 
@@ -133,6 +139,9 @@ public struct AppData: Equatable, Codable, Sendable {
         ownerClockPIN = try? c.decodeIfPresent(OwnerClockPIN.self, forKey: .ownerClockPIN)
         deletedTimeEntries = (try? c.decodeIfPresent([TimeEntry].self, forKey: .deletedTimeEntries)) ?? []
         savedRoutes = (try? c.decodeIfPresent([SavedRoute].self, forKey: .savedRoutes)) ?? []
+        auditLog = (try? c.decodeIfPresent([AuditEntry].self, forKey: .auditLog)) ?? []
+        routeRunRecords = (try? c.decodeIfPresent([RouteRunRecord].self, forKey: .routeRunRecords)) ?? []
+        uploadQueue = (try? c.decodeIfPresent(MediaUploadQueue.self, forKey: .uploadQueue)) ?? MediaUploadQueue()
     }
 }
 

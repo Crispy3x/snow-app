@@ -113,6 +113,14 @@ public struct Site: Identifiable, Equatable, Codable, Sendable {
     public var instructions: String
     /// Lawn or lot size measured on the satellite map, in square feet. nil until someone measures it.
     public var lawnAreaSqFt: Double? = nil
+    /// Short labels for sorting and filtering ("Commercial", "Priority", "Salt only"). See PropertyDetails.swift.
+    public var tags: [String] = []
+    /// The services done at this property, in the order the crew does them (PropertyDetails.swift).
+    public var services: [PropertyServiceItem] = []
+    /// Where piles go, drains, walkways: free text plus optional pinned items (PropertyDetails.swift).
+    public var siteNotes = PropertySiteNotes()
+    /// Files kept for this property: contract, insurance certificate, preseason photos, site map (PropertyDetails.swift).
+    public var documents: [PropertyDocument] = []
 
     public init(id: UUID = UUID(), customerID: UUID, address: String, latitude: Double? = nil,
                 longitude: Double? = nil, priority: Int = 3, triggerInches: Double = 2,
@@ -125,6 +133,48 @@ public struct Site: Identifiable, Equatable, Codable, Sendable {
         self.priority = priority
         self.triggerInches = triggerInches
         self.instructions = instructions
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, customerID, address, latitude, longitude, priority, triggerInches, instructions, lawnAreaSqFt
+        case tags, services, siteNotes, documents
+    }
+
+    // Older saved files and sync rows have none of the property details, so each falls back to empty.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        customerID = try c.decode(UUID.self, forKey: .customerID)
+        address = try c.decode(String.self, forKey: .address)
+        latitude = try c.decodeIfPresent(Double.self, forKey: .latitude)
+        longitude = try c.decodeIfPresent(Double.self, forKey: .longitude)
+        priority = try c.decode(Int.self, forKey: .priority)
+        triggerInches = try c.decode(Double.self, forKey: .triggerInches)
+        instructions = try c.decode(String.self, forKey: .instructions)
+        lawnAreaSqFt = try c.decodeIfPresent(Double.self, forKey: .lawnAreaSqFt)
+        tags = (try? c.decodeIfPresent([String].self, forKey: .tags)) ?? []
+        services = (try? c.decodeIfPresent([PropertyServiceItem].self, forKey: .services)) ?? []
+        siteNotes = (try? c.decodeIfPresent(PropertySiteNotes.self, forKey: .siteNotes)) ?? PropertySiteNotes()
+        documents = (try? c.decodeIfPresent([PropertyDocument].self, forKey: .documents)) ?? []
+    }
+
+    // Empty property details are left out, so a site nobody added details to is written exactly as before
+    // (its sync fingerprint does not change and older app versions read it unchanged).
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(customerID, forKey: .customerID)
+        try c.encode(address, forKey: .address)
+        try c.encodeIfPresent(latitude, forKey: .latitude)
+        try c.encodeIfPresent(longitude, forKey: .longitude)
+        try c.encode(priority, forKey: .priority)
+        try c.encode(triggerInches, forKey: .triggerInches)
+        try c.encode(instructions, forKey: .instructions)
+        try c.encodeIfPresent(lawnAreaSqFt, forKey: .lawnAreaSqFt)
+        if !tags.isEmpty { try c.encode(tags, forKey: .tags) }
+        if !services.isEmpty { try c.encode(services, forKey: .services) }
+        if !siteNotes.isEmpty { try c.encode(siteNotes, forKey: .siteNotes) }
+        if !documents.isEmpty { try c.encode(documents, forKey: .documents) }
     }
 }
 

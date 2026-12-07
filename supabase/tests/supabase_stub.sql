@@ -25,7 +25,9 @@ create schema if not exists storage;
 create table if not exists storage.buckets (
   id     text primary key,
   name   text not null unique,
-  public boolean default false
+  public boolean default false,
+  file_size_limit    bigint null,
+  allowed_mime_types text[] null
 );
 create table if not exists storage.objects (
   id        uuid primary key default gen_random_uuid(),

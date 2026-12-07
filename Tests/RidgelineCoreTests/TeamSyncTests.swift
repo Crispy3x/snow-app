@@ -76,7 +76,7 @@ final class TeamSyncTests: XCTestCase {
         var owner = ownerData()
         let first = try await TeamSync.syncOnce(&owner, remote: server, now: t0)
         XCTAssertEqual(first.pushed, 7)       // customer, site, member, memberPay, job, visit, timeEntry
-        XCTAssertEqual(Set(server.rows.values.map(\.kind)), Set(SyncKind.allCases.map(\.rawValue)))
+        XCTAssertEqual(Set(server.rows.values.map(\.kind)), Set(SyncKind.roundOne.map(\.rawValue)))   // phase 1 kinds wait for migration 0004
 
         // Links used by row security.
         let jobRow = try XCTUnwrap(server.row(.job, job.id))

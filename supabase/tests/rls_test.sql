@@ -1,4 +1,4 @@
--- Row level security tests for migrations/0001_team_sync.sql.
+-- Row level security tests for the migrations (0001 team sync, 0002 tracker keys, 0003 saved routes, 0004 Pro foundation).
 -- Run with tests/run.sh (loads tests/supabase_stub.sql and the migration into a scratch database first).
 -- Every check prints one line starting with PASS or FAIL; a summary is printed at the end.
 \set ON_ERROR_STOP 1
@@ -424,6 +424,141 @@ select t.fails('another business cannot write into A', format($f$
   select t.push_route(%L, %L, '{"name":"B"}', '2026-12-03T10:00:00Z')$f$, :'ba', :'R3'));
 reset role; select t.login(null); set role anon;
 select t.fails('anon cannot read routes', $$select count(*) from public.saved_routes$$);
+reset role;
+
+\echo '--- Pro foundation (0004_pro_foundation.sql): new kinds'
+\set officeA 'a0000000-0000-0000-0000-000000000007'
+\set MO  'c0000000-0000-0000-0000-000000000007'
+\set INV2 '50000000-0000-0000-0000-000000000002'
+\set Q1  '51000000-0000-0000-0000-000000000001'
+\set SP1 '52000000-0000-0000-0000-000000000001'
+\set STM1 '53000000-0000-0000-0000-000000000001'
+\set SR1 '54000000-0000-0000-0000-000000000001'
+\set RR1 '55000000-0000-0000-0000-000000000001'
+\set RR2 '55000000-0000-0000-0000-000000000002'
+\set AE1 '56000000-0000-0000-0000-000000000001'
+\set AE2 '56000000-0000-0000-0000-000000000002'
+\set AE3 '56000000-0000-0000-0000-000000000003'
+\set AE4 '56000000-0000-0000-0000-000000000004'
+reset role;
+insert into auth.users (id, email) values (:'officeA', 'office@crew.ridgelineops.app');
+insert into public.members (business_id, user_id, member_id, role, permissions, username, disabled) values
+  (:'ba', :'officeA', :'MO', 'office', '{viewAllJobs,editJobs,viewClients,editClients,viewQuotes,editQuotes,viewRevenue}', 'office', false);
+
+select t.login(:'ownerA');
+select t.ok('ridgeline_schema_level() says 4', public.ridgeline_schema_level() = 4);
+select t.succeeds('owner pushes invoice, quote, sitePrivate, storm, stormRun, routeRun and audit entries', format($f$
+  select t.push(%1$L, 'invoice', %2$L, '{"number":"1002"}', false, '{}', %10$L, %11$L);
+  select t.push(%1$L, 'quote', %3$L, '{"number":"Q-1"}', false, '{}', null, %11$L);
+  select t.push(%1$L, 'sitePrivate', %4$L, '{"prices":[{"price":{"cents":8500}}]}', false, '{}', %10$L, %11$L);
+  select t.push(%1$L, 'storm', %5$L, '{"name":"Jan 3"}');
+  select t.push(%1$L, 'stormRun', %6$L, '{"stormName":"Jan 3"}');
+  select t.push(%1$L, 'routeRun', %7$L, '{"day":"2027-01-03"}', false, array[%12$L]::uuid[]);
+  select t.push(%1$L, 'auditEntry', %8$L, '{"entityKind":"invoice","field":"total"}');
+  select t.push(%1$L, 'auditEntry', %9$L, '{"entityKind":"storm","field":"actualInches"}');
+$f$, :'ba', :'INV2', :'Q1', :'SP1', :'STM1', :'SR1', :'RR1', :'AE1', :'AE2', :'S1', :'C1', :'M1'));
+
+reset role; select t.login(:'crewA');
+select t.ok('crew sees no invoices, quotes or property prices',
+  (select count(*) = 0 from public.records where kind in ('invoice', 'quote', 'sitePrivate')));
+select t.ok('crew sees storms and storm runs', (select count(*) = 2 from public.records where kind in ('storm', 'stormRun')));
+select t.ok('crew sees the route run they drive', (select array_agg(id) = array[:'RR1']::uuid[] from public.records where kind = 'routeRun'));
+select t.ok('crew sees the storm edit-log line but not the invoice one',
+  (select array_agg(id) = array[:'AE2']::uuid[] from public.records where kind = 'auditEntry'));
+select t.succeeds('crew updates the route run they drive', format($$select t.push(%L, 'routeRun', %L, '{"day":"2027-01-03","stops":1}', false, array[%L]::uuid[])$$, :'ba', :'RR1', :'M1'));
+select t.succeeds('crew starts a new route run with themselves as driver', format($$select t.push(%L, 'routeRun', %L, '{"day":"2027-01-04"}', false, array[%L]::uuid[])$$, :'ba', :'RR2', :'M1'));
+select t.fails('crew cannot start a route run for someone else', format($$select t.push(%L, 'routeRun', gen_random_uuid(), '{}', false, array[%L]::uuid[])$$, :'ba', :'M2'));
+select t.fails('crew cannot drop themselves from a route run', format($$select t.push(%L, 'routeRun', %L, '{}', false, array[%L]::uuid[])$$, :'ba', :'RR1', :'M2'));
+select t.fails('crew cannot delete a route run', format($$select t.push(%L, 'routeRun', %L, '{}', true, array[%L]::uuid[])$$, :'ba', :'RR1', :'M1'));
+select t.fails('crew cannot write invoices', format($$select t.push(%L, 'invoice', gen_random_uuid(), '{}')$$, :'ba'));
+select t.fails('crew cannot write quotes', format($$select t.push(%L, 'quote', gen_random_uuid(), '{}')$$, :'ba'));
+select t.fails('crew cannot write property prices', format($$select t.push(%L, 'sitePrivate', %L, '{}')$$, :'ba', :'SP1'));
+select t.fails('crew cannot write storms', format($$select t.push(%L, 'storm', gen_random_uuid(), '{}')$$, :'ba'));
+select t.fails('crew cannot write an edit-log line about an invoice', format($$select t.push(%L, 'auditEntry', gen_random_uuid(), '{"entityKind":"invoice"}')$$, :'ba'));
+select t.fails('an edit-log line without an entity kind is refused', format($$select t.push(%L, 'auditEntry', gen_random_uuid(), '{}')$$, :'ba'));
+
+reset role; select t.login(:'mgrA');
+select t.ok('manager without revenue or quote access sees no invoices, quotes or prices',
+  (select count(*) = 0 from public.records where kind in ('invoice', 'quote', 'sitePrivate')));
+select t.ok('manager (viewAllJobs) sees every route run', (select count(*) = 2 from public.records where kind = 'routeRun'));
+select t.succeeds('manager (editJobs) writes a storm and its edit-log line', format($f$
+  select t.push(%1$L, 'storm', %2$L, '{"name":"Jan 3","actualInches":6}');
+  select t.push(%1$L, 'auditEntry', %3$L, '{"entityKind":"storm","field":"actualInches"}');
+$f$, :'ba', :'STM1', :'AE3'));
+select t.fails('manager cannot write a quote', format($$select t.push(%L, 'quote', %L, '{}')$$, :'ba', :'Q1'));
+
+reset role; select t.login(:'officeA');
+select t.ok('office sees invoices, quotes, prices and every edit-log line',
+  (select count(*) = 2 from public.records where kind = 'invoice') and (select count(*) = 1 from public.records where kind = 'quote')
+  and (select count(*) = 1 from public.records where kind = 'sitePrivate') and (select count(*) = 3 from public.records where kind = 'auditEntry'));
+select t.succeeds('office edits an invoice, a quote and a price and logs it', format($f$
+  select t.push(%1$L, 'invoice', %2$L, '{"number":"1002","notes":"x"}', false, '{}', %6$L, %7$L);
+  select t.push(%1$L, 'quote', %3$L, '{"number":"Q-1","notes":"y"}', false, '{}', null, %7$L);
+  select t.push(%1$L, 'sitePrivate', %4$L, '{"prices":[]}', false, '{}', %6$L, %7$L);
+  select t.push(%1$L, 'auditEntry', %5$L, '{"entityKind":"sitePrivate","field":"prices"}');
+$f$, :'ba', :'INV2', :'Q1', :'SP1', :'AE4', :'S1', :'C1'));
+
+reset role; select t.login(:'viewA');
+select t.ok('viewClients only: no money, no invoice or price log lines, storm lines yes',
+  (select count(*) = 0 from public.records where kind in ('invoice', 'quote', 'sitePrivate'))
+  and (select count(*) = 2 from public.records where kind = 'auditEntry'));
+
+\echo '--- Pro foundation: append-only edit log and visits'
+reset role; select t.login(:'ownerA');
+select seq as ae1_seq from public.records where business_id = :'ba' and kind = 'auditEntry' and id = :'AE1' \gset
+select t.succeeds('pushing an edit-log line again is accepted (no error)...',
+  format($$select t.push(%L, 'auditEntry', %L, '{"entityKind":"invoice","field":"forged"}')$$, :'ba', :'AE1'));
+select t.ok('...but the first copy stays',
+  (select data->>'field' = 'total' and seq = :ae1_seq and not deleted from public.records where business_id = :'ba' and kind = 'auditEntry' and id = :'AE1'));
+select t.succeeds('marking an edit-log line deleted is ignored too',
+  format($$select t.push(%L, 'auditEntry', %L, '{"entityKind":"invoice","field":"total"}', true)$$, :'ba', :'AE1'));
+select t.ok('...it is still there', (select not deleted from public.records where business_id = :'ba' and kind = 'auditEntry' and id = :'AE1'));
+select t.succeeds('a plain UPDATE of a visit changes nothing',
+  format($$update public.records set data = '{"note":"edited"}' where business_id = %L and kind = 'visit' and id = %L$$, :'ba', :'V1'));
+select t.ok('...the visit is as first stored', (select data->>'note' = 'v1' from public.records where business_id = :'ba' and kind = 'visit' and id = :'V1'));
+select t.fails('an edit-log line cannot be created deleted',
+  format($$select t.push(%L, 'auditEntry', gen_random_uuid(), '{"entityKind":"storm"}', true)$$, :'ba'));
+
+reset role; select t.login(:'ownerB');
+select t.ok('another business sees none of the new kinds',
+  (select count(*) = 0 from public.records where business_id = :'ba'));
+select t.fails('another business cannot write an edit-log line into A',
+  format($$select t.push(%L, 'auditEntry', gen_random_uuid(), '{"entityKind":"storm"}')$$, :'ba'));
+
+\echo '--- Pro foundation: storage'
+reset role;
+select t.ok('both buckets are private with size limits',
+  (select count(*) = 2 and bool_and(not public and file_size_limit > 0) from storage.buckets where id in ('photos', 'documents')));
+select t.login(:'officeA');
+select t.succeeds('office (editClients + revenue) uploads a contract and a site map', format($f$
+  insert into storage.objects (bucket_id, name) values
+    ('documents', %1$L || '/' || %2$L || '/contract/aaaa.pdf'),
+    ('documents', %1$L || '/' || %2$L || '/siteMap/bbbb.jpg'),
+    ('documents', %1$L || '/' || %2$L || '/insuranceCertificate/cccc.pdf')
+$f$, :'ba', :'S1'));
+select t.fails('an unknown document kind is refused',
+  format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, :'ba' || '/' || :'S1' || '/other/x.pdf'));
+select t.fails('a document path without a property is refused',
+  format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, :'ba' || '/siteMap/x.pdf'));
+select t.fails('office cannot overwrite a stored file (no update policy)',
+  $f$do $d$ begin if (select count(*) from (update storage.objects set name = name || '.x' where bucket_id = 'documents' returning 1) x) = 0 then
+    raise exception 'nothing updated'; end if; end $d$$f$);
+reset role; select t.login(:'viewA');
+select t.ok('viewClients reads the site map and insurance certificate, not the contract',
+  (select count(*) = 2 from storage.objects where bucket_id = 'documents')
+  and (select count(*) = 0 from storage.objects where bucket_id = 'documents' and name like '%/contract/%'));
+select t.fails('viewClients without editClients cannot upload documents',
+  format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, :'ba' || '/' || :'S1' || '/siteMap/z.jpg'));
+reset role; select t.login(:'crewA');
+select t.ok('crew reads only the site map', (select array_agg(name like '%/siteMap/%') = array[true] from storage.objects where bucket_id = 'documents'));
+select t.succeeds('crew uploads a visit photo under business/site',
+  format($$insert into storage.objects (bucket_id, name) values ('photos', %L)$$, :'ba' || '/' || :'S1' || '/dddd.jpg'));
+reset role; select t.login(:'ownerB');
+select t.ok('another business reads no documents', (select count(*) = 0 from storage.objects where bucket_id = 'documents'));
+select t.fails('another business cannot upload into A',
+  format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, :'ba' || '/' || :'S1' || '/siteMap/q.jpg'));
+reset role; select t.login(:'disA');
+select t.ok('a disabled member reads no documents', (select count(*) = 0 from storage.objects where bucket_id = 'documents'));
 reset role;
 
 \echo '--- removing a user'

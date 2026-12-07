@@ -363,6 +363,55 @@ public actor TeamCloud: TeamSyncRemote, SavedRouteRemote {
         guard (200..<300).contains(status) else { throw Self.dataError(status: status, data: data) }
     }
 
+    // MARK: server level and file storage (migration 0004)
+
+    /// Which migrations the server has: 4 once 0004_pro_foundation.sql has been run, 0 before (the function is missing).
+    public func schemaLevel() async throws -> Int {
+        let (data, status) = try await authorized { self.request("POST", "/rest/v1/rpc/ridgeline_schema_level", body: Data("{}".utf8), bearer: $0) }
+        if status == 404 || Self.isMissingTable(status: status, data: data) { return 0 }
+        guard (200..<300).contains(status) else { throw Self.dataError(status: status, data: data) }
+        let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"[]")))
+        return Int(text) ?? 0
+    }
+
+    /// Uploads one file to a private bucket ("photos" or "documents") at `path`, never overwriting. A file already at that
+    /// path counts as done: paths carry the file's SHA-256, so it is the same file.
+    public func uploadObject(bucket: String, path: String, data body: Data, contentType: String) async -> MediaUploadOutcome {
+        let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789-_./")
+        guard ["photos", "documents"].contains(bucket), !path.isEmpty, !path.contains(".."), path.allSatisfy({ allowed.contains($0) }) else {
+            return .rejected("That file name cannot be uploaded.")
+        }
+        do {
+            let (data, status) = try await authorized { token -> URLRequest in
+                var req = self.request("POST", "/storage/v1/object/\(bucket)/\(path)", body: body, bearer: token)
+                req.setValue(contentType, forHTTPHeaderField: "Content-Type")
+                req.setValue("false", forHTTPHeaderField: "x-upsert")
+                req.timeoutInterval = 120
+                return req
+            }
+            return Self.uploadOutcome(status: status, data: data)
+        } catch TeamCloudError.signedOut {
+            return .failed("Signed out of team sync.")
+        } catch {
+            return .failed("No connection. It will try again.")
+        }
+    }
+
+    static func uploadOutcome(status: Int, data: Data) -> MediaUploadOutcome {
+        if (200..<300).contains(status) { return .uploaded }
+        let body = ErrorBody.read(data)
+        let said = [body?.error, body?.message, body?.code].compactMap { $0?.lowercased() }.joined(separator: " ")
+        // Storage answers 409, or 400 with "Duplicate" / statusCode 409, when the object already exists.
+        if status == 409 || said.contains("duplicate") || said.contains("already exists") { return .alreadyThere }
+        if status == 413 || said.contains("too large") || said.contains("maximum allowed size") { return .rejected("The file is too large to upload.") }
+        if status == 403 || status == 401 || said.contains("row-level security") || said.contains("unauthorized") {
+            return .rejected("Your login is not allowed to upload this file.")
+        }
+        if status == 404 { return .rejected("Team storage is not set up yet.") }
+        if status == 429 || status >= 500 { return .failed("Team storage is busy. It will try again.") }
+        return .rejected("The upload was refused (code \(status)).")
+    }
+
     // MARK: client tracker keys (table portal_keys)
 
     /// The tracker key rows this login may read for the business: every row for the owner, only their own row for an
