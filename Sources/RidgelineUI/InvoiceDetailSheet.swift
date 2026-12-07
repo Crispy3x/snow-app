@@ -118,7 +118,12 @@ struct InvoiceDetailSheet: View {
                             }
                         }
                     } else {
-                        Button("Record a part payment") { showingPart = true }.font(.callout.weight(.semibold))
+                        // Centred with a full-height tap area, like Void this invoice below it.
+                        Button { showingPart = true } label: {
+                            Text("Record a part payment").font(.callout.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 12)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).foregroundStyle(Theme.accent(model.data.profile.accentColor))
                     }
                 }
                 // A paid invoice can still be shared, for a client who asks for a copy or a receipt.

@@ -199,22 +199,28 @@ struct ClientDetailView: View {
                     if !contactLine.isEmpty {
                         Text(contactLine).font(.callout).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
                     }
+                    // Under the name, lined up with it, rather than on their own row under the avatar.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) { statusPills(c, snap) }
+                        VStack(alignment: .leading, spacing: 4) { statusPills(c, snap) }
+                    }
+                    .padding(.top, 2)
                 }
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: 6) {
-                StatusPill(text: c.isLead ? "Lead" : "Client", color: c.isLead ? .teal : .blue)
-                if c.optedOutAt != nil {
-                    StatusPill(text: "Stopped messages", color: .orange)
-                } else if c.emailConsent {
-                    StatusPill(text: "Agreed to messages", color: .green)
-                }
-                if snap.overview.isOverdue { StatusPill(text: "Overdue", color: .red) }
                 Spacer(minLength: 0)
             }
             quickActions(c, snap.sites)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func statusPills(_ c: Customer, _ snap: ClientSnapshot) -> some View {
+        StatusPill(text: c.isLead ? "Lead" : "Client", color: c.isLead ? .teal : .blue)
+        if c.optedOutAt != nil {
+            StatusPill(text: "Stopped messages", color: .orange)
+        } else if c.emailConsent {
+            StatusPill(text: "Agreed to messages", color: .green)
+        }
+        if snap.overview.isOverdue { StatusPill(text: "Overdue", color: .red) }
     }
 
     @ViewBuilder private func quickActions(_ c: Customer, _ sites: [Site]) -> some View {
