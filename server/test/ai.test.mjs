@@ -131,7 +131,7 @@ test('validateChat accepts a full tool round trip', () => {
   assert.equal(v.error, undefined);
 });
 
-// ---- spend cap: 10% of what the customer pays, after Apple's cut
+// ---- spend cap for AI_PLANS tokens: a share of what the customer pays, after Apple's cut
 
 import { grossMonthlyUsd, monthlyBudgetMicros, costMicros } from '../ai.mjs';
 import fs from 'node:fs';
@@ -141,7 +141,7 @@ import path from 'node:path';
 const status = async (s) => (await fetch(`${s.base}/v1/ai/status`, { headers: { authorization: `Bearer ${OWNER}` } })).json();
 const usageClient = (usage, delay = 0) => ({ beta: { messages: { create: async () => { if (delay) await new Promise((r) => setTimeout(r, delay)); return { content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn', model: 'claude-haiku-5-5', usage }; } } } });
 
-test('the monthly allowance is 10% of the price after Apple takes 30% (or 15% if configured)', () => {
+test('an AI_PLANS token\'s allowance is 15% of the price after Apple takes 30% (or 15% if configured)', () => {
   const cfg = loadAiConfig({ ...baseEnv });
   assert.equal(grossMonthlyUsd({ plan: 'pro', crews: 1 }), 29);
   assert.equal(grossMonthlyUsd({ plan: 'pro', crews: 3 }), 29 + 19 * 2);
@@ -149,11 +149,11 @@ test('the monthly allowance is 10% of the price after Apple takes 30% (or 15% if
   assert.equal(grossMonthlyUsd({ plan: 'max', crews: 3, billing: 'annual' }), 109.6);       // 20% off when billed yearly
   assert.equal(grossMonthlyUsd({ plan: 'nope' }), 0);
   const c = (plan, extra = {}) => ({ ...cfg, ...extra, plans: { T: plan } });
-  assert.equal(monthlyBudgetMicros(c({ plan: 'pro', crews: 1 }), 'T'), 2_030_000);          // 29 x 0.70 x 10%
-  assert.equal(monthlyBudgetMicros(c({ plan: 'pro', crews: 1 }, { appleFeePercent: 15 }), 'T'), 2_465_000);
-  assert.equal(monthlyBudgetMicros(c({ plan: 'max', crews: 3, billing: 'annual' }), 'T'), 7_672_000);
+  assert.equal(monthlyBudgetMicros(c({ plan: 'pro', crews: 1 }), 'T'), 3_045_000);          // 29 x 0.70 x 15%
+  assert.equal(monthlyBudgetMicros(c({ plan: 'pro', crews: 1 }, { appleFeePercent: 15 }), 'T'), 3_697_500);
+  assert.equal(monthlyBudgetMicros(c({ plan: 'max', crews: 3, billing: 'annual' }), 'T'), 11_508_000);
   assert.equal(monthlyBudgetMicros(c({ plan: 'pro', crews: 1 }, { budgetPercent: 5 }), 'T'), 1_015_000);
-  assert.equal(monthlyBudgetMicros(cfg, 'unknown-token'), 500_000);                          // no paid plan: the small trial allowance
+  assert.equal(monthlyBudgetMicros(cfg, 'unknown-token'), 1_000_000);                          // no paid plan: the small trial allowance
 });
 
 test('answers are charged at the model\'s real price, and unknown models at the highest price', () => {

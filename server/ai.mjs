@@ -1,6 +1,8 @@
 // Ridgeline Ops assistant: a small, stateless proxy between the app and Claude.
 // The app keeps the conversation and runs the tools on the device; this server only holds the API key, caps cost and
 // abuse, and fixes the model and the house rules. It stores nothing: no messages, no results, no client details.
+// The allowance is per business: AI_BUDGET_PERCENT of what its App Store plan costs per month, proved by the transaction
+// Apple signed, and shared by all of that business's phones (owner devices and crew), resetting each month.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 
@@ -22,6 +24,123 @@ const PRICES = {
   'claude-fable-5-2': [8, 40], 'claude-fable-5-1': [10, 50],
 };
 const SAFE_PRICE = [10, 50];
+
+// ---- plans bought in the App Store, proved by the transaction Apple signed (StoreKit 2 `jwsRepresentation`)
+
+/** The app's bundle id: a transaction for any other app is not accepted. */
+export const BUNDLE_ID = 'com.supperwise.app';
+
+/**
+ * What each plan costs, in US dollars, as the app sells it (Sources/RidgelineCore/Pricing.swift). A yearly plan counts as a
+ * twelfth of its price per month. AI_PLAN_PRICES (JSON in the same shape) overrides it if App Store prices change.
+ */
+export const PLAN_PRICES = {
+  solo: { monthly: 29.99, annual: 299.99 },
+  pro: { monthly: 64.99, annual: 649.99 },
+  max: { monthly: 149.99, annual: 1499.99 },
+};
+
+/**
+ * Apple Root CA - G3 (https://www.apple.com/certificateauthority/), the root every App Store transaction is signed under.
+ * SHA-256 fingerprint 63:34:3A:BF:B8:9A:6A:03:EB:B5:7E:9B:3F:5F:A7:BE:7C:4F:5C:75:6F:30:17:B3:A8:C4:88:C3:65:3E:91:79.
+ */
+export const APPLE_ROOT_CA_G3_PEM = `-----BEGIN CERTIFICATE-----
+MIICQzCCAcmgAwIBAgIILcX8iNLFS5UwCgYIKoZIzj0EAwMwZzEbMBkGA1UEAwwS
+QXBwbGUgUm9vdCBDQSAtIEczMSYwJAYDVQQLDB1BcHBsZSBDZXJ0aWZpY2F0aW9u
+IEF1dGhvcml0eTETMBEGA1UECgwKQXBwbGUgSW5jLjELMAkGA1UEBhMCVVMwHhcN
+MTQwNDMwMTgxOTA2WhcNMzkwNDMwMTgxOTA2WjBnMRswGQYDVQQDDBJBcHBsZSBS
+b290IENBIC0gRzMxJjAkBgNVBAsMHUFwcGxlIENlcnRpZmljYXRpb24gQXV0aG9y
+aXR5MRMwEQYDVQQKDApBcHBsZSBJbmMuMQswCQYDVQQGEwJVUzB2MBAGByqGSM49
+AgEGBSuBBAAiA2IABJjpLz1AcqTtkyJygRMc3RCV8cWjTnHcFBbZDuWmBSp3ZHtf
+TjjTuxxEtX/1H7YyYl3J6YRbTzBPEVoA/VhYDKX1DyxNB0cTddqXl5dvMVztK517
+IDvYuVTZXpmkOlEKMaNCMEAwHQYDVR0OBBYEFLuw3qFYM4iapIqZ3r6966/ayySr
+MA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgEGMAoGCCqGSM49BAMDA2gA
+MGUCMQCD6cHEFl4aXTQY2e3v9GwOAEZLuN+yRhHFD/3meoyhpmvOwgPUnPWTxnS4
+at+qIxUCMG1mihDK1A3UT82NQz60imOlM27jbdoXt2QfyFMm+YhidDkLF1vLUagM
+6BgD56KyKA==
+-----END CERTIFICATE-----`;
+
+// Apple's marker extensions: 1.2.840.113635.100.6.11.1 on the certificate that signs App Store data, and
+// 1.2.840.113635.100.6.2.1 on the Apple intermediate that issues it. Matched as their DER bytes.
+const OID_APPLE_RECEIPT_SIGNER = Buffer.from('060a2a864886f76364060b01', 'hex');
+const OID_APPLE_WWDR_INTERMEDIATE = Buffer.from('060a2a864886f76364060201', 'hex');
+const MAX_JWS_LENGTH = 12_000;
+
+/** Which plan a product id unlocks: com.supperwise.app.<solo|pro|max>.<monthly|annual>. Null for anything else. */
+export function productPlan(productId, bundleId = BUNDLE_ID) {
+  const m = typeof productId === 'string' && productId.startsWith(`${bundleId}.`) ? productId.slice(bundleId.length + 1).match(/^(solo|pro|max)\.(monthly|annual)$/) : null;
+  return m ? { plan: m[1], billing: m[2] } : null;
+}
+
+/** AI_PLAN_PRICES: { "pro": { "monthly": 64.99, "annual": 649.99 }, ... } over the built-in table. Bad entries are ignored. */
+export function parsePlanPrices(text) {
+  const out = JSON.parse(JSON.stringify(PLAN_PRICES));
+  if (!text) return out;
+  let o; try { o = JSON.parse(text); } catch { return out; }
+  if (!o || typeof o !== 'object') return out;
+  for (const plan of Object.keys(out)) {
+    for (const billing of ['monthly', 'annual']) {
+      const v = Number(o[plan]?.[billing]);
+      if (Number.isFinite(v) && v > 0) out[plan][billing] = v;
+    }
+  }
+  return out;
+}
+
+/** A plan's AI allowance per month, in micro-dollars: AI_BUDGET_PERCENT of what the plan costs per month (a yearly price / 12). */
+export function planBudgetMicros(config, plan, billing) {
+  const price = (config.planPrices || PLAN_PRICES)[plan]?.[billing];
+  if (!price) return 0;
+  const cents = Math.round(price * 100);
+  // cents x 10,000 micro-dollars x percent / 100 / months, in whole numbers so rounding never lets it slip over.
+  return Math.floor((cents * 100 * config.budgetPercent) / (billing === 'annual' ? 12 : 1));
+}
+
+const b64url = (s) => Buffer.from(s, 'base64url');
+const certTimeOk = (cert, t) => Date.parse(cert.validFrom) <= t && t <= Date.parse(cert.validTo);
+
+/**
+ * Checks a StoreKit 2 signed transaction (a JWS) the way Apple describes: the x5c chain leaf -> intermediate must lead to a
+ * trusted Apple root, every certificate must be valid now, the leaf must sign the JWS (ES256), and the transaction must be
+ * for this app, for one of its plans, not expired and not revoked. Returns { ok: true, plan, billing, expires, environment,
+ * originalTransactionId } or { ok: false, reason }. `roots` are trusted root certificates (X509Certificate); only tests pass others.
+ */
+export function verifyAppleJws(jws, { roots, now = Date.now(), bundleId = BUNDLE_ID, allowSandbox = true } = {}) {
+  const no = (reason) => ({ ok: false, reason });
+  if (typeof jws !== 'string' || jws.length > MAX_JWS_LENGTH) return no('not a signed transaction');
+  const parts = jws.split('.');
+  if (parts.length !== 3 || parts.some((p) => !/^[A-Za-z0-9_-]+$/.test(p))) return no('not a signed transaction');
+  let header; let payload;
+  try { header = JSON.parse(b64url(parts[0]).toString('utf8')); payload = JSON.parse(b64url(parts[1]).toString('utf8')); } catch { return no('not a signed transaction'); }
+  if (!header || header.alg !== 'ES256' || !Array.isArray(header.x5c) || header.x5c.length < 2) return no('unexpected header');
+  let leaf; let inter;
+  try { leaf = new crypto.X509Certificate(Buffer.from(header.x5c[0], 'base64')); inter = new crypto.X509Certificate(Buffer.from(header.x5c[1], 'base64')); } catch { return no('unreadable certificate'); }
+  // The chain: the intermediate must be issued and signed by a trusted root (whatever the JWS says the root is), and the leaf by the intermediate.
+  const root = (roots || []).find((r) => { try { return inter.checkIssued(r) && inter.verify(r.publicKey); } catch { return false; } });
+  if (!root) return no('not signed under the Apple root');
+  if (!root.ca || !inter.ca) return no('not a certificate authority');
+  let leafOk = false;
+  try { leafOk = leaf.checkIssued(inter) && leaf.verify(inter.publicKey); } catch { leafOk = false; }
+  if (!leafOk) return no('broken certificate chain');
+  if (![leaf, inter, root].every((c) => certTimeOk(c, now))) return no('certificate expired or not yet valid');
+  if (!leaf.raw.includes(OID_APPLE_RECEIPT_SIGNER) || !inter.raw.includes(OID_APPLE_WWDR_INTERMEDIATE)) return no('not an App Store signing certificate');
+  let sigOk = false;
+  try {
+    if (leaf.publicKey.asymmetricKeyDetails?.namedCurve !== 'prime256v1') return no('unexpected key');
+    sigOk = crypto.verify('sha256', Buffer.from(`${parts[0]}.${parts[1]}`), { key: leaf.publicKey, dsaEncoding: 'ieee-p1363' }, b64url(parts[2]));
+  } catch { sigOk = false; }
+  if (!sigOk) return no('bad signature');
+  if (!payload || typeof payload !== 'object') return no('not a transaction');
+  if (payload.bundleId !== bundleId) return no('another app');
+  const envOk = payload.environment === 'Production' || (allowSandbox && payload.environment === 'Sandbox');
+  if (!envOk) return no('test purchase not accepted');
+  const plan = productPlan(payload.productId, bundleId);
+  if (!plan) return no('not a plan');
+  if (payload.revocationDate) return no('refunded or revoked');
+  const expires = Number(payload.expiresDate);
+  if (!Number.isFinite(expires) || expires <= now) return no('expired');
+  return { ok: true, ...plan, expires, environment: payload.environment, originalTransactionId: String(payload.originalTransactionId || payload.transactionId || '') };
+}
 
 /** Monthly price a customer pays Apple for, before Apple's cut. Mirrors the app's Pricing: per crew, 20% off when billed yearly. */
 export function grossMonthlyUsd({ plan, crews = 1, billing = 'monthly' }) {
@@ -56,7 +175,7 @@ export function loadAiConfig(env = process.env) {
     // Tokens built into the app so the assistant works with no setup. They reach only the assistant, never client data,
     // and every phone gets its own allowance (by the device id the app sends).
     appTokens: (env.AI_APP_TOKENS || '').split(',').map((t) => t.trim()).filter(Boolean),
-    // What each phone using a built-in token may spend per month, in dollars.
+    // What each phone using a built-in token may spend per month, in dollars, when it sends no business key (tracker not set up).
     appDeviceBudgetUsd: num(env.AI_APP_DEVICE_BUDGET_USD, 1),
     // A hard ceiling for everything sent through built-in tokens together, per month, in dollars. 0 means no ceiling.
     appMonthlyCapUsd: num(env.AI_APP_MONTHLY_CAP_USD, 25),
@@ -74,13 +193,17 @@ export function loadAiConfig(env = process.env) {
     maxMessages: num(env.AI_MAX_MESSAGES, 120),
     maxTools: 20,
     trustProxy: env.TRUST_PROXY === '1',
-    // Spend cap: a share of what each customer pays, after Apple's cut. 30% is Apple's standard rate (the safe assumption);
-    // set APPLE_FEE_PERCENT=15 if you are enrolled in Apple's Small Business Program.
-    budgetPercent: num(env.AI_BUDGET_PERCENT, 10),
+    // Spend cap: a share of what each business pays for its plan per month (a yearly plan counts as a twelfth of its price).
+    // For tokens listed in AI_PLANS (self-hosters) the share is of what is left after Apple's cut: 30% is Apple's standard
+    // rate (the safe assumption); set APPLE_FEE_PERCENT=15 if you are enrolled in Apple's Small Business Program.
+    budgetPercent: num(env.AI_BUDGET_PERCENT, 15),
     appleFeePercent: num(env.APPLE_FEE_PERCENT, 30),
-    // What a token gets when no paid plan is listed for it (a free trial, or a customer not set up yet), in dollars per month.
-    trialBudgetUsd: num(env.AI_TRIAL_BUDGET_USD, 0.5),
+    // What a business (or token) gets with no paid plan (a free trial, or a plan Apple's receipt could not prove), per month, in dollars.
+    trialBudgetUsd: num(env.AI_TRIAL_BUDGET_USD, 1),
     plans: parsePlans(env.AI_PLANS),
+    planPrices: parsePlanPrices(env.AI_PLAN_PRICES),
+    // Sandbox (TestFlight) purchases count too, unless AI_REQUIRE_PRODUCTION=1.
+    requireProduction: env.AI_REQUIRE_PRODUCTION === '1',
     usageFile: env.AI_USAGE_FILE || '',
     priceIn: env.AI_PRICE_IN_PER_MTOK ? Number(env.AI_PRICE_IN_PER_MTOK) : undefined,
     priceOut: env.AI_PRICE_OUT_PER_MTOK ? Number(env.AI_PRICE_OUT_PER_MTOK) : undefined,
@@ -194,6 +317,11 @@ export function createAi(config, deps = {}) {
   const ownerDigests = config.ownerTokens.map(digest);
   const appDigests = (config.appTokens || []).map(digest);
   const DEVICE_RE = /^[A-Za-z0-9-]{16,64}$/;
+  // A business key or crew key from the client tracker (portal.mjs) -> that business's id, or null. Wired by app.mjs.
+  const companyForKey = deps.companyForKey ?? (() => null);
+  // Roots trusted for App Store transactions. Only tests pass their own.
+  const appleRoots = (deps.appleRoots ?? [APPLE_ROOT_CA_G3_PEM]).map((r) => (r instanceof crypto.X509Certificate ? r : new crypto.X509Certificate(r)));
+  const verified = new Map();          // sha256 of a signed transaction -> { at, result }: each is checked at most once an hour
   const ipHits = new Map();
   const daily = new Map();
   let clientPromise = null;
@@ -239,17 +367,67 @@ export function createAi(config, deps = {}) {
       if (!crypto.timingSafeEqual(t, d)) continue;
       const device = String(req.headers['x-ridgeline-device'] || '');
       if (!DEVICE_RE.test(device)) return null;
+      // The business's own key (owner phones) or a crew key (employees' phones): every phone of one business shares one allowance.
+      const businessKey = String(req.headers['x-ridgeline-business'] || '');
+      let company = null;
+      if (businessKey && businessKey.length <= 200) { try { company = companyForKey(businessKey) || null; } catch { company = null; } }
+      // The daily request cap stays per phone, so one busy phone cannot use up the day for the whole crew.
+      if (company) return { key: `biz:${company}`, dailyKey: `biz:${company}:${device}`, token: null, app: true, company, jws: String(req.headers['x-ridgeline-plan'] || '') };
       return { key: `app:${digest(`${h.slice(7)}:${device}`).toString('hex')}`, token: null, app: true };
     }
     return null;
   };
-  /** Spent plus held back this month through built-in tokens, across every phone. */
+  /** Spent plus held back this month through built-in tokens, across every phone and business. */
   const appSpentMicros = () => {
     const m = month(); let total = 0;
-    for (const [k, e] of Object.entries(ledger)) if (k.startsWith('app:') && e.month === m) total += e.spent + e.reserved;
+    for (const [k, e] of Object.entries(ledger)) if ((k.startsWith('app:') || k.startsWith('biz:')) && e.month === m) total += e.spent + e.reserved;
     return total;
   };
-  const budgetFor = (who) => (who.app ? Math.round(config.appDeviceBudgetUsd * 1_000_000) : monthlyBudgetMicros(config, who.token));
+
+  // ---- each business's plan, learned from the signed App Store transaction its owner's phone sends.
+  // Kept in the usage file under "_plans" so crew phones (which have no App Store purchase of their own) get the plan too.
+  // A plan holds until the transaction expires, and at most 31 days after Apple's signature was last checked.
+  const PLAN_HOLD = 31 * DAY;
+  const plans = () => { if (!ledger._plans || typeof ledger._plans !== 'object') ledger._plans = {}; return ledger._plans; };
+  const checkJws = (jws) => {
+    const h = digest(jws).toString('hex'); const t = now();
+    const hit = verified.get(h);
+    if (hit && t - hit.at < 3_600_000 && (!hit.result.ok || hit.result.expires > t)) return hit.result;
+    const result = verifyAppleJws(jws, { roots: appleRoots, now: t, allowSandbox: !config.requireProduction });
+    if (!result.ok) log(`assistant plan receipt not accepted: ${result.reason}`);
+    verified.set(h, { at: t, result });
+    if (verified.size > 2000) for (const [k, v] of verified) if (t - v.at >= 3_600_000) verified.delete(k);
+    if (verified.size > 2000) verified.clear();
+    return result;
+  };
+  const planOf = (who) => {
+    const all = plans(); const t = now();
+    if (who.jws) {
+      const r = checkJws(who.jws);
+      if (r.ok) {
+        // One App Store subscription pays for one business: the same purchase sent for another business moves it there.
+        for (const [id, p] of Object.entries(all)) if (id !== who.company && r.originalTransactionId && p.otid === r.originalTransactionId) delete all[id];
+        const before = JSON.stringify(all[who.company] || null);
+        all[who.company] = { plan: r.plan, billing: r.billing, expires: r.expires, until: Math.min(r.expires, t + PLAN_HOLD), env: r.environment, otid: r.originalTransactionId };
+        if (JSON.stringify(all[who.company]) !== before) saveLedger();
+      }
+    }
+    const p = all[who.company];
+    if (!p || p.expires <= t || p.until <= t || (config.requireProduction && p.env !== 'Production') || !planBudgetMicros(config, p.plan, p.billing)) return null;
+    return p;
+  };
+  /** The month's allowance for this caller, in micro-dollars, and what it comes from. */
+  const allowanceOf = (who) => {
+    if (who.company) {
+      const p = planOf(who);
+      return p ? { micros: planBudgetMicros(config, p.plan, p.billing), kind: 'plan', plan: p.plan } : { micros: Math.round(config.trialBudgetUsd * 1_000_000), kind: 'trial', plan: 'trial' };
+    }
+    if (who.app) return { micros: Math.round(config.appDeviceBudgetUsd * 1_000_000), kind: 'device' };
+    return { micros: monthlyBudgetMicros(config, who.token), kind: 'token' };
+  };
+  /** The first day of next month (UTC), when every allowance starts again. */
+  const resetDate = () => { const d = new Date(now()); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)); };
+  const resetText = () => resetDate().toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
   const readBody = (req) => new Promise((resolve, reject) => {
     let size = 0; let tooLarge = false; const chunks = [];
     req.on('data', (c) => {
@@ -286,11 +464,12 @@ export function createAi(config, deps = {}) {
     const v = validateChat(body, config);
     if (v.error) return sendJson(res, 400, { error: v.error, ...(v.conversation ? { conversation: true, reason: v.error } : {}), ...(v.tooLong ? { tooLong: true } : {}) });
 
-    const used = daily.get(key);
+    const dailyKey = who.dailyKey ?? key;
+    const used = daily.get(dailyKey);
     const today = day();
     const count = used && used.day === today ? used.count : 0;
     if (count >= config.dailyCap) return sendJson(res, 429, { error: 'The assistant has reached its limit for today. It resets at midnight UTC.' });
-    daily.set(key, { day: today, count: count + 1 });
+    daily.set(dailyKey, { day: today, count: count + 1 });
     if (daily.size > 5000) for (const [k, u] of daily) if (u.day !== today) daily.delete(k);
 
     const params = {
@@ -307,7 +486,8 @@ export function createAi(config, deps = {}) {
     // Money: hold back the most this answer could cost, and refuse if the month's allowance cannot cover it.
     // Holding it first means requests that arrive together cannot add up to more than the allowance.
     // When the allowance is nearly used, the answer is given less room rather than refused, down to MIN_ANSWER_TOKENS.
-    const budget = budgetFor(who);
+    const allowance = allowanceOf(who);
+    const budget = allowance.micros;
     const e = entry(key);
     const inputEstimate = Math.ceil(JSON.stringify(params).length / 3);       // high on purpose: real text is nearer 4 characters a token
     const room = budget - e.spent - e.reserved;
@@ -319,7 +499,10 @@ export function createAi(config, deps = {}) {
         log('assistant built-in monthly cap reached');
         return sendJson(res, 429, { error: 'The assistant has reached this month\'s limit. It starts again on the 1st.' });
       }
-      return sendJson(res, 429, { error: 'The assistant has used this month\'s allowance. It starts again on the 1st.', usedPercent: Math.min(100, Math.round((e.spent / Math.max(budget, 1)) * 100)) });
+      const usedPercent = Math.min(100, Math.round((e.spent / Math.max(budget, 1)) * 100));
+      if (allowance.kind === 'plan') return sendJson(res, 429, { error: `Your plan's AI allowance for this month is used up. It resets on ${resetText()}.`, usedPercent });
+      if (allowance.kind === 'trial') return sendJson(res, 429, { error: `The free trial's AI allowance for this month is used up. Choose a plan in Menu, Subscription to keep using the assistant, or wait until it resets on ${resetText()}.`, usedPercent });
+      return sendJson(res, 429, { error: 'The assistant has used this month\'s allowance. It starts again on the 1st.', usedPercent });
     }
     params.max_tokens = hold.maxTokens;
     const reserve = hold.reserve;
@@ -358,9 +541,11 @@ export function createAi(config, deps = {}) {
         if (!withinRate(req)) return sendJson(res, 429, { error: 'Too many requests, slow down' });
         const path = (req.url || '').split('?')[0];
         if (req.method === 'GET' && path === '/v1/ai/status') {
-          const budget = budgetFor(who); const e = entry(who.key);
+          const allowance = allowanceOf(who); const e = entry(who.key);
           // Percent only: the app shows how much of the month's allowance is used, not dollar amounts.
-          return sendJson(res, 200, { enabled: Boolean(config.apiKey || deps.client), model: config.model, usedPercent: Math.min(100, Math.round(((e.spent + e.reserved) / Math.max(budget, 1)) * 100)) });
+          const out = { enabled: Boolean(config.apiKey || deps.client), model: config.model, usedPercent: Math.min(100, Math.round(((e.spent + e.reserved) / Math.max(allowance.micros, 1)) * 100)) };
+          if (allowance.plan) { out.plan = allowance.plan; out.resetsOn = resetDate().toISOString().slice(0, 10); }
+          return sendJson(res, 200, out);
         }
         if (req.method === 'POST' && path === '/v1/ai/chat') {
           if (!config.apiKey && !deps.client) return sendJson(res, 503, { error: 'The assistant is not switched on for this server.' });

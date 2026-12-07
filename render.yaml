@@ -27,10 +27,14 @@ services:
         value: claude-haiku-5-5
       - key: AI_MAX_TOKENS
         value: "16000"       # room for the assistant to think and use tools in one answer
+      - key: AI_BUDGET_PERCENT
+        value: "15"          # each business may use AI worth up to 15% of its plan's monthly price, shared by all its phones
+      - key: AI_TRIAL_BUDGET_USD
+        value: "1"           # a business with no plan yet (free trial) gets $1 of AI a month
       - key: AI_APP_DEVICE_BUDGET_USD
-        value: "1"           # each phone may use up to $1 of AI a month (several hundred questions)
+        value: "1"           # a phone with no client tracker key yet may use up to $1 of AI a month (several hundred questions)
       - key: AI_APP_MONTHLY_CAP_USD
-        value: "25"          # hard ceiling for all phones together per month
+        value: "300"         # hard ceiling for all businesses and phones together per month
       - key: TRUST_PROXY
         value: "1"
       - key: PORTAL_DATA_FILE

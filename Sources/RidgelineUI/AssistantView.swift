@@ -71,9 +71,10 @@ struct AssistantView: View {
                     if let last = model.assistantLines.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
                 }
             }
-            if let used = model.assistantUsedPercent, used >= 80 {
-                Text(used >= 100 ? "This month's assistant allowance is used up." : "\(used)% of this month's assistant allowance is used.")
-                    .font(.footnote).foregroundStyle(used >= 100 ? Color.red : Color.orange).padding(.vertical, 4)
+            if let used = model.assistantUsedPercent {
+                // The business's allowance, shared by the owner's devices and the crew's phones. In plain words, never dollars.
+                Text(AssistantAllowance.leftText(usedPercent: used))
+                    .font(.footnote).foregroundStyle(used >= 100 ? Color.red : (used >= 80 ? Color.orange : Color.secondary)).padding(.vertical, 4)
             }
             #if canImport(Speech) && os(iOS)
             if let p = speech.problem { Text(p).font(.footnote).foregroundStyle(.orange).padding(.horizontal, 20) }
@@ -243,7 +244,7 @@ private struct ConsentCard: View {
                 Text("The assistant is an AI service (Anthropic's Claude). To answer, it needs two things to leave your phone:")
                 Label("What you type to it", systemImage: "text.bubble")
                 Label("Details it looks up to help: job titles and times, client names and addresses, invoice numbers and amounts, team member names", systemImage: "list.bullet.rectangle")
-                Text("These are sent to Anthropic, which writes the reply: straight from this device if you saved your own Anthropic key, otherwise through your server or the Ridgeline Ops assistant server, which pass them on and keep none of it. Client phone numbers and email addresses are never sent, and the app never sends anything to a client until you tap Send.")
+                Text("These are sent to Anthropic, which writes the reply, through your server or the Ridgeline Ops assistant server, which pass them on and keep none of it. Client phone numbers and email addresses are never sent, and the app never sends anything to a client until you tap Send.")
                     .font(.callout).foregroundStyle(.secondary)
                 Text("You can turn the assistant off at any time from the menu in this screen.").font(.callout).foregroundStyle(.secondary)
                 Button { model.grantAssistantConsent() } label: {
@@ -268,9 +269,8 @@ private struct SetupCard: View {
                 IconTile(icon: "sparkles", tint: Look.sparkle, size: 64)
                 Text("Turn on the assistant").font(.title3.bold())
                 if model.data.can(.manageSettings) {
-                    Text("Paste your Anthropic API key and the assistant works right away.")
+                    Text("The assistant is not available in this version of the app. Update the app from the App Store. If you run your own Ridgeline server, check its address and token in Settings.")
                         .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    Card { AssistantKeyCard() }
                 } else {
                     Text("Ask the business owner to turn on the assistant in Settings.")
                         .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)

@@ -49,9 +49,6 @@ struct SettingsView: View {
                 drivingAndServer
                 costsAndFees
                 dataAndPlan
-                if model.data.can(.manageSettings) {
-                    CardGroup(title: "Assistant (advanced)", footer: "Optional. Most people leave this empty.") { AssistantKeyCard() }
-                }
             }
             .onChange(of: model.data) {
                 // Files prepared earlier no longer match the data once it changes.

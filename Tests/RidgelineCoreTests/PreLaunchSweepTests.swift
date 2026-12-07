@@ -40,8 +40,8 @@ final class PreLaunchSweepTests: XCTestCase {
 
     func testThePrivacyTextSaysWhatTheAppReallyDoes() {
         let p = LegalText.privacy
-        // Each way the assistant can reach Anthropic, and what the built-in server keeps.
-        for fact in ["your own Anthropic key", "through your own server", "Ridgeline Ops assistant server", "does not store it",
+        // Each way the assistant can reach Anthropic, what the built-in server keeps, and how it applies the plan's AI allowance.
+        for fact in ["through your own server", "Ridgeline Ops assistant server", "does not store it", "App Store subscription receipt", "signed by Apple",
                      "Client phone numbers and email addresses are not sent",
                      // Things that stay on the device.
                      "expenses and receipt photos", "Contacts you pick", "never reads the rest of your address book", "notifications made on your device",
@@ -50,6 +50,7 @@ final class PreLaunchSweepTests: XCTestCase {
                      "Delete my account and data", "hosted by Supabase", "one-way hashes"] {
             XCTAssertTrue(p.contains(fact), fact)
         }
+        XCTAssertFalse(p.contains("Anthropic key"))                                                     // people cannot paste their own key any more
         XCTAssertFalse(p.contains("\\")); XCTAssertFalse(p.contains("`"))                                 // the server shows the same text from JavaScript
         for step in ["Subscriptions", "Restore purchases", "Delete my account and data"] { XCTAssertTrue(LegalText.support.contains(step), step) }
         XCTAssertEqual(StoreProducts.termsURL, "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")

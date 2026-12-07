@@ -138,14 +138,23 @@ public struct ServerAssistantTransport: AssistantTransport {
     public let baseURL: URL
     public let token: String
     public let client: HTTPClient
-    /// Sent with the app's built-in token so each phone gets its own allowance on the shared server.
+    /// Sent with the app's built-in token: a random id for this phone, used when there is no business key.
     public let deviceID: String?
+    /// The business key (owner devices) or crew key (employees' phones) from the client tracker, so every phone of one
+    /// business shares that business's monthly allowance. Only sent to the same server the key belongs to.
+    public let businessKey: String?
+    /// The App Store's signed transaction (JWS) for the plan this Apple ID pays for. The server checks Apple's signature
+    /// and gives the business its plan's allowance. Nil on a free trial and on crew phones.
+    public let planProof: String?
 
-    public init(baseURL: URL, token: String, client: HTTPClient = URLSessionHTTPClient(), deviceID: String? = nil) {
+    public init(baseURL: URL, token: String, client: HTTPClient = URLSessionHTTPClient(), deviceID: String? = nil,
+                businessKey: String? = nil, planProof: String? = nil) {
         self.baseURL = baseURL
         self.token = token
         self.client = client
         self.deviceID = deviceID
+        self.businessKey = businessKey
+        self.planProof = planProof
     }
 
     private func request(_ method: String, _ path: String, body: Data? = nil) -> URLRequest {
@@ -154,6 +163,8 @@ public struct ServerAssistantTransport: AssistantTransport {
         r.timeoutInterval = method == "GET" ? 20 : 200    // a thoughtful answer can take a while; the server gives up before this
         r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         if let deviceID { r.setValue(deviceID, forHTTPHeaderField: "X-Ridgeline-Device") }
+        if let businessKey, !businessKey.isEmpty { r.setValue(businessKey, forHTTPHeaderField: "X-Ridgeline-Business") }
+        if let planProof, !planProof.isEmpty { r.setValue(planProof, forHTTPHeaderField: "X-Ridgeline-Plan") }
         if let body {
             r.httpBody = body
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -202,10 +213,24 @@ public struct ServerAssistantTransport: AssistantTransport {
         }
     }
 
-    /// Whether the server's assistant is on, and how much of this month's allowance is used (a percent, never dollars).
-    public func status() async throws -> (enabled: Bool, usedPercent: Int) {
+    /// Whether the server's assistant is on, how much of this month's allowance is used (a percent, never dollars), and,
+    /// for a business, which plan the allowance comes from ("solo", "pro", "max" or "trial").
+    public func status() async throws -> (enabled: Bool, usedPercent: Int, plan: String?) {
         let (data, code) = try await client.send(request("GET", "v1/ai/status"))
         guard code == 200, let json = try? JSONDecoder().decode(JSONValue.self, from: data) else { throw AssistantError.unreadable }
-        return (json["enabled"]?.bool ?? false, json["usedPercent"]?.int ?? 0)
+        return (json["enabled"]?.bool ?? false, json["usedPercent"]?.int ?? 0, json["plan"]?.string)
+    }
+}
+
+/// Plain words for how much of this month's assistant allowance is left.
+public enum AssistantAllowance {
+    /// "About 70% of this month's AI left", rounded to the nearest 10% (never 0% while some is left, never 100% once some is used).
+    public static func leftText(usedPercent: Int) -> String {
+        let used = min(max(usedPercent, 0), 100)
+        if used >= 100 { return "This month's AI allowance is used up." }
+        if used == 0 { return "All of this month's AI allowance is left." }
+        let left = 100 - used
+        let rounded = min(max(Int((Double(left) / 10).rounded()) * 10, 10), 90)
+        return "About \(rounded)% of this month's AI left"
     }
 }

@@ -14,6 +14,9 @@ final class PurchaseStore {
     var message: String?
     /// Called with the best plan Apple says is active, or nil when there is none.
     var onEntitlement: ((PlanTier?) -> Void)?
+    /// Apple's signed transaction (JWS) for that plan. Sent with assistant questions so the assistant server can check Apple's
+    /// signature and give the business its plan's AI allowance. Kept in memory only, never in the data file.
+    private(set) var entitlementJWS: String?
     private var listener: Task<Void, Never>?
 
     var isAvailable: Bool { !products.isEmpty }
@@ -83,10 +86,12 @@ final class PurchaseStore {
     @discardableResult
     func refreshEntitlements() async -> PlanTier? {
         var best: PlanTier?
+        var proof: String?
         for await result in StoreKit.Transaction.currentEntitlements {
             guard case .verified(let t) = result, t.revocationDate == nil, let plan = StoreProducts.plan(for: t.productID) else { continue }
-            if best.map({ plan.tier > $0 }) ?? true { best = plan.tier }
+            if best.map({ plan.tier > $0 }) ?? true { best = plan.tier; proof = result.jwsRepresentation }
         }
+        entitlementJWS = proof
         onEntitlement?(best)
         return best
     }

@@ -130,7 +130,7 @@ enum ScreenshotMode {
         model.data = d
         if shot == "weather" { model.useSampleWeather() }   // AppModel+Weather.swift: a storm day, never fetched
         if shot == "assistant" {
-            model.ownAssistantKeySet = true
+            model.screenshotAssistantReady = true
             model.assistantLines = [
                 AssistantLine(kind: .user, text: "What's on for today?"),
                 AssistantLine(kind: .assistant, text: "You have 4 jobs today. Plow and salt at Lakeside Clinic is done. Next is Plow driveway at Oak Ridge HOA at 8:15 AM, then Pat Miller at 9:00 and Sam's Auto at 10:30."),

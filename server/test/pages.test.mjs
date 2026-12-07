@@ -85,7 +85,7 @@ test('the privacy page shows every line of the policy, and the policy is word fo
   const { sections } = privacySections();
   assert.deepEqual(sections.map((x) => x.heading), ['What stays on your device', 'What leaves your device, and why', 'What we do not do', 'Your choices and deleting your data', 'Children', 'Changes']);
   // What the app really does today must be in it.
-  for (const fact of ['your own Anthropic key', 'Ridgeline Ops assistant server', 'does not store it', 'Contacts you pick', 'notifications made on your device',
+  for (const fact of ['App Store subscription receipt', 'signed by Apple', 'Ridgeline Ops assistant server', 'does not store it', 'Contacts you pick', 'notifications made on your device',
     'expenses and receipt photos', 'Client phone numbers and email addresses are not sent', 'We do not sell your data', 'Delete my account and data']) assert.ok(PRIVACY.includes(fact), fact);
 
   const file = new URL('../../Sources/RidgelineCore/LegalText.swift', import.meta.url);

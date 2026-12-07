@@ -972,6 +972,12 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
         return sendJson(res, 500, { error: 'Internal error' });
       }
     },
+    /** The business a business key or crew key belongs to (its id), or null. For the assistant's per-business allowance (app.mjs). */
+    companyForKey(key) {
+      if (typeof key !== 'string' || !key || key.length > 200) return null;
+      const hit = keyIndex.get(digest(key).toString('hex'));
+      return hit && state.companies[hit.id] ? hit.id : null;
+    },
     /** For tests. */
     _state: () => state,
   };

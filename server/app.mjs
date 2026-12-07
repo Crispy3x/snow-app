@@ -8,7 +8,8 @@ import { createSite, loadSiteConfig } from './site.mjs';
 export function createFullServer(routingConfig, portalConfig, deps = {}, aiConfig = loadAiConfig()) {
   const routing = createHandler(routingConfig, deps.routing || {});
   const portal = createPortal(portalConfig, deps.portal || {});
-  const ai = createAi(aiConfig, deps.ai || {});
+  // The assistant's allowance is per business: it asks the tracker which business a business key or crew key belongs to.
+  const ai = createAi(aiConfig, { companyForKey: (key) => portal.companyForKey(key), ...(deps.ai || {}) });
   const site = createSite(deps.site || loadSiteConfig());
   const server = http.createServer((req, res) => {
     if (site.matches(req.url)) { site.handle(req, res); return; }

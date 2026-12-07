@@ -28,8 +28,8 @@ public final class AppModel {
     /// again for a few minutes after a failure.
     @ObservationIgnored var hostedRegistration: Task<Void, Never>?
     @ObservationIgnored var hostedRegistrationFailedAt: Date?
-    /// True when the owner pasted their own Anthropic key, so the assistant works without a server.
-    public var ownAssistantKeySet = false
+    /// Screenshots only (ScreenshotMode.swift): shows the assistant as ready on a device with no assistant server.
+    public var screenshotAssistantReady = false
     /// A short message about something that just happened (for example an invoice was created). The user can dismiss it.
     public var notice: String?
     /// True while the owner is looking at the app as an employee would see it.
@@ -104,6 +104,7 @@ public final class AppModel {
         self.loadNotice = recovery?.notice
         self.savingBlocked = !(recovery?.safeToSave ?? true)
         refreshServerFlag()
+        forgetPastedAssistantKey()          // the paste-your-own-Anthropic-key option is gone; an old saved key is deleted, never used
         if let run = data.activeStormRun { stormName = run.stormName }   // keep logging under the storm in progress after a restart
         // Every site gets its private page link up front, so a link in a message always matches a saved one.
         let before = data.portalLinks.count
@@ -377,7 +378,6 @@ public final class AppModel {
         KeychainStore.save("", for: Self.routingTokenKey)
         KeychainStore.save("", for: Self.assistantKeyKey)
         KeychainStore.save("", for: Self.portalCompanyKeyKey)
-        ownAssistantKeySet = false
         #endif
         #if canImport(MapKit)
         appleETA.clear()
@@ -407,9 +407,6 @@ public final class AppModel {
         portalIsHosted = connection.isHosted
         if case .ownServer = connection { ownServerConfigured = true } else { ownServerConfigured = false }
         if case .hosted(_, let company) = connection { hostedCompanyID = company.companyID } else { hostedCompanyID = nil }
-        #if canImport(Security)
-        ownAssistantKeySet = !(KeychainStore.load(Self.assistantKeyKey) ?? "").isEmpty
-        #endif
     }
 
     /// The client for the owner's own server, or for the Ridgeline Ops server with this business's key. Nil when there
@@ -621,6 +618,7 @@ public final class AppModel {
     // MARK: routing server
 
     public static let routingTokenKey = "routingToken"
+    /// Where older versions kept an Anthropic key the owner pasted. Only read to delete it (`forgetPastedAssistantKey`).
     public static let assistantKeyKey = "anthropicAPIKey"
     public static let assistantDeviceKey = "assistantDeviceID"
 

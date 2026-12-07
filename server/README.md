@@ -98,7 +98,7 @@ Privacy: the server never stores phone numbers, email addresses or customer name
 ```
 cd server && npm test
 ```
-`node --test test/*.test.mjs` runs the test files against stand-ins for Google, the email provider and Claude (no real key, no real calls): routing (`server.test.mjs`), client pages and email (`portal.test.mjs`), the assistant (`ai.test.mjs`) the public pages plus the pre-launch fixes (`pages.test.mjs`) the website widget (`embed.test.mjs`), its email sign-in (`lookup.test.mjs`), the live arrival times from crew phones (`eta.test.mjs`) and one hosted server for many businesses (`companies.test.mjs`). Two of them also read the app's Swift sources when the whole repository is there, to check that the privacy policy and the assistant's house rules are word for word the same in the app and on the server.
+`node --test test/*.test.mjs` runs the test files against stand-ins for Google, the email provider and Claude (no real key, no real calls): routing (`server.test.mjs`), client pages and email (`portal.test.mjs`), the assistant (`ai.test.mjs`) and its per-business allowance with App Store receipts checked against a throwaway certificate chain (`ai-plans.test.mjs`), the public pages plus the pre-launch fixes (`pages.test.mjs`) the website widget (`embed.test.mjs`), its email sign-in (`lookup.test.mjs`), the live arrival times from crew phones (`eta.test.mjs`) and one hosted server for many businesses (`companies.test.mjs`). Two of them also read the app's Swift sources when the whole repository is there, to check that the privacy policy and the assistant's house rules are word for word the same in the app and on the server.
 
 ## Before you rely on it
 - **Not run against real Google yet.** The request and response shapes follow Google's documented Routes API, but they have only been exercised against a stand-in. Test with a real key and a small matrix first.
@@ -141,6 +141,32 @@ The policy text lives in `legal.mjs` (`PRIVACY`) and in the app (`Sources/Ridgel
 ### The assistant
 Set `ANTHROPIC_API_KEY` to switch it on. Without it the app uses the assistant built into the app if there is one, and otherwise shows that the assistant is not set up.
 
+**What it may cost: an allowance per business.** The server's Anthropic key pays for everyone's assistant, so each business may use
+at most `AI_BUDGET_PERCENT` (15%) of what its plan costs per month, shared by all of its phones (the owner's devices and every crew
+phone), starting again on the 1st of each month (UTC):
+
+| Plan | Monthly price | Allowance | Yearly price | Allowance (a twelfth of the price) |
+|---|---|---|---|---|
+| Solo | $29.99 | $4.50 | $299.99 | $3.75 |
+| Pro | $64.99 | $9.75 | $649.99 | $8.12 |
+| Max | $149.99 | $22.50 | $1,499.99 | $18.75 |
+| No plan (free trial) | | `AI_TRIAL_BUDGET_USD` ($1) | | |
+
+- *Which business:* with the built-in token (`AI_APP_TOKENS`) the app also sends `X-Ridgeline-Business`: the business key (owner
+  devices) or the crew key (employees' phones) it already has for the client tracker. The server looks it up in the tracker's key
+  hashes (`portal.companyForKey`, wired in `app.mjs`) and keeps spend under the business id, never the key. A phone with no tracker
+  key yet (or a revoked crew key) falls back to its own `AI_APP_DEVICE_BUDGET_USD`, by the device id. The daily request cap stays per phone.
+- *Which plan:* the owner's phone sends `X-Ridgeline-Plan`: the StoreKit 2 signed transaction of its current plan
+  (`jwsRepresentation`). The server checks it the way Apple describes: the `x5c` chain leaf -> intermediate verifies up to the
+  Apple Root CA - G3 built into `ai.mjs` (with Apple's marker extensions, every certificate in date), the leaf's key signs the JWS
+  (ES256), and the transaction is for `com.supperwise.app`, for one of its plans (`com.supperwise.app.<solo|pro|max>.<monthly|annual>`),
+  not expired and not revoked. Each receipt is checked at most once an hour. The plan is kept for the business (in `AI_USAGE_FILE`)
+  until the transaction expires, and at most 31 days after the last check, so crew phones, which have no purchase of their own, get
+  it too. One subscription pays for one business: the same purchase sent for another business moves the plan there.
+- When the allowance is used up the app shows "Your plan's AI allowance for this month is used up. It resets on <date>."
+  `GET /v1/ai/status` answers `usedPercent`, and for a business also `plan` (`solo`, `pro`, `max` or `trial`) and `resetsOn`.
+- `AI_APP_MONTHLY_CAP_USD` stays a ceiling for everything together, whatever the plans add up to.
+
 How a chat stays working (read this before changing `ai.mjs` or the app's `AssistantRunner`):
 - Claude ties its thinking to the conversation so far. If the system prompt, the tool list or any earlier message is different from when it last answered, it answers 400. So the house rules and tool list are the same for a whole chat, the current time travels in front of each question (never in the system prompt), and neither the app nor this server edits earlier messages. If Claude still refuses a chat for that reason, the app sends it once more without the old thinking blocks; for any other refusal it starts a fresh chat by itself.
 - One answer has room for thinking, the words and a tool call (`AI_MAX_TOKENS`, default 16000). 4096 was too little: answers were cut off and dropped.
@@ -154,15 +180,17 @@ How a chat stays working (read this before changing `ai.mjs` or the app's `Assis
 | `AI_MAX_TOKENS` | 16000 | Room for one answer (thinking, words and a tool call together), at most 20000. Leave it unset. Below about 8000, answers get cut off; the server warns at start. |
 | `AI_MAX_MESSAGES` | 120 | Most messages in one chat. The app starts a fresh chat by itself well before this. |
 | `AI_MAX_BODY_BYTES` | 400000 | Largest request. A chat that reaches it gets "too long" and the app starts a fresh one. |
-| `AI_PLANS` | none | JSON that says what each customer pays, for the spending limit: `{"<owner token>": {"plan": "pro", "crews": 2, "billing": "monthly"}}`. The app cannot change it. |
-| `AI_BUDGET_PERCENT` | 10 | The most a customer's assistant use may cost, as a percent of what they pay after Apple's cut. |
+| `AI_BUDGET_PERCENT` | 15 | The most a business's assistant use may cost per month, as a percent of what its App Store plan costs per month (a yearly plan counts as a twelfth of its price). For `AI_PLANS` tokens it is a percent of what is left after Apple's cut. |
+| `AI_PLAN_PRICES` | built in | JSON to override the plan prices the allowance is worked out from, if App Store prices change: `{"pro": {"monthly": 64.99, "annual": 649.99}}`. Built in: Solo 29.99 / 299.99, Pro 64.99 / 649.99, Max 149.99 / 1499.99 (the app's `Pricing.swift`). |
+| `AI_REQUIRE_PRODUCTION` | off | `1` accepts only real App Store purchases. Off, Sandbox purchases (TestFlight) count too. |
+| `AI_PLANS` | none | For self-hosters: JSON that says what each owner token's customer pays: `{"<owner token>": {"plan": "pro", "crews": 2, "billing": "monthly"}}`. The app cannot change it. |
 | `APPLE_FEE_PERCENT` | 30 | Apple's cut. Use 15 if you are in the App Store Small Business Program. |
 | `AI_APP_TOKENS` | (empty) | Tokens built into the app (GitHub secret `RIDGELINE_AI_APP_TOKEN`) so the assistant works with no setup. They reach only the assistant, never client pages or email. The app must send a device id. |
-| `AI_APP_DEVICE_BUDGET_USD` | 1 | Monthly allowance per phone using a built-in token, in dollars. |
-| `AI_APP_MONTHLY_CAP_USD` | 25 | Hard monthly ceiling for all built-in-token use together, in dollars. 0 means none. |
-| `AI_TRIAL_BUDGET_USD` | 0.50 | Monthly allowance for a token with no paid plan listed (free trials). Set 0 to switch the assistant off for them. |
-| `AI_USAGE_FILE` | none | Keeps each customer's spend across restarts. Set it, or a restart resets the limit. |
-| `AI_DAILY_MESSAGE_CAP` | 400 | Requests per customer per day. One question is one request per tool step, up to 8. |
+| `AI_APP_DEVICE_BUDGET_USD` | 1 | Monthly allowance per phone using a built-in token that sends no business key (the client tracker is not set up on it), in dollars. |
+| `AI_APP_MONTHLY_CAP_USD` | 25 | Hard monthly ceiling for all built-in-token use together (every business and phone), in dollars. 0 means none. |
+| `AI_TRIAL_BUDGET_USD` | 1 | Monthly allowance for a business with no proven plan (free trial, or a receipt that did not check out), and for an owner token with no plan in `AI_PLANS`. Set 0 to switch the assistant off for them. |
+| `AI_USAGE_FILE` | none | Keeps each business's spend, and the plan its receipt proved, across restarts. Set it, or a restart resets the limit. |
+| `AI_DAILY_MESSAGE_CAP` | 400 | Requests per phone (or owner token) per day. One question is one request per tool step, up to 8. |
 | `AI_RATE_LIMIT_PER_MIN` | 60 | Requests per minute per connection (one question is up to 8, plus a status check). |
 | `AI_PRICE_IN_PER_MTOK`, `AI_PRICE_OUT_PER_MTOK` | built in | Override Claude's prices (dollars per million tokens) if they change. The built-in table is from 2026-11-03. |
 

@@ -110,7 +110,37 @@ extension AppModel {
 
     func builtInAssistantTransport() -> ServerAssistantTransport? {
         guard let b = Self.builtInAssistant else { return nil }
-        return ServerAssistantTransport(baseURL: b.url, token: b.token, deviceID: assistantDeviceID())
+        return ServerAssistantTransport(baseURL: b.url, token: b.token, deviceID: assistantDeviceID(),
+                                        businessKey: assistantBusinessKey(for: b.url), planProof: assistantPlanProof)
+    }
+
+    /// The business key (the owner's devices) or crew key (team members' phones) the client tracker already holds, when it
+    /// belongs to the same server as the assistant. Every phone of the business then shares the business's monthly allowance.
+    func assistantBusinessKey(for server: URL) -> String? {
+        switch portalConnection() {
+        case .hosted(let url, let company), .hostedCrew(let url, let company):
+            guard let host = url.host?.lowercased(), host == server.host?.lowercased() else { return nil }
+            return company.key
+        default:
+            return nil
+        }
+    }
+
+    /// Apple's signed transaction for the plan this Apple ID pays for (PurchaseStore), so the assistant server can check it
+    /// and apply the plan's AI allowance. Nil on a free trial, on crew phones, and where there is no App Store.
+    var assistantPlanProof: String? {
+        #if canImport(CoreLocation) && canImport(StoreKit)
+        return purchases.entitlementJWS
+        #else
+        return nil
+        #endif
+    }
+
+    /// Older versions let the owner paste their own Anthropic key. It is no longer used, so it is deleted from the Keychain at launch.
+    func forgetPastedAssistantKey() {
+        #if canImport(Security)
+        if let old = KeychainStore.load(Self.assistantKeyKey), !old.isEmpty { _ = KeychainStore.save("", for: Self.assistantKeyKey) }
+        #endif
     }
 
     /// True once the owner's own server has said its assistant is not switched on (a server set up only for client
@@ -119,11 +149,8 @@ extension AppModel {
     /// Who the chat on screen belongs to, so it is never shown to the next person who signs in on this device.
     private static var assistantChatPerson: String?
 
-    /// Order: the owner's own Anthropic key (chosen on purpose), then the owner's own server, then the one built into the app.
+    /// Order: the owner's own server, then the one built into the app.
     func assistantTransport() -> AssistantTransport? {
-        #if canImport(Security)
-        if let key = KeychainStore.load(Self.assistantKeyKey), !key.isEmpty { return DirectAssistantTransport(apiKey: key) }
-        #endif
         if Self.ownServerHasNoAssistant, let builtIn = builtInAssistantTransport() { return builtIn }
         return serverAssistantTransport() ?? builtInAssistantTransport()
     }
@@ -138,36 +165,7 @@ extension AppModel {
     }
 
     /// Whether the assistant can answer on this device.
-    var assistantReady: Bool { ownAssistantKeySet || ownServerConfigured || Self.builtInAssistant != nil }
-
-    /// Saves or clears the owner's own Anthropic key in the Keychain. Returns a note for the screen.
-    @discardableResult
-    func saveAssistantKey(_ raw: String) -> String {
-        let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        #if canImport(Security)
-        if key.isEmpty {
-            _ = KeychainStore.save("", for: Self.assistantKeyKey)
-            refreshServerFlag()
-            return ownServerConfigured ? "Removed. The assistant uses your server now." : "Removed."
-        }
-        guard DirectAssistantTransport.looksLikeKey(key) else { return "That doesn't look like an Anthropic key. It starts with sk-ant-." }
-        guard KeychainStore.save(key, for: Self.assistantKeyKey) else { return "Could not save the key on this device." }
-        refreshServerFlag()
-        return "Saved. The assistant is on."
-        #else
-        return "Keys can't be saved on this device."
-        #endif
-    }
-
-    /// Sends a tiny test question to check the key works.
-    func testAssistantKey() async -> String {
-        guard let t = assistantTransport() else { return "No key or server set." }
-        do {
-            let reply = try await t.send(messages: [.user("Reply with the single word: ready")], tools: [], context: "")
-            return reply.text.isEmpty ? "Connected." : "Connected. Claude says: \(reply.text.prefix(60))"
-        } catch let e as AssistantError { return Self.describe(e) }
-        catch { return "Could not reach Claude. Check your connection." }
-    }
+    var assistantReady: Bool { ownServerConfigured || Self.builtInAssistant != nil || screenshotAssistantReady }
 
     public func grantAssistantConsent() { edit { $0.grantAssistantConsent(now: Date()) } }
 
@@ -182,7 +180,6 @@ extension AppModel {
     }
 
     public func refreshAssistantStatus() async {
-        guard !ownAssistantKeySet else { return }
         if Self.ownServerHasNoAssistant, let own = serverAssistantTransport(), let s = try? await own.status(), s.enabled {
             Self.ownServerHasNoAssistant = false          // the owner has since added the key on their server
         }
@@ -197,7 +194,7 @@ extension AppModel {
         guard !question.isEmpty, !assistantBusy, data.assistantConsented else { return }
         keepAssistantChatPrivate()
         guard let transport = assistantTransport() else {
-            assistantLines.append(AssistantLine(kind: .problem, text: "Add your Anthropic key in Settings, Assistant, to use the assistant."))
+            assistantLines.append(AssistantLine(kind: .problem, text: "The assistant is not available in this version of the app. Update the app, or check your server in Settings."))
             return
         }
         if !again { assistantLines.append(AssistantLine(kind: .user, text: question)) }
@@ -264,7 +261,7 @@ extension AppModel {
         case .notSignedIn, .notAllowed:
             return "The assistant server did not accept this app's access token. If you use your own server, check the token in Settings. Otherwise update the app."
         case .notSwitchedOn:
-            return "The assistant is not switched on for your server yet (it has no Anthropic key). Add the key on the server, or paste your own key in Settings, Assistant."
+            return "The assistant is not switched on for your server yet. Set ANTHROPIC_API_KEY on the server, or clear the server in Settings to use the assistant built into the app."
         case .limit(let m), .busy(let m), .server(let m), .network(let m): return m
         case .unreadable: return "The assistant's answer could not be read. Try again."
         case .tooLong: return "This chat is too long to continue. Tap the new-chat button at the top and ask again."
