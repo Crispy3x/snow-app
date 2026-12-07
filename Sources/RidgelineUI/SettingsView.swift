@@ -142,10 +142,18 @@ struct SettingsView: View {
                                   help: "Leave empty to hide Cash App.", keyPath: \.cashAppLink)
             }
         }
+        CardGroup(title: "Appearance",
+                  footer: "Match my device follows the iPhone's Light and Dark setting, including automatic sunset switching.") {
+            Toggle("Match my device",
+                   isOn: binding({ model.data.profile.appearance == "system" },
+                                 { model.data.profile.appearance = $0 ? "system" : "dark" }))
+            if model.data.profile.appearance != "system" {
+                Toggle("Dark mode",
+                       isOn: binding({ model.data.profile.appearance != "light" },
+                                     { model.data.profile.appearance = $0 ? "dark" : "light" }))
+            }
+        }
         CardGroup(title: "Business") {
-            PillMenu(label: "Appearance",
-                     options: [("dark", "Dark"), ("light", "Light"), ("system", "Match my device")],
-                     selection: binding({ model.data.profile.appearance ?? "dark" }, { model.data.profile.appearance = $0 }))
             PillMenu(label: "Color",
                      options: AppData.accentColors.map { ($0, $0.capitalized) },
                      selection: binding({ model.data.profile.accentColor }, { model.data.profile.accentColor = $0 }))
