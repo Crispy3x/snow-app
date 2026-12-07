@@ -54,6 +54,7 @@ public struct RidgelineRootView: View {
         .localReminders(model)
         .activityChecks(model)                               // ActivityNotifier.swift: client activity and weather notifications
         .teamSync(model)                                     // AppModel+TeamSync.swift: does nothing when team sync is off
+        .whatsNewLaunchCheck(model)                          // WhatsNewView.swift: a new install skips What's New
         .tint(Theme.accent(model.data.profile.accentColor))
         .buttonBorderShape(.capsule)                         // the few system-style buttons match the app's rounded look
         .preferredColorScheme(colorScheme)

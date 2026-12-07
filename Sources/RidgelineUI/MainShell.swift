@@ -185,6 +185,7 @@ struct MainShell: View {
         .driveModeCover(item: $driveShot)
         .sheet(isPresented: $showAssistant) { AssistantView() }
         .activityRouting(openWeather: openWeather)          // ActivityNotifier.swift: a tapped client or weather notification
+        .whatsNewSheet(blocked: !tutorialChecked || showTutorial, open: openWhatsNew)   // WhatsNewView.swift: once after an update
         .onAppear {
             guard !tutorialChecked else { return }
             tutorialChecked = true
@@ -246,6 +247,17 @@ struct MainShell: View {
         showTutorial = false
         tutorialRequired = false
         model.markTutorialSeen(role)
+    }
+
+    /// A What's New card's link (RidgelineCore/ReleaseNotes.swift).
+    private func openWhatsNew(_ destination: ReleaseNote.Destination) {
+        switch destination {
+        case .weather: openWeather()
+        case .routePlanner: screen = nil; showSmartRoute = true
+        case .notificationSettings: screen = .settings
+        case .timeClock: screen = .timeClock
+        case .assistant: showAssistant = true
+        }
     }
 
     /// The Weather screen when there is one, otherwise the storm planner.

@@ -112,6 +112,11 @@ struct SettingsView: View {
                 CardLinkRow(icon: "questionmark.circle", tint: .orange, title: "Support")
             }
             .buttonStyle(.plain)
+            RowDivider()
+            NavigationLink { WhatsNewView(notes: ReleaseNotes.all).circleBack() } label: {   // WhatsNewView.swift
+                CardLinkRow(icon: "party.popper", tint: .pink, title: "What's New", detail: "Every update, newest first")
+            }
+            .buttonStyle(.plain)
         }
     }
 
