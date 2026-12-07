@@ -814,24 +814,22 @@ struct DriveModeView: View {
         let minutes = d.serviceMinutes(for: stop)
         return Card {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(lines.street.isEmpty ? stop.title : lines.street).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.75)
-                        if !second.isEmpty { Text(second).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
-                        HStack(spacing: 4) {
-                            Text(meta.joined(separator: " · ") + " ·")
-                            Image(systemName: "timer").font(.caption.weight(.bold))
-                            Text("\(minutes) min")
-                        }
-                        .font(.subheadline.weight(.semibold)).monospacedDigit()
-                        .foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.8)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Stop \(meta.joined(separator: ", ")), \(minutes) minutes on site")
-                    }
-                    Spacer(minLength: 4)
+                VStack(alignment: .leading, spacing: 3) {
                     Text(here ? "Here now" : etaText(s)).font(.footnote.weight(.semibold))
-                        .foregroundStyle(here ? Color.green : tint).monospacedDigit().multilineTextAlignment(.trailing).lineLimit(2)
+                        .foregroundStyle(here ? Color.green : tint).monospacedDigit().lineLimit(1)
+                    Text(lines.street.isEmpty ? stop.title : lines.street).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.75)
+                    if !second.isEmpty { Text(second).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                    HStack(spacing: 4) {
+                        Text(meta.joined(separator: " · ") + " ·")
+                        Image(systemName: "timer").font(.caption.weight(.bold))
+                        Text("\(minutes) min")
+                    }
+                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.8)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Stop \(meta.joined(separator: ", ")), \(minutes) minutes on site")
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 instructions(s, stop)
                 notes(stop)
                 if let problem {
