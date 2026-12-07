@@ -245,6 +245,84 @@ final class ClockPINTests: XCTestCase {
         let plain = String(decoding: try JSONEncoder().encode(MemberPay(memberID: m.id, hourlyRate: Money(dollars: 20))), as: UTF8.self)
         XCTAssertFalse(plain.contains("pin"))
     }
+
+    // MARK: the owner's own PIN
+
+    func testOwnerPINIsHashedRequiredWithATeamAndOneTapWhenSolo() throws {
+        var d = AppData()
+        var g = PINSeededGenerator(state: 11)
+        XCTAssertFalse(d.ownerNeedsClockPIN)
+        try d.setOwnerClockPIN("4821", iterations: fast, using: &g)
+        let owner = try XCTUnwrap(d.ownerClockPIN)
+        XCTAssertFalse(owner.hash.contains("4821"))
+        XCTAssertTrue(owner.matches("4821"))
+        XCTAssertFalse(owner.matches("4822"))
+        // Solo, nobody else on the clock: still one tap.
+        XCTAssertFalse(d.ownerNeedsClockPIN)
+        d.team = [TeamMember(name: "Dana", role: .crewMember, createdAt: t0)]
+        XCTAssertTrue(d.ownerNeedsClockPIN)
+        // Someone without the time clock, or switched off, does not count.
+        d.team[0].permissions.remove(.useTimeClock)
+        XCTAssertFalse(d.ownerNeedsClockPIN)
+        d.team[0].permissions.insert(.useTimeClock)
+        d.team[0].status = .disabled
+        XCTAssertFalse(d.ownerNeedsClockPIN)
+        // Not saved in the file as the PIN.
+        let json = String(decoding: try JSONEncoder().encode(d), as: UTF8.self)
+        XCTAssertFalse(json.contains("\"4821\""))
+        try d.removeOwnerClockPIN()
+        XCTAssertNil(d.ownerClockPIN)
+    }
+
+    func testOwnerPINLocksAfterFiveWrongTries() throws {
+        var d = AppData()
+        var g = PINSeededGenerator(state: 12)
+        try d.setOwnerClockPIN("4821", iterations: fast, using: &g)
+        XCTAssertEqual(d.checkOwnerClockPIN("1111", now: t0), .wrong(triesLeft: 4))
+        for _ in 0..<3 { _ = d.checkOwnerClockPIN("1111", now: t0) }
+        XCTAssertEqual(d.checkOwnerClockPIN("1111", now: t0), .locked(until: t0 + 300))
+        XCTAssertEqual(d.checkOwnerClockPIN("4821", now: t0 + 299), .locked(until: t0 + 300))
+        XCTAssertEqual(d.checkOwnerClockPIN("4821", now: t0 + 300), .ok)
+        XCTAssertNil(d.ownerClockPIN?.lockout)
+        XCTAssertEqual(AppData().checkOwnerClockPINCopy("4821", now: t0), .noPIN)
+    }
+
+    func testOwnerAndTeamNeverShareAPIN() throws {
+        var d = team()
+        var g = PINSeededGenerator(state: 13)
+        try d.setClockPIN("4821", forMember: d.team[0].id, iterations: fast, using: &g)
+        XCTAssertThrowsError(try d.setOwnerClockPIN("4821", iterations: fast, using: &g)) { XCTAssertEqual($0 as? ClockPINError, .inUse) }
+        try d.setOwnerClockPIN("3907", iterations: fast, using: &g)
+        XCTAssertThrowsError(try d.setClockPIN("3907", forMember: d.team[1].id, iterations: fast, using: &g)) { XCTAssertEqual($0 as? ClockPINError, .inUse) }
+        // The owner can set their own PIN again.
+        XCTAssertNoThrow(try d.setOwnerClockPIN("3907", iterations: fast, using: &g))
+        let random = try d.generateOwnerClockPIN(iterations: fast, using: &g)
+        XCTAssertNotEqual(random, "4821")
+        XCTAssertFalse(ClockPIN.isWeak(random))
+    }
+
+    func testOnlyTheOwnerChangesTheOwnerPIN() {
+        var d = team()
+        d.team[0].role = .manager
+        d.team[0].permissions = TeamRole.manager.defaultPermissions
+        d.session = AppSession(role: .employee, memberID: d.team[0].id, startedAt: t0)
+        var g = PINSeededGenerator(state: 14)
+        XCTAssertThrowsError(try d.setOwnerClockPIN("4821", iterations: fast, using: &g)) { XCTAssertEqual($0 as? OwnerPINError, .ownerOnly) }
+        XCTAssertThrowsError(try d.removeOwnerClockPIN()) { XCTAssertEqual($0 as? OwnerPINError, .ownerOnly) }
+    }
+
+    func testOlderSavedFileHasNoOwnerPINOrDeletedShifts() throws {
+        let d = try JSONDecoder().decode(AppData.self, from: Data(#"{"companyName":"Ridge"}"#.utf8))
+        XCTAssertNil(d.ownerClockPIN)
+        XCTAssertTrue(d.deletedTimeEntries.isEmpty)
+    }
+}
+
+private extension AppData {
+    func checkOwnerClockPINCopy(_ pin: String, now: Date) -> PINCheck {
+        var copy = self
+        return copy.checkOwnerClockPIN(pin, now: now)
+    }
 }
 
 private extension TeamMember {

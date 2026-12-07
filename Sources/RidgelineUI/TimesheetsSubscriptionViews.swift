@@ -10,6 +10,10 @@ struct TimesheetsView: View {
     @State private var period: TimesheetPeriod = .thisWeek
     @State private var from = Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? Date()
     @State private var to = Date()
+    /// Owners and managers tap a shift to fix it (TimesheetEditViews.swift).
+    @State private var editing: TimeEntrySheetTarget?
+
+    private var canEdit: Bool { model.data.canEditTimesheets }
 
     private var interval: DateInterval {
         period.interval(now: Date(), custom: min(from, to)...max(from, to))
@@ -67,15 +71,26 @@ struct TimesheetsView: View {
                                     Text(String(format: "%.1f h", row.hours)).font(.headline)
                                 }
                                 Text(row.rate.map { "\(row.pay.formatted) at \($0.formatted) an hour" } ?? "No hourly pay set").font(.footnote).foregroundStyle(.secondary)
-                                ForEach(report.entries.filter { $0.memberName.lowercased() == row.name.lowercased() }.prefix(8)) { e in
-                                    HStack {
-                                        Text(e.start.formatted(date: .abbreviated, time: .shortened)).font(.footnote)
-                                        Spacer()
-                                        Text(e.end == nil ? "on the clock" : String(format: "%.1f h", e.hours(now: Date()))).font(.footnote).foregroundStyle(.secondary)
+                                ForEach(report.entries.filter { $0.memberName.lowercased() == row.name.lowercased() }.prefix(canEdit ? 60 : 8)) { e in
+                                    Button { editing = .edit(e.id) } label: {
+                                        HStack(spacing: 6) {
+                                            Text(e.start.formatted(date: .abbreviated, time: .shortened)).font(.footnote)
+                                            if e.isEdited { EditedMarker() }
+                                            Spacer()
+                                            Text(e.end == nil ? "on the clock" : String(format: "%.1f h", e.hours(now: Date()))).font(.footnote).foregroundStyle(.secondary)
+                                            if canEdit { Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary) }
+                                        }
+                                        .foregroundStyle(.primary)
+                                        .contentShape(Rectangle())
                                     }
+                                    .buttonStyle(.plain)
+                                    .disabled(!canEdit)
                                 }
                             }
                         }
+                    }
+                    if canEdit {
+                        SecondaryActionButton(title: "Add a missed punch", icon: "plus") { editing = .add }
                     }
                     if model.data.can(.useTimeClock) {   // seeing the team's hours does not by itself allow punching the clock
                         NavigationLink { TimeClockView().environment(\.embeddedInStack, true).circleBack().pageBackground() } label: {
@@ -90,6 +105,7 @@ struct TimesheetsView: View {
         }
         .background(Look.page)
         .navigationTitle("Timesheets")
+        .sheet(item: $editing) { target in TimeEntryEditSheet(target: target) }
     }
 
     private var rangeText: String {

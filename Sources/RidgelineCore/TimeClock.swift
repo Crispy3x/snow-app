@@ -1,11 +1,42 @@
 import Foundation
 
+/// One change to a time entry: who made it, when, why, and what it was before and after. Never removed.
+/// Fields after `oldEnd` came later, so they are optional and older saved files still load.
 public struct TimeAdjustment: Equatable, Codable, Sendable {
     public var by: String
     public var reason: String
     public var at: Date
     public var oldStart: Date
     public var oldEnd: Date?
+    /// Nil on changes saved before this was recorded: those were edits of the times.
+    public var kind: TimeAdjustmentKind?
+    public var newStart: Date?
+    public var newEnd: Date?
+    public var oldSiteID: UUID?
+    public var newSiteID: UUID?
+
+    public init(by: String, reason: String, at: Date, oldStart: Date, oldEnd: Date?, kind: TimeAdjustmentKind? = nil,
+                newStart: Date? = nil, newEnd: Date? = nil, oldSiteID: UUID? = nil, newSiteID: UUID? = nil) {
+        self.by = by
+        self.reason = reason
+        self.at = at
+        self.oldStart = oldStart
+        self.oldEnd = oldEnd
+        self.kind = kind
+        self.newStart = newStart
+        self.newEnd = newEnd
+        self.oldSiteID = oldSiteID
+        self.newSiteID = newSiteID
+    }
+}
+
+public enum TimeAdjustmentKind: String, Codable, Sendable {
+    /// Start, end or job changed.
+    case edited
+    /// A missed punch typed in by an owner or manager.
+    case added
+    /// Taken off the timesheet (kept in `AppData.deletedTimeEntries`).
+    case deleted
 }
 
 /// A shift or a per-job timer. Missed punches can be corrected, but every correction is kept.
@@ -34,7 +65,8 @@ public struct TimeEntry: Identifiable, Equatable, Codable, Sendable {
 
     public func adjusted(newStart: Date, newEnd: Date?, by: String, reason: String, at: Date) -> TimeEntry {
         var copy = self
-        copy.adjustments.append(TimeAdjustment(by: by, reason: reason, at: at, oldStart: start, oldEnd: end))
+        copy.adjustments.append(TimeAdjustment(by: by, reason: reason, at: at, oldStart: start, oldEnd: end, kind: .edited,
+                                               newStart: newStart, newEnd: newEnd, oldSiteID: siteID, newSiteID: siteID))
         copy.start = newStart
         copy.end = newEnd
         return copy

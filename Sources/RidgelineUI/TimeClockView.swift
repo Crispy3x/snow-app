@@ -6,8 +6,8 @@ import RidgelineCore
 ///
 /// - On the owner's phone (also used as a shared crew phone): pick a name, type that person's PIN, then clock in or out.
 ///   The phone goes back to the name list after each punch, so the next person can use it.
-/// - The owner taps their own name and needs no PIN: the phone is already signed in as them. With nobody else on the
-///   team (Solo plan), the owner's clock is shown straight away.
+/// - The owner taps their own name and types their own PIN, if they set one in Team. Without one, or with nobody else who
+///   can use the clock (Solo plan), the owner clocks in with one tap.
 /// - A signed-in employee sees only their own name. If the owner set their PIN on this phone, they type it too;
 ///   otherwise their own sign-in is enough (a PIN hash only reaches phones that manage the team).
 struct TimeClockView: View {
@@ -17,6 +17,7 @@ struct TimeClockView: View {
     @State private var message: String?
     @State private var picked: Puncher?
     @State private var unlockedID: UUID?
+    @State private var ownerUnlocked = false
     @State private var digits = ""
     @State private var shakes = 0
     @State private var wrongNote: String?
@@ -60,7 +61,7 @@ struct TimeClockView: View {
     /// True once the person has proved who they are on this phone.
     private func unlocked(_ p: Puncher?) -> Bool {
         switch p {
-        case .owner: return true
+        case .owner: return !model.data.ownerNeedsClockPIN || ownerUnlocked
         case .member(let id):
             guard let m = member(p) else { return false }
             if !m.hasClockPIN { return signedInMember?.id == id }   // signed in as themselves
@@ -133,7 +134,7 @@ struct TimeClockView: View {
                 }
                 if q.isEmpty || ownerLabel.lowercased().contains(q) {
                     RowDivider()
-                    nameRow(icon: "crown.fill", title: "\(ownerLabel) (owner)", detail: statusText(clockName(.owner), fallback: "No PIN needed on your phone")) { pick(.owner) }
+                    nameRow(icon: "crown.fill", title: "\(ownerLabel) (owner)", detail: statusText(clockName(.owner), fallback: model.data.ownerNeedsClockPIN ? nil : "No PIN set")) { pick(.owner) }
                 }
             }
         }
@@ -155,6 +156,7 @@ struct TimeClockView: View {
         wrongNote = nil
         digits = ""
         unlockedID = nil
+        ownerUnlocked = false
         siteID = nil
         picked = p
     }
@@ -162,6 +164,7 @@ struct TimeClockView: View {
     private func backToNames() {
         picked = nil
         unlockedID = nil
+        ownerUnlocked = false
         digits = ""
         wrongNote = nil
         search = ""
@@ -176,7 +179,11 @@ struct TimeClockView: View {
     // MARK: 2. PIN
 
     @ViewBuilder private func pinCard(_ p: Puncher) -> some View {
-        if let m = member(p) {
+        if p == .owner, let owner = model.data.ownerClockPIN {
+            keypadCard(title: "Hi, \(clockName(.owner).isEmpty ? "owner" : clockName(.owner))", name: clockName(.owner), lock: owner.lockout) { typed in
+                react(model.checkOwnerClockPIN(typed)) { ownerUnlocked = true }
+            }
+        } else if let m = member(p) {
             if !m.hasClockPIN {
                 CardGroup(title: m.name) {
                     Label("Ask your owner to set your PIN.", systemImage: "lock.circle").font(.title3.weight(.medium))
@@ -186,36 +193,42 @@ struct TimeClockView: View {
                     notYouButton
                 }
             } else {
-                CardGroup(title: "Hi, \(m.name)") {
-                    TimelineView(.periodic(from: Date(), by: 1)) { context in
-                        let lock = m.pinLockout ?? PINLockout()
-                        let locked = lock.isLocked(now: context.date)
-                        VStack(spacing: 18) {
-                            Text(locked ? "PIN locked" : "Enter your PIN").font(.title3.weight(.semibold))
-                            if let open = openEntry(m.name) {
-                                Text("On the clock since \(open.start.formatted(date: .omitted, time: .shortened))").font(.callout).foregroundStyle(.secondary)
-                            }
-                            PINDots(digits: digits, shakes: shakes)
-                            if locked {
-                                Text("Too many wrong tries. Try again in \(Self.clockText(lock.secondsLeft(now: context.date))).")
-                                    .font(.callout).foregroundStyle(.orange).multilineTextAlignment(.center)
-                            } else if let wrongNote {
-                                Text(wrongNote).font(.callout).foregroundStyle(.red).multilineTextAlignment(.center)
-                            }
-                            PINKeypad(digits: $digits, disabled: locked) { typed in check(typed, for: m) }
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    notYouButton
+                keypadCard(title: "Hi, \(m.name)", name: m.name, lock: m.pinLockout) { typed in
+                    react(model.checkClockPIN(typed, forMember: m.id)) { unlockedID = m.id }
                 }
             }
         }
     }
 
-    private func check(_ typed: String, for m: TeamMember) {
-        switch model.checkClockPIN(typed, forMember: m.id) {
+    private func keypadCard(title: String, name: String, lock: PINLockout?, onTyped: @escaping (String) -> Void) -> some View {
+        CardGroup(title: title) {
+            TimelineView(.periodic(from: Date(), by: 1)) { context in
+                let state = lock ?? PINLockout()
+                let locked = state.isLocked(now: context.date)
+                VStack(spacing: 18) {
+                    Text(locked ? "PIN locked" : "Enter your PIN").font(.title3.weight(.semibold))
+                    if let open = openEntry(name) {
+                        Text("On the clock since \(open.start.formatted(date: .omitted, time: .shortened))").font(.callout).foregroundStyle(.secondary)
+                    }
+                    PINDots(digits: digits, shakes: shakes)
+                    if locked {
+                        Text("Too many wrong tries. Try again in \(Self.clockText(state.secondsLeft(now: context.date))).")
+                            .font(.callout).foregroundStyle(.orange).multilineTextAlignment(.center)
+                    } else if let wrongNote {
+                        Text(wrongNote).font(.callout).foregroundStyle(.red).multilineTextAlignment(.center)
+                    }
+                    PINKeypad(digits: $digits, disabled: locked, onComplete: onTyped)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            notYouButton
+        }
+    }
+
+    private func react(_ result: PINCheck, unlock: () -> Void) {
+        switch result {
         case .ok:
-            unlockedID = m.id
+            unlock()
             wrongNote = nil
         case .wrong(let left):
             wrongNote = "Wrong PIN. \(left) \(left == 1 ? "try" : "tries") left."
@@ -271,7 +284,7 @@ struct TimeClockView: View {
         if error != nil { message = nil; return }
         message = "\(name) clocked \(clockIn ? "in" : "out") at \(now.formatted(date: .omitted, time: .shortened))."
         // The next punch needs the PIN again. On the shared phone, go back to the name list for the next person.
-        if case .member = p { unlockedID = nil }
+        if case .member = p { unlockedID = nil } else { ownerUnlocked = false }
         if isOwnerSide && !clockable.isEmpty { backToNames() }
     }
 

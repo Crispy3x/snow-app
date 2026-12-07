@@ -125,10 +125,36 @@ extension TeamMember {
     public var hasClockPIN: Bool { pinHash != nil && pinSalt != nil }
 }
 
+/// The owner's own PIN for the shared time clock. The owner is not a TeamMember, so it lives in AppData, on this phone only.
+public struct OwnerClockPIN: Equatable, Codable, Sendable {
+    public var hash: String
+    public var salt: String
+    public var iterations: Int
+    /// Wrong tries on this phone.
+    public var lockout: PINLockout?
+
+    public init(hash: String, salt: String, iterations: Int, lockout: PINLockout? = nil) {
+        self.hash = hash
+        self.salt = salt
+        self.iterations = iterations
+        self.lockout = lockout
+    }
+
+    public func matches(_ pin: String) -> Bool {
+        ClockPIN.verify(pin, hashHex: hash, saltHex: salt, iterations: iterations)
+    }
+}
+
+/// Owner PIN changes are for the owner alone, not managers.
+public enum OwnerPINError: Error, Equatable {
+    case ownerOnly
+}
+
 extension AppData {
-    /// True when someone on the team other than `except` already has this PIN.
-    public func clockPINInUse(_ pin: String, except memberID: UUID? = nil) -> Bool {
+    /// True when someone on the team other than `except` already has this PIN, or the owner has it (unless `exceptOwner`).
+    public func clockPINInUse(_ pin: String, except memberID: UUID? = nil, exceptOwner: Bool = false) -> Bool {
         guard let p = ClockPIN.normalized(pin) else { return false }
+        if !exceptOwner, let owner = ownerClockPIN, owner.matches(p) { return true }
         return team.contains { m in
             guard m.id != memberID, let h = m.pinHash, let s = m.pinSalt else { return false }
             return ClockPIN.verify(p, hashHex: h, saltHex: s, iterations: m.pinIterations ?? ClockPIN.defaultIterations)
@@ -189,6 +215,69 @@ extension AppData {
         }
         lock.recordFailure(now: now)
         team[i].pinLockout = lock
+        if lock.isLocked(now: now) { return .locked(until: lock.lockedUntil ?? now) }
+        return .wrong(triesLeft: lock.triesLeft(now: now))
+    }
+}
+
+// MARK: - The owner's own PIN
+
+extension AppData {
+    /// With nobody else who can use the clock (Solo plan, no team yet), the owner clocks in with one tap, PIN or not.
+    public var ownerNeedsClockPIN: Bool {
+        ownerClockPIN != nil && team.contains { $0.status != .disabled && $0.permissions.contains(.useTimeClock) }
+    }
+
+    public mutating func setOwnerClockPIN<G: RandomNumberGenerator>(_ pin: String, iterations: Int = ClockPIN.defaultIterations,
+                                                                    using generator: inout G) throws {
+        guard isOwnerSession else { throw OwnerPINError.ownerOnly }
+        guard let p = ClockPIN.normalized(pin) else { throw ClockPINError.notFourDigits }
+        guard !clockPINInUse(p, exceptOwner: true) else { throw ClockPINError.inUse }
+        let salt = PasswordHasher.makeSalt(using: &generator)
+        ownerClockPIN = OwnerClockPIN(hash: PasswordHasher.hex(ClockPIN.hash(p, salt: salt, iterations: iterations)),
+                                      salt: PasswordHasher.hex(salt), iterations: iterations)
+    }
+
+    public mutating func setOwnerClockPIN(_ pin: String) throws {
+        var g = SystemRandomNumberGenerator()
+        try setOwnerClockPIN(pin, using: &g)
+    }
+
+    /// Makes and sets a random owner PIN and returns it once.
+    @discardableResult
+    public mutating func generateOwnerClockPIN<G: RandomNumberGenerator>(iterations: Int = ClockPIN.defaultIterations,
+                                                                         using generator: inout G) throws -> String {
+        guard isOwnerSession else { throw OwnerPINError.ownerOnly }
+        let snapshot = self
+        let pin = ClockPIN.random(using: &generator) { snapshot.clockPINInUse($0, exceptOwner: true) }
+        try setOwnerClockPIN(pin, iterations: iterations, using: &generator)
+        return pin
+    }
+
+    @discardableResult
+    public mutating func generateOwnerClockPIN() throws -> String {
+        var g = SystemRandomNumberGenerator()
+        return try generateOwnerClockPIN(using: &g)
+    }
+
+    public mutating func removeOwnerClockPIN() throws {
+        guard isOwnerSession else { throw OwnerPINError.ownerOnly }
+        ownerClockPIN = nil
+    }
+
+    /// Checks the owner's PIN on the time clock, with the same five-tries lock as everyone else.
+    public mutating func checkOwnerClockPIN(_ pin: String, now: Date) -> PINCheck {
+        guard var owner = ownerClockPIN else { return .noPIN }
+        var lock = owner.lockout ?? PINLockout()
+        if lock.isLocked(now: now) { return .locked(until: lock.lockedUntil ?? now) }
+        if owner.matches(pin) {
+            owner.lockout = nil
+            ownerClockPIN = owner
+            return .ok
+        }
+        lock.recordFailure(now: now)
+        owner.lockout = lock
+        ownerClockPIN = owner
         if lock.isLocked(now: now) { return .locked(until: lock.lockedUntil ?? now) }
         return .wrong(triesLeft: lock.triesLeft(now: now))
     }

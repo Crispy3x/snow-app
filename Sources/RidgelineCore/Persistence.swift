@@ -72,6 +72,10 @@ public struct AppData: Equatable, Codable, Sendable {
     public var notificationSettings = NotificationSettings()
     /// Client activity and weather items already seen, for the Notifications list and so nothing is announced twice.
     public var activity = ActivityState()
+    /// The owner's own time clock PIN, as a salted one-way hash (see ClockPIN.swift). Kept on this phone only, never synced.
+    public var ownerClockPIN: OwnerClockPIN? = nil
+    /// Time entries an owner or manager deleted, kept with who, when and why, so timesheet edits stay auditable (see TimesheetEdits.swift).
+    public var deletedTimeEntries: [TimeEntry] = []
 
     public init() {}
 
@@ -124,6 +128,8 @@ public struct AppData: Equatable, Codable, Sendable {
         portalLookupSalt = try c.decodeIfPresent(String.self, forKey: .portalLookupSalt) ?? ""
         notificationSettings = try c.decodeIfPresent(NotificationSettings.self, forKey: .notificationSettings) ?? NotificationSettings()
         activity = (try? c.decodeIfPresent(ActivityState.self, forKey: .activity)) ?? ActivityState()
+        ownerClockPIN = try? c.decodeIfPresent(OwnerClockPIN.self, forKey: .ownerClockPIN)
+        deletedTimeEntries = (try? c.decodeIfPresent([TimeEntry].self, forKey: .deletedTimeEntries)) ?? []
     }
 }
 

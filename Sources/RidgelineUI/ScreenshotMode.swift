@@ -88,7 +88,7 @@ enum ScreenshotMode {
     }
 
     /// Screens shown on their own, outside the main shell.
-    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "memberPin", "reports", "transactions", "customers", "broadcast", "taxCurrency"]
+    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "memberPin", "timesheetEdit", "reports", "transactions", "customers", "broadcast", "taxCurrency"]
 
     @MainActor static func prepare(_ model: AppModel) {
         guard let shot else { return }
@@ -144,7 +144,8 @@ enum ScreenshotMode {
                                     longitude: AppData.sampleYard.longitude + 0.05, priority: 2, triggerInches: 6))
             }
         }
-        if shot.hasPrefix("timeClock") || shot == "memberPin" { addClockTeam(&d) }
+        if shot.hasPrefix("timeClock") || shot == "memberPin" || shot == "timesheetEdit" { addClockTeam(&d) }
+        if shot == "timesheetEdit" { addEditedShift(&d, today: today) }
         if shot == "reports" { ReportsSample.add(to: &d, now: Date()) }   // ReportsSnapshot.swift: fifteen months of made-up numbers
         if shot == "customers" || shot == "broadcast" || shot == "clients" { addBlastSamples(&d) }   // ClientsPage.swift
         if shot == "transactions" { addLedgerSamples(&d, at: at) }   // TransactionsView.swift
@@ -223,8 +224,21 @@ enum ScreenshotMode {
         d.timeEntries.append(TimeEntry(memberName: dana.name, start: at(-3, 5, 0), end: at(-3, 9, 15)))
     }
 
+    /// Yesterday's shift for Dana, fixed by the owner once (TimesheetEdits.swift), for the timesheet edit picture.
+    static func addEditedShift(_ d: inout AppData, today: Date) {
+        let cal = Calendar.current
+        let day = cal.date(byAdding: .day, value: -1, to: today) ?? today
+        func at(_ h: Int, _ m: Int) -> Date { cal.date(byAdding: .minute, value: h * 60 + m, to: day) ?? day }
+        let entry = TimeEntry(memberName: "Dana Reyes", start: at(6, 58), end: at(19, 40), siteID: d.sites.first?.id)
+        d.timeEntries.append(entry)
+        try? d.editTimeEntry(id: entry.id, start: at(6, 58), end: at(15, 30), siteID: entry.siteID, by: "Owner",
+                             reason: "Forgot to clock out, left at 3:30", now: at(20, 5))
+    }
+
     @MainActor @ViewBuilder static func standaloneView(_ model: AppModel) -> some View {
         switch shot {
+        case "timesheetEdit":
+            if let e = model.data.timeEntries.first(where: { $0.isEdited }) { TimeEntryEditSheet(target: .edit(e.id)) }
         case "timeClockPin": TimeClockView()
         case "memberPin":
             if let m = model.data.team.first { NavigationStack { MemberDetailView(memberID: m.id).pageBackground() } }

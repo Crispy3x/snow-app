@@ -24,6 +24,9 @@ struct TeamView: View {
                         TeamRowCard(icon: "clock", tint: .green, title: "Timesheets", badge: 0, chevron: "chevron.right")
                     }
                     .buttonStyle(.plain)
+                    if model.data.isOwnerSession && !model.previewingEmployee && !model.data.team.isEmpty {
+                        OwnerPINCard()   // TimeClockPINViews.swift: the owner's own clock PIN, owner only
+                    }
                     Button { withAnimation { showInvites.toggle() } } label: {
                         TeamRowCard(icon: "person.badge.plus", tint: Theme.accent(model.data.profile.accentColor), title: "Pending invites", badge: invited.count,
                                     chevron: showInvites ? "chevron.up" : "chevron.down", showZero: true)

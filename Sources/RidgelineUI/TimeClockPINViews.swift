@@ -151,11 +151,56 @@ struct MemberPINCard: View {
     }
 }
 
-/// The owner types a 4-digit PIN for someone. Digits are shown while typing (the owner is choosing it to hand out).
+/// The owner's own PIN, on the Team page. Only the owner sees it (not managers). With it set, nobody else can clock the
+/// owner in or out on the shared phone. Kept on this phone only.
+struct OwnerPINCard: View {
+    @Environment(AppModel.self) private var model
+    @State private var setting = false
+    @State private var confirmRemove = false
+    @State private var shownPIN: String?
+    @State private var problem: String?
+
+    var body: some View {
+        let isSet = model.data.ownerClockPIN != nil
+        CardGroup(title: "Your time clock PIN",
+                  footer: "With a PIN, nobody else can clock you in or out on a shared phone. It stays on this phone. With nobody else on the clock, you still clock in with one tap.") {
+            FactRow(label: "Status", value: isSet ? "PIN set" : "No PIN yet", valueColor: isSet ? .green : .orange)
+            if let shownPIN {
+                RowDivider()
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Your new PIN").font(.title3.weight(.medium))
+                    PINDots(digits: shownPIN, reveal: true)
+                    Text("This is the only time it is shown.").font(.footnote).foregroundStyle(.secondary)
+                    SecondaryActionButton(title: "Done, I've noted it") { self.shownPIN = nil }
+                }
+            } else {
+                RowDivider()
+                SecondaryActionButton(title: isSet ? "Change PIN" : "Set PIN", icon: "circle.grid.3x3.fill") { setting = true }
+                SecondaryActionButton(title: "Make a random PIN", icon: "dice") {
+                    let r = model.generateOwnerClockPIN()
+                    shownPIN = r.pin
+                    problem = r.problem
+                }
+                if isSet {
+                    PrimaryActionButton(title: "Remove PIN", destructive: true) { confirmRemove = true }
+                }
+            }
+            if let problem {
+                Text(problem).font(.footnote).foregroundStyle(.red)
+            }
+        }
+        .sheet(isPresented: $setting) { SetPINSheet(memberID: nil) }
+        .confirmationDialog("Remove your PIN?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Remove PIN", role: .destructive) { problem = model.removeOwnerClockPIN() }
+        } message: { Text("Anyone using this phone could then clock you in or out.") }
+    }
+}
+
+/// The owner types a 4-digit PIN for someone, or for themselves (`memberID` nil). Digits are shown while typing.
 struct SetPINSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let memberID: UUID
+    let memberID: UUID?
     @State private var digits = ""
     @State private var problem: String?
 
@@ -165,7 +210,7 @@ struct SetPINSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("PIN for \(member?.name ?? "")").font(.title3.weight(.medium)).lineLimit(1)
+                Text(memberID == nil ? "Your PIN" : "PIN for \(member?.name ?? "")").font(.title3.weight(.medium)).lineLimit(1)
                 Spacer()
                 CircleButton(icon: "xmark", label: "Cancel") { dismiss() }
             }
@@ -183,7 +228,7 @@ struct SetPINSheet: View {
                         .onChange(of: digits) { problem = nil }
                 }
                 PrimaryActionButton(title: "Save PIN", icon: "checkmark") {
-                    problem = model.setClockPIN(digits, forMember: memberID)
+                    problem = memberID.map { model.setClockPIN(digits, forMember: $0) } ?? model.setOwnerClockPIN(digits)
                     if problem == nil { dismiss() }
                 }
                 .disabled(!complete)

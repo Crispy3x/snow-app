@@ -77,7 +77,7 @@ jobs:
           }
           SUFFIX=""
           for s in welcome onboarding tutorial home calendar jobs clients tools requests menu fieldWork business profit settings profile subscription paywall \
-                   quotes storm visits timeClock proof team revenue weather assistant route notifications notificationSettings clientDetail invoices invoiceDetail quickInvoice jobEditor jobDetail stormStart addMember timeClockPin memberPin reports whatsNew transactions customers broadcast taxCurrency feedback feedbackPrompt; do
+                   quotes storm visits timeClock proof team revenue weather assistant route notifications notificationSettings clientDetail invoices invoiceDetail quickInvoice jobEditor jobDetail stormStart addMember timeClockPin memberPin timesheetEdit reports whatsNew transactions customers broadcast taxCurrency feedback feedbackPrompt; do
             shoot "$s"
           done
           # Long pages again, half-way down and at the bottom.
