@@ -374,6 +374,17 @@ public struct Currency: Equatable, Hashable, Sendable {
     /// Minor units in one major unit: 100 for cents, 1 for yen.
     public var minorPerMajor: Int { minorUnits == 0 ? 1 : (minorUnits == 3 ? 1000 : 100) }
 
+    /// Reads a typed amount ("150", "1,234.50", "$12.5") into this currency's smallest unit, rounded half up.
+    /// Nil when it is not a number of zero or more.
+    public func parseAmount(_ text: String) -> Int? {
+        var t = text.replacingOccurrences(of: symbol, with: "").replacingOccurrences(of: code, with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        // "1,234.50" -> "1234.50"; a lone comma is a decimal comma ("12,50").
+        if t.contains(".") { t = t.replacingOccurrences(of: ",", with: "") } else { t = t.replacingOccurrences(of: ",", with: ".") }
+        guard !t.isEmpty, let d = Decimal(string: t, locale: Locale(identifier: "en_US_POSIX")), d >= 0 else { return nil }
+        return InvoiceTotals.roundHalfUp(d * Decimal(minorPerMajor))
+    }
+
     /// "1,234.50" with this currency's decimals, no symbol (for exports and the amount fields).
     public func plainAmount(_ minor: Int) -> String {
         let a = abs(minor)

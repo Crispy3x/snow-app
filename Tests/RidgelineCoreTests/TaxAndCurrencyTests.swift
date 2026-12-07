@@ -193,6 +193,21 @@ final class TaxAndCurrencyTests: XCTestCase {
         XCTAssertNil(AppData().profile.taxSettings)
     }
 
+    func testOnboardingSavesSuggestedTaxAndCurrency() throws {
+        var data = AppData()
+        var answers = OnboardingAnswers()
+        answers.businessName = "Ridge Plow"
+        var t = TaxSettings()
+        t.adopt(try XCTUnwrap(TaxSuggestion.suggest(country: "CA", region: "ON")), force: true)
+        t.enabled = true
+        answers.taxSettings = t
+        answers.currencySettings = CurrencySettings(code: "CAD", source: .suggested)
+        try data.finishOnboarding(answers, now: day)
+        XCTAssertEqual(data.taxSettings.rateMillipercent, 13_000)
+        XCTAssertEqual(data.taxSettings.source, .suggested)
+        XCTAssertEqual(data.currency.code, "CAD")
+    }
+
     // MARK: percent text
 
     func testPercentParsingAndText() {
@@ -220,6 +235,12 @@ final class TaxAndCurrencyTests: XCTestCase {
         XCTAssertEqual(Money(cents: 100).formatted(currencyCode: "nope"), "$1.00")
         XCTAssertEqual(Currency.forCode("jpy")?.plainAmount(1_500), "1500")
         XCTAssertEqual(Currency.usd.plainAmount(-1_005), "-10.05")
+        XCTAssertEqual(Currency.usd.parseAmount("$1,234.50"), 123_450)
+        XCTAssertEqual(Currency.usd.parseAmount("12,5"), 1_250)
+        XCTAssertEqual(Currency.usd.parseAmount("150"), 15_000)
+        XCTAssertEqual(Currency.forCode("JPY")?.parseAmount("1500"), 1_500)
+        XCTAssertNil(Currency.usd.parseAmount("-3"))
+        XCTAssertNil(Currency.usd.parseAmount("abc"))
         XCTAssertEqual(Currency.forCode("INR")?.pdfSafe.symbol, "INR")
         XCTAssertEqual(Currency.forCode("GBP")?.pdfSafe.symbol, "£")
     }

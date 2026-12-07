@@ -131,6 +131,9 @@ public struct OnboardingAnswers: Equatable, Sendable {
     public var invoiceAutomation: InvoiceAutomation = .draft
     public var accentColor = "blue"
     public var skippedSteps: [OnboardingStepID] = []
+    /// Tax and currency shown pre-filled from the location suggestion on the Getting paid step. Nil: left as they are.
+    public var taxSettings: TaxSettings?
+    public var currencySettings: CurrencySettings?
 
     public init() {}
 
@@ -162,6 +165,8 @@ extension AppData {
         p.accentColor = Self.accentColors.contains(a.accentColor) ? a.accentColor : "blue"
         p.skippedSteps = a.skippedSteps.map(\.rawValue)
         p.onboardingCompletedAt = now
+        if let t = a.taxSettings { p.taxSettings = t }
+        if let c = a.currencySettings { p.currencySettings = c }
         profile = p
         if let home = a.homeBase { depot = home }
         while crews.count < p.crewCount { crews.append(Crew(name: "Crew \(crews.count + 1)")) }
