@@ -104,6 +104,7 @@ extension AppData {
         serviceRequests.removeAll { siteIDs.contains($0.siteID) }
         jobs.removeAll { $0.customerID == id || ($0.siteID.map(siteIDs.contains) ?? false) }
         quotes.removeAll { $0.customerID == id }
+        pruneSavedRoutes()   // SavedRoutes.swift: the client drops out of saved routes
     }
 }
 

@@ -18,6 +18,10 @@ public struct PendingAction: Identifiable, Equatable, Sendable {
         case sendInvoice(number: String), sendReminders(count: Int), sendSeasonLinks(count: Int)
         /// An answer to a client's request. The client sees it on their page, so it waits for a tap like every other send.
         case answerRequest(id: UUID, accept: Bool, message: String)
+        /// Routes the assistant built (SavedRoutes.swift). Nothing is saved until the person taps Save.
+        case saveRoutes([SavedRouteDraft])
+        /// Drive a saved route now. Drive mode opens only when the person taps Start.
+        case startRoute(id: UUID, name: String)
     }
     public let id: UUID
     public let kind: Kind
@@ -121,6 +125,23 @@ public enum AssistantTools {
                        inputSchema: schema([:])), .editClients),
         (AssistantTool(name: "plan_route", description: "Put one day's jobs in the quickest driving order using Apple Maps drive times. Returns the order and the total driving time.",
                        inputSchema: schema(["date": ("string", "The day as YYYY-MM-DD. Leave out for today.")])), nil),
+        (AssistantTool(name: "build_route", description: "Put together a named saved route, like Crew 1 or Commercial Snow Route, from the clients that match. It is NOT saved: the person sees a preview and taps Save, so never say it was saved. Leave filters out to use all clients.",
+                       inputSchema: schema(["name": ("string", "The route's name, for example Crew 1"),
+                                            "service_type": ("string", "snow, landscaping or any. Default any."),
+                                            "property_type": ("string", "commercial, residential or any. Default any."),
+                                            "max_priority": ("integer", "Only properties at this priority or more important (1 is the most important)."),
+                                            "area": ("string", "Only addresses containing this town, street or ZIP code."),
+                                            "tag": ("string", "Only clients whose notes or property instructions mention this word."),
+                                            "client_names": ("string", "Only these clients, comma separated."),
+                                            "crew": ("string", "Team member names who drive it, comma separated."),
+                                            "optimize": ("boolean", "Put the stops in the quickest driving order. Default true."),
+                                            "split": ("integer", "Split into this many routes (2 to 4), named <name> A, <name> B. Default 1."),
+                                            "replace_existing": ("boolean", "True only if the person agreed to replace a saved route of the same name."),
+                                            "notes": ("string", "Notes for the crew")], required: ["name"])), .editJobs),
+        (AssistantTool(name: "list_routes", description: "List the saved routes with their ids, number of stops, crew and when each was last driven.",
+                       inputSchema: schema([:])), nil),
+        (AssistantTool(name: "start_route", description: "Prepare to drive a saved route in Drive mode. The person must tap Start in the app, so never say it has started.",
+                       inputSchema: schema(["route": ("string", "The saved route's name or id")], required: ["route"])), nil),
         (AssistantTool(name: "get_weather", description: "The latest forecast for the yard: snowfall, low temperature, wind, any weather alerts, and the outlook (plow, salt or mow, and how many sites are over their snow trigger). Says if it has not been loaded.",
                        inputSchema: schema([:])), nil),
     ]
@@ -151,6 +172,9 @@ public enum AssistantTools {
         case "get_revenue": return revenue(call.input, data, now, calendar)
         case "list_requests": return listRequests(data)
         case "bill_finished_jobs": return billFinishedJobs(call.input, &data, now, calendar)   // JobBilling.swift
+        case "build_route": return buildRoute(call.input, data)
+        case "list_routes": return listRoutes(data, calendar)
+        case "start_route": return prepareStartRoute(call.input, data)
         default: return .hostTool                  // plan_route, get_weather, create_invoice, send_reminders, send_season_links, answer_request
         }
     }
@@ -371,6 +395,56 @@ public enum AssistantTools {
                                        detail: "\(inv.total.formatted) due \(DateFormatter.shortDate(inv.dueDate)). Goes to \(message.to).")
             return .needsConfirmation(action, "Prepared invoice \(inv.number) for \(who). It has NOT been sent. The owner must tap Send in the app to confirm. Tell them it is ready and waiting.")
         }
+    }
+}
+
+// MARK: saved routes (SavedRoutes.swift)
+
+extension AssistantTools {
+    /// Builds the route(s) and asks the person to save them. Nothing changes until they tap Save.
+    static func buildRoute(_ input: JSONValue, _ data: AppData) -> ToolOutcome {
+        let request = RouteBuildRequest(json: input)
+        switch RouteBuilder.build(request, data: data) {
+        case .problem(let why): return .error(why)
+        case .drafts(let drafts, let skipped):
+            let names = drafts.map(\.name).joined(separator: " and ")
+            let stops = drafts.reduce(0) { $0 + $1.stopCount }
+            let title = drafts.count == 1 ? "Save the route \(drafts[0].name)?" : "Save \(drafts.count) routes: \(names)?"
+            let detail = drafts.map(RouteBuilder.describe).joined(separator: "\n")
+            let action = PendingAction(kind: .saveRoutes(drafts), title: title, detail: detail)
+            var text = "Built \(names) with \(stops) stop\(stops == 1 ? "" : "s"). It has NOT been saved: the person must tap Save in the app (or Edit to change it first). Tell them it is ready to look over.\n" + detail
+            if drafts.contains(where: { $0.replacesID != nil }) { text += "\nSaving replaces the stops of the saved route with the same name." }
+            if !skipped.isEmpty { text += "\nLeft out: \(skipped.joined(separator: "; "))." }
+            return .needsConfirmation(action, text)
+        }
+    }
+
+    static func listRoutes(_ data: AppData, _ calendar: Calendar) -> ToolOutcome {
+        let routes = data.visibleSavedRoutes
+        if routes.isEmpty { return .text("There are no saved routes yet. build_route can make one.") }
+        let lines = routes.prefix(30).map { r -> String in
+            let count = data.sites(of: r).count
+            let crew = data.crewNames(of: r)
+            let last = r.lastRunAt.map { "last driven \(DateFormatter.shortDate($0))" } ?? "never driven"
+            return "- \(r.name) | \(count) stop\(count == 1 ? "" : "s") | \(r.serviceFilter.title.lowercased())" + (crew.isEmpty ? "" : " | crew: \(crew)") + " | \(last) | id: \(r.id.uuidString)"
+        }
+        return .text(lines.joined(separator: "\n"))
+    }
+
+    static func prepareStartRoute(_ input: JSONValue, _ data: AppData) -> ToolOutcome {
+        let key = (input["route"]?.string ?? "").trimmingCharacters(in: .whitespaces)
+        guard !key.isEmpty else { return .error("Which saved route?") }
+        let routes = data.visibleSavedRoutes
+        let found = UUID(uuidString: key).flatMap { id in routes.first { $0.id == id } }
+            ?? routes.first { SavedRoute.sameName($0.name, key) }
+            ?? routes.filter { $0.name.lowercased().contains(key.lowercased()) }.onlyElement
+        guard let route = found else { return .error("No saved route is called \(key). Use list_routes to see them.") }
+        guard data.canStart(route) else { return .error("This person is not allowed to drive that route. Say so and do not try another way.") }
+        let located = data.sites(of: route).filter { $0.latitude != nil && $0.longitude != nil }.count
+        guard located > 0 else { return .error("\(route.name) has no stops with a map location, so it cannot be driven yet.") }
+        let action = PendingAction(kind: .startRoute(id: route.id, name: route.name), title: "Start \(route.name)?",
+                                   detail: "\(located) stop\(located == 1 ? "" : "s") in Drive mode, in the saved order.")
+        return .needsConfirmation(action, "Prepared \(route.name) (\(located) stops). It has NOT started. The person must tap Start in the app.")
     }
 }
 

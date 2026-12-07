@@ -335,6 +335,7 @@ extension AppData {
         portalLinks.removeAll { $0.siteID == id }
         serviceRequests.removeAll { $0.siteID == id }
         jobs.removeAll { $0.siteID == id }
+        pruneSavedRoutes()   // SavedRoutes.swift: the property drops out of saved routes
     }
 
     /// Saves the standing instructions the crew sees at a property (gate code, where to pile snow).

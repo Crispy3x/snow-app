@@ -25,6 +25,8 @@ import UIKit
 struct DriveRequest: Identifiable, Equatable {
     let id = UUID()
     let day: Date
+    /// A saved route ("Crew 1", SavedRoutes.swift) to drive instead of the day's planned stops.
+    var savedRouteID: UUID? = nil
 }
 
 /// The route in progress, saved on this phone only (each phone drives its own route).
@@ -57,9 +59,9 @@ extension View {
     @ViewBuilder func driveModeCover(item: Binding<DriveRequest?>, onDismiss: (() -> Void)? = nil) -> some View {
         #if canImport(MapKit) && canImport(CoreLocation)
         #if os(iOS)
-        fullScreenCover(item: item, onDismiss: onDismiss) { DriveModeView(day: $0.day) }
+        fullScreenCover(item: item, onDismiss: onDismiss) { DriveModeView(day: $0.day, savedRouteID: $0.savedRouteID) }
         #else
-        sheet(item: item, onDismiss: onDismiss) { DriveModeView(day: $0.day).frame(minWidth: 900, minHeight: 700) }
+        sheet(item: item, onDismiss: onDismiss) { DriveModeView(day: $0.day, savedRouteID: $0.savedRouteID).frame(minWidth: 900, minHeight: 700) }
         #endif
         #else
         self
@@ -512,6 +514,7 @@ struct DriveModeView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     let day: Date
+    var savedRouteID: UUID? = nil
 
     @State private var session: DriveSession?
     @State private var camera: MapCameraPosition = .userLocation(followsHeading: true, fallback: .automatic)
@@ -1041,11 +1044,17 @@ struct DriveModeView: View {
         guard session == nil else { return }
         let now = Date()
         let shot = ScreenshotMode.shot
-        var run = RouteRun(date: day, stops: DriveStops.load(d, day: day), now: now)
-        if shot == nil, var saved = RouteRunStore.load(), !saved.isEnded, saved.day == run.day {
-            saved.addNewStops(run.stops, at: now)   // stops planned after the route started
+        // A saved route (SavedRoutes.swift) drives its own stops in its own order; otherwise the day's planned stops.
+        let route = savedRouteID.flatMap { id in d.savedRoutes.first { $0.id == id } }
+        var run = RouteRun(date: day, stops: route.map { d.routeRunStops(for: $0, on: day) } ?? (savedRouteID == nil ? DriveStops.load(d, day: day) : []),
+                           now: now)
+        run.savedRouteID = savedRouteID
+        run.savedRouteName = route?.name
+        if shot == nil, var saved = RouteRunStore.load(), !saved.isEnded, saved.day == run.day, saved.savedRouteID == savedRouteID {
+            if saved.savedRouteID == nil { saved.addNewStops(run.stops, at: now) }   // stops planned after the route started
             run = saved
         } else {
+            if let id = route?.id, shot == nil { _ = model.edit { $0.markSavedRouteRun(id: id, at: now) } }
             // Check-ins already saved today (automatic check-in, or an earlier drive) carry over.
             for stop in run.stops {
                 guard let jobID = stop.jobID, let check = d.jobs.first(where: { $0.id == jobID })?.checkIn(on: day) else { continue }

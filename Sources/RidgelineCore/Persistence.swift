@@ -76,6 +76,8 @@ public struct AppData: Equatable, Codable, Sendable {
     public var ownerClockPIN: OwnerClockPIN? = nil
     /// Time entries an owner or manager deleted, kept with who, when and why, so timesheet edits stay auditable (see TimesheetEdits.swift).
     public var deletedTimeEntries: [TimeEntry] = []
+    /// Named routes like "Crew 1" (see SavedRoutes.swift). Kept on this device only; not part of team sync yet.
+    public var savedRoutes: [SavedRoute] = []
 
     public init() {}
 
@@ -130,6 +132,7 @@ public struct AppData: Equatable, Codable, Sendable {
         activity = (try? c.decodeIfPresent(ActivityState.self, forKey: .activity)) ?? ActivityState()
         ownerClockPIN = try? c.decodeIfPresent(OwnerClockPIN.self, forKey: .ownerClockPIN)
         deletedTimeEntries = (try? c.decodeIfPresent([TimeEntry].self, forKey: .deletedTimeEntries)) ?? []
+        savedRoutes = (try? c.decodeIfPresent([SavedRoute].self, forKey: .savedRoutes)) ?? []
     }
 }
 

@@ -99,8 +99,12 @@ private struct DayRoute {
 
 private enum PlannerSheet: Identifiable, Equatable {
     case day, start, finish, rest, scan, stop(UUID)
+    /// Saved routes (SavedRoutesViews.swift): the list, optionally opened at one route, and Save as route.
+    case routes(UUID?), saveRoute
     var id: String {
         switch self {
+        case .routes(let id): return "routes-" + (id?.uuidString ?? "")
+        case .saveRoute: return "saveRoute"
         case .day: return "day"
         case .start: return "start"
         case .finish: return "finish"
@@ -304,7 +308,7 @@ struct RoutePlannerView: View {
     private func resumeRoute() {
         guard let run = savedRun, !run.isEnded else { return }
         day = run.date
-        drive = DriveRequest(day: run.date)
+        drive = DriveRequest(day: run.date, savedRouteID: run.savedRouteID)
     }
 
     /// Ends a route left running without opening it. Its jobs stay as they are; nothing is lost from the visit log.
@@ -404,6 +408,17 @@ private struct RoutePlannerPanel: View {
         .onChange(of: speech.transcript) { _, text in if speech.isListening { search = text } }
         #endif
         .onAppear { completer.near(d.routeStartCoordinate) }
+        .task {
+            guard ScreenshotMode.shot == "savedRoutes" else { return }
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            sheet = .routes(nil)
+        }
+    }
+
+    /// The day's client properties in driving order, for Save as route. One-off addresses are not client properties.
+    private func routeSiteIDs(_ r: DayRoute) -> [UUID] {
+        var seen = Set<UUID>()
+        return r.stops.compactMap { r.jobs[$0.id]?.siteID }.filter { seen.insert($0).inserted }
     }
 
     // MARK: search
@@ -617,6 +632,8 @@ private struct RoutePlannerPanel: View {
     private func routeList(_ r: DayRoute) -> some View {
         List {
             header(r).plannerRow()
+            SavedRoutesBar(currentSiteIDs: routeSiteIDs(r), onOpenList: { sheet = .routes(nil) },   // SavedRoutesViews.swift
+                           onSaveCurrent: { sheet = .saveRoute }).plannerRow()
             sectionTitle("Route setup").plannerRow()
             setupRows(r)
             HStack {
@@ -874,6 +891,18 @@ private struct RoutePlannerPanel: View {
             PlannerStopSheet(stopID: id, day: day, number: r.numbered ? index.map { $0 + 1 } : nil,
                              arrival: r.numbered ? r.timed(id)?.arrival : nil)
                 .presentationDetents([.medium, .large])
+        case .routes(let id):
+            SavedRoutesSheet(openID: id).presentationDetents([.large])
+        case .saveRoute:
+            let r = DayRoute.make(d, day: day, provider: provider)
+            let ids = routeSiteIDs(r)
+            SaveRouteSheet(siteIDs: ids, onSaved: { id in
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 450_000_000)
+                    sheet = .routes(id)
+                }
+            }, leftOut: r.stops.filter { r.adHoc[$0.id] != nil }.count)
+            .presentationDetents([.large])
         }
     }
 }

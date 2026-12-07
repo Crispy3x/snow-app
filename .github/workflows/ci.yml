@@ -86,7 +86,7 @@ jobs:
           SUFFIX="-end"
           for s in home settings clientDetail profit jobDetail storm visits weather reports; do shoot "$s" -uiAnchor 1; done
           SUFFIX=""
-          shoot routeMap; shoot routeList; shoot drive; shoot driveSummary
+          shoot routeMap; shoot routeList; shoot drive; shoot driveSummary; shoot savedRoutes; shoot aiRoute
           SUFFIX="-end"; shoot routeList -uiAnchor 1; shoot tools -uiAnchor 1; shoot notificationSettings -uiAnchor 1; shoot customers -uiAnchor 1; shoot broadcast -uiAnchor 1
           SUFFIX="-light"
           for s in home clientDetail jobs weather tools; do shoot "$s" -uiLight YES; done

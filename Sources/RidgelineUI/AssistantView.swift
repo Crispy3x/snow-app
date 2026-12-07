@@ -193,7 +193,9 @@ private struct LineView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(line.text).textSelection(.enabled)
                 ForEach(line.actions, id: \.self) { Label($0, systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green) }
-                ForEach(line.pending) { action in PendingCard(action: action) }
+                ForEach(line.pending) { action in
+                    if action.isRouteAction { RoutePendingCard(action: action) } else { PendingCard(action: action) }   // SavedRoutesViews.swift
+                }
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
             .background(Look.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))

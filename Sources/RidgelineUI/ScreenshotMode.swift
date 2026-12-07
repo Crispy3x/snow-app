@@ -122,6 +122,8 @@ enum ScreenshotMode {
         if let first = d.jobs.first { try? d.setJobStatus(.done, id: first.id) }
         if shot.hasPrefix("route") || shot.hasPrefix("drive") { addRouteDay(&d, today: today, at: at) }
         if shot.hasPrefix("drive") { addDriveNotes(&d, today: today) }
+        if shot == "savedRoutes" || shot == "aiRoute" { addRouteDay(&d, today: today, at: at) }   // SavedRoutesViews.swift
+        if shot == "savedRoutes" { addSavedRouteSamples(&d) }
         _ = try? d.addJob(title: "Order more salt", start: at(0, 15), isTask: true, now: Date())
         let prices = d.priceList
         for (i, c) in d.customers.prefix(3).enumerated() where !prices.isEmpty {
@@ -159,6 +161,7 @@ enum ScreenshotMode {
         model.data = d
         if shot == "weather" { model.useSampleWeather() }   // AppModel+Weather.swift: a storm day, never fetched
         if shot == "notifications" || shot == "notificationSettings" { addNotificationSamples(model) }   // ActivityNotifier.swift
+        if shot == "aiRoute" { addAssistantRouteSample(model) }   // SavedRoutesViews.swift
         if shot == "assistant" {
             model.screenshotAssistantReady = true
             model.assistantLines = [

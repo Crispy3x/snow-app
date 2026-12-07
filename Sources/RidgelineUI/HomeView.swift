@@ -68,6 +68,7 @@ struct HomeView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                AssignedRoutesCard()   // SavedRoutesViews.swift: a crew member's saved routes, with Start
                 JobsMap(points: points, height: 280, onExpand: openSmartRoute)   // opens the route planner
                 if model.truckSharingConfigured && model.data.can(.logVisits) { ShareLocationCard() }
                 #if canImport(CoreLocation)

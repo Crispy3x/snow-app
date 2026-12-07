@@ -71,11 +71,12 @@ final class AssistantTests: XCTestCase {
         var d = world()
         XCTAssertEqual(Set(AssistantTools.definitions(for: d).map(\.name)),
                        ["get_schedule", "list_clients", "add_client", "create_job", "update_job_status", "list_invoices", "create_invoice", "send_invoice", "plan_route", "get_weather",
-                        "record_payment", "get_revenue", "send_reminders", "list_requests", "answer_request", "send_season_links", "bill_finished_jobs"])
+                        "record_payment", "get_revenue", "send_reminders", "list_requests", "answer_request", "send_season_links", "bill_finished_jobs",
+                        "build_route", "list_routes", "start_route"])
         XCTAssertLessThanOrEqual(AssistantTools.definitions(for: d).count, 20)
         let crew = try addMember(&d, "Dana")
         d.session = AppSession(role: .employee, memberID: crew.id, startedAt: now)
-        XCTAssertEqual(Set(AssistantTools.definitions(for: d).map(\.name)), ["get_schedule", "update_job_status", "plan_route", "get_weather"])
+        XCTAssertEqual(Set(AssistantTools.definitions(for: d).map(\.name)), ["get_schedule", "update_job_status", "plan_route", "get_weather", "list_routes", "start_route"])
         // Even if the assistant names a tool it was not offered, the app refuses.
         guard case .error(let why) = run("send_invoice", ["invoice_number": .string("INV-1")], &d) else { return XCTFail() }
         XCTAssertTrue(why.contains("not allowed"))

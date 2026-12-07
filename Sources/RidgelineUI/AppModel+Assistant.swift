@@ -444,6 +444,19 @@ extension AppModel {
             let result = await decideRequest(id, accept: accept, message: message)
             assistantLines.append(AssistantLine(kind: .note, text: result))
             assistantUpdates.append("[Update: the person tapped Send on the answer to a client request. Result: \(result)]")
+        case .saveRoutes(let drafts):                     // SavedRoutes.swift
+            var saved: [String] = [], problems: [String] = []
+            for draft in drafts {
+                if let p = edit({ _ = try $0.saveRouteDraft(draft, now: Date()) }) { problems.append("\(draft.name): \(p)") } else { saved.append(draft.name) }
+            }
+            let result = (saved.isEmpty ? "" : "Saved \(saved.joined(separator: " and ")). Find \(saved.count == 1 ? "it" : "them") in the route planner under Saved routes.")
+                + (problems.isEmpty ? "" : " Not saved: \(problems.joined(separator: " "))")
+            assistantLines.append(AssistantLine(kind: saved.isEmpty ? .problem : .note, text: result.trimmingCharacters(in: .whitespaces)))
+            assistantUpdates.append("[Update: the person tapped Save on the route. Result: \(result.trimmingCharacters(in: .whitespaces))]")
+        case .startRoute(_, let name):
+            // Drive mode itself opens from the card the person tapped (SavedRoutesViews.swift).
+            assistantLines.append(AssistantLine(kind: .note, text: "Started \(name) in Drive mode."))
+            assistantUpdates.append("[Update: the person tapped Start and \(name) opened in Drive mode.]")
         }
     }
 
@@ -456,6 +469,12 @@ extension AppModel {
         case .sendReminders, .sendSeasonLinks, .answerRequest:
             assistantLines.append(AssistantLine(kind: .note, text: "Cancelled. Nothing was sent."))
             assistantUpdates.append("[Update: the owner cancelled. Nothing was sent.]")
+        case .saveRoutes:
+            assistantLines.append(AssistantLine(kind: .note, text: "Cancelled. The route was not saved."))
+            assistantUpdates.append("[Update: the person cancelled. The route was not saved.]")
+        case .startRoute(_, let name):
+            assistantLines.append(AssistantLine(kind: .note, text: "Cancelled. \(name) was not started."))
+            assistantUpdates.append("[Update: the person cancelled. \(name) was not started.]")
         }
     }
 

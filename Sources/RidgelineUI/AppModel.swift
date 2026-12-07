@@ -173,6 +173,7 @@ public final class AppModel {
         case QuoteError.notAccepted: return "Accept the quote first."
         case InvoiceError.notEditable: return "This invoice can no longer be edited."
         case InvoiceError.exceedsBalance: return "That is more than the balance due."
+        case let e as SavedRouteError: return e.message
         default: return "Something went wrong: \(error.localizedDescription)"
         }
     }

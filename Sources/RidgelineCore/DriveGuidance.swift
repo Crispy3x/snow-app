@@ -353,6 +353,10 @@ public struct RouteRun: Codable, Equatable, Sendable {
     public private(set) var meters: Double = 0
     /// Property notes (gate codes, standing instructions) saved while driving.
     public private(set) var propertyNotesSaved: Int = 0
+    /// Set when the run is a saved route ("Crew 1", SavedRoutes.swift) rather than the day's planned stops: resuming it
+    /// keeps its own stops and never adds the day's other jobs.
+    public var savedRouteID: UUID?
+    public var savedRouteName: String?
 
     /// A route hidden this long is offered to resume or end instead of opening by itself.
     public static let staleAfterSeconds: Double = 12 * 3600
