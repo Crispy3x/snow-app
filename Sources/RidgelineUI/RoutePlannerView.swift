@@ -285,15 +285,17 @@ struct RoutePlannerView: View {
         let planned = day
         let began = Date()
         let outcome = await model.optimizeRoute(on: planned)
-        // A short pause so the change is easy to follow.
+        // Long enough to read the Optimizing card and follow the change.
         let elapsed = Date().timeIntervalSince(began)
-        if elapsed < 0.6 { try? await Task.sleep(nanoseconds: UInt64((0.6 - elapsed) * 1_000_000_000)) }
-        working = false
+        if elapsed < 1.5 { try? await Task.sleep(nanoseconds: UInt64((1.5 - elapsed) * 1_000_000_000)) }
+        withAnimation(.easeOut(duration: 0.2)) { working = false }
         guard planned == day else { return }
         provider = outcome.provider
         note = outcome.note
         guard let plan = outcome.plan else { return }
-        _ = model.edit { $0.setRouteOrder(plan.stops.map(\.stop.id), on: planned, optimized: true) }
+        withAnimation(.snappy) {
+            _ = model.edit { $0.setRouteOrder(plan.stops.map(\.stop.id), on: planned, optimized: true) }
+        }
         if Calendar.current.isDateInToday(planned) { model.plannedRoute = plan.result }
         recenter()
     }
@@ -401,6 +403,12 @@ private struct RoutePlannerPanel: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !isSearching { bottomBar(r) }
         }
+        .overlay {
+            if working || ScreenshotMode.showOptimizing {
+                RouteOptimizingCard(tint: tint, stopCount: r.stops.count)
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: working)
         .sheet(item: $sheet) { which in sheetContent(which) }
         .onChange(of: search) { _, text in completer.update(text) }
         .onChange(of: searchFocused) { _, focused in if focused { detent = .large } }
@@ -656,8 +664,9 @@ private struct RoutePlannerPanel: View {
                 Text(canPlan ? "No stops this day. Search above to add a client or any address." : "No stops this day.")
                     .font(.callout).foregroundStyle(.secondary).plannerRow()
             }
+            let codes = d.routeStopCodes(d.routeStopKeys(r.stops, on: day))   // RidgelineCore/RouteStopCodes.swift
             ForEach(Array(r.stops.enumerated()), id: \.element.id) { i, s in
-                stopRow(r, index: i, stop: s).plannerRow(Look.card)
+                stopRow(r, index: i, stop: s, code: codes[s.id]).plannerRow(Look.card)
             }
             .onMove { from, to in move(r, from: from, to: to) }
             if let note {
@@ -721,11 +730,29 @@ private struct RoutePlannerPanel: View {
         setupRow(leading: nil, title: finishTitle, detail: finishDetail, icon: "flag.checkered", tint: .orange) { sheet = .finish }
         if let b = s.defaultBreak {
             let at = r.plan?.breakStart.map { " at \(clockText($0))" } ?? ""
-            setupRow(leading: nil, title: "\(b.minutes) min break\(at)", detail: "After \(String(format: "%g", b.afterHours)) h of work",
+            setupRow(leading: nil, title: "\(b.minutes) min break\(at)", detail: RouteText.breakDetail(b),
                      icon: "cup.and.saucer.fill", tint: .brown) { sheet = .rest }
         } else {
             setupRow(leading: nil, title: "No break set", detail: "Set a default break", icon: "cup.and.saucer.fill", tint: .brown) { sheet = .rest }
         }
+        // Which app Navigate opens on this phone (NavigationHandoff.swift). Anyone can pick it: it is their own phone.
+        NavigationAppMenu { app in
+            HStack(spacing: 12) {
+                Circle().fill(Color.blue).frame(width: 8, height: 8)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Navigate with \(app == .inApp ? "Ridgeline" : app.shortName)").font(.body.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
+                    Text(app == .inApp ? "In-app turn-by-turn (Apple Maps)" : "Opens \(app.shortName), come back to mark Done")
+                        .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: app.icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.blue)
+                    .frame(width: 38, height: 38)
+                    .background(Color.blue.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .plannerRow(Look.card)
     }
 
     private func setupRow(leading: String?, title: String, detail: String?, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
@@ -752,46 +779,96 @@ private struct RoutePlannerPanel: View {
         .plannerRow(Look.card)
     }
 
-    private func stopRow(_ r: DayRoute, index: Int, stop: Stop) -> some View {
+    /// One stop, laid out like a route list in a delivery app: its number in the drive order on the left, the street,
+    /// the town and client, then chips for the time on site (tap to change it), the stop ID and the arrival time.
+    private func stopRow(_ r: DayRoute, index: Int, stop: Stop, code: String?) -> some View {
         let lines = RouteText.addressLines(stop.name)
         let timed = r.timed(stop.id)
-        let label = r.numbered ? "\(index + 1)" : stopLabel(d, r, stop)
-        return Button { sheet = .stop(stop.id) } label: {
-            HStack(spacing: 12) {
-                Circle().fill(tint).frame(width: 8, height: 8)
-                VStack(alignment: .leading, spacing: 4) {
-                    if let timed, timed.breakBefore, let b = d.routeSettings.defaultBreak {
-                        Label("\(b.minutes) min break first", systemImage: "cup.and.saucer.fill").font(.caption).foregroundStyle(.brown)
+        let job = r.jobs[stop.id]
+        let who = job.map { d.customerName(forJob: $0) } ?? ""
+        let second = [lines.rest, who].filter { !$0.isEmpty }.joined(separator: " · ")
+        return VStack(alignment: .leading, spacing: 6) {
+            Button { sheet = .stop(stop.id) } label: {
+                HStack(alignment: .top, spacing: 12) {
+                    Text(r.numbered ? RouteText.stopNumber(index + 1) : "--")
+                        .font(.system(.subheadline, design: .rounded).weight(.bold)).monospacedDigit()
+                        .foregroundStyle(r.numbered ? tint : Color.secondary)
+                        .frame(minWidth: 26, alignment: .leading)
+                        .padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 3) {
+                        if let timed, timed.breakBefore, let b = d.routeSettings.defaultBreak {
+                            Label("\(b.minutes) min break first", systemImage: "cup.and.saucer.fill").font(.caption.weight(.semibold))
+                                .foregroundStyle(.brown)
+                        }
+                        Text(lines.street).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                        if !second.isEmpty { Text(second).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
                     }
-                    Text(lines.street).font(.body.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
-                    if !lines.rest.isEmpty { Text(lines.rest).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
-                    HStack(spacing: 8) {
-                        if stop.serviceMinutes > 0 {
-                            HStack(spacing: 4) {
-                                Image(systemName: "timer")
-                                Text("\(Int(stop.serviceMinutes)) min")
-                            }
-                            .font(.caption).foregroundStyle(.secondary)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .overlay(Capsule().stroke(Color.secondary.opacity(0.5), lineWidth: 1))
-                        }
-                        if r.adHoc[stop.id] != nil {
-                            Text("One-off").font(.caption).foregroundStyle(.secondary)
-                        }
-                        if r.numbered, let timed {
-                            Text("Arrive \(clockText(timed.arrival))").font(.caption.weight(.semibold)).foregroundStyle(.primary)
-                        }
+                    Spacer(minLength: 4)
+                    if r.numbered, let timed {
+                        Text(clockText(timed.arrival)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                            .foregroundStyle(.primary).lineLimit(1).fixedSize()
+                            .padding(.top, 2)
+                            .accessibilityLabel("Arrive \(clockText(timed.arrival))")
                     }
                 }
-                Spacer(minLength: 8)
-                Text(label.isEmpty ? "•" : label).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(tint)
-                    .padding(.horizontal, 9).padding(.vertical, 5)
-                    .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 4)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            HStack(spacing: 8) {
+                serviceChip(r, stop: stop)
+                if let code {
+                    PlannerChip(icon: "number", text: "ID \(code)", tint: .secondary)
+                        .accessibilityLabel("Stop ID \(code)")
+                }
+                if r.adHoc[stop.id] != nil {
+                    PlannerChip(icon: nil, text: "One-off", tint: .secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 38)
         }
-        .buttonStyle(.plain)
+        .padding(.vertical, 6)
+    }
+
+    /// "⏱ 15 min": tap to change the time on site. Saved on the job (or the one-off stop), so ETAs move at once.
+    @ViewBuilder private func serviceChip(_ r: DayRoute, stop: Stop) -> some View {
+        let minutes = Int(stop.serviceMinutes.rounded())
+        let canEdit = r.adHoc[stop.id] != nil ? canPlan : d.can(.editJobs)
+        if canEdit {
+            Menu {
+                Picker(selection: Binding(get: { minutes }, set: { setServiceMinutes(r, stop: stop, minutes: $0) })) {
+                    ForEach(Self.serviceChoices(including: minutes), id: \.self) { m in Text("\(m) min").tag(m) }
+                } label: {
+                    Text("Time on site")
+                }
+                .pickerStyle(.inline)
+            } label: {
+                PlannerChip(icon: "timer", text: "\(minutes) min", tint: tint)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .accessibilityLabel("Time on site, \(minutes) minutes")
+            .accessibilityHint("Change the time on site")
+        } else {
+            PlannerChip(icon: "timer", text: "\(minutes) min", tint: .secondary)
+        }
+    }
+
+    private static func serviceChoices(including m: Int) -> [Int] {
+        Array(Set([5, 10, 15, 20, 25, 30, 45, 60, 90, 120, m])).filter { $0 > 0 }.sorted()
+    }
+
+    private func setServiceMinutes(_ r: DayRoute, stop: Stop, minutes: Int) {
+        if let a = r.adHoc[stop.id] {
+            _ = model.edit { try $0.updateAdHocStop(id: a.id, serviceMinutes: minutes, note: a.note) }
+        } else if r.jobs[stop.id] != nil {
+            _ = model.edit { try $0.setJobServiceMinutes(minutes, id: stop.id) }
+        }
+        let planned = day
+        if Calendar.current.isDateInToday(planned), let plan = DayRoute.make(model.data, day: planned, provider: provider).plan {
+            model.plannedRoute = plan.result
+        }
     }
 
     /// The user dragged a stop: keep their order until they tap Optimize again.
@@ -913,6 +990,78 @@ private extension View {
         self.listRowBackground(background)
             .listRowSeparator(.hidden)
             .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+    }
+}
+
+/// A small outlined chip under a stop: "⏱ 15 min", "# ID A2".
+private struct PlannerChip: View {
+    let icon: String?
+    let text: String
+    let tint: Color
+    var body: some View {
+        HStack(spacing: 4) {
+            if let icon { Image(systemName: icon).font(.caption2.weight(.bold)) }
+            Text(text).lineLimit(1)
+        }
+        .font(.caption.weight(.semibold)).monospacedDigit()
+        .foregroundStyle(tint == .secondary ? Color.secondary : tint)
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .background((tint == .secondary ? Color.secondary : tint).opacity(0.12), in: Capsule())
+        .overlay(Capsule().stroke((tint == .secondary ? Color.secondary : tint).opacity(0.35), lineWidth: 1))
+        .fixedSize()
+    }
+}
+
+/// "Optimizing route / Finding the best order...": shown over the planner while Optimize works, with a bar that fills.
+private struct RouteOptimizingCard: View {
+    let tint: Color
+    let stopCount: Int
+    @State private var progress = 0.04
+    @State private var shimmer = false
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.45).ignoresSafeArea()
+            VStack(spacing: 16) {
+                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath.fill")
+                    .font(.system(size: 30, weight: .semibold)).foregroundStyle(tint)
+                    .frame(width: 64, height: 64)
+                    .background(tint.opacity(0.16), in: Circle())
+                VStack(spacing: 4) {
+                    Text("Optimizing route").font(.title3.weight(.bold))
+                    Text(stopCount > 0 ? "Finding the best order for \(stopCount) stops..." : "Finding the best order...")
+                        .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Look.pill)
+                        Capsule().fill(tint)
+                            .frame(width: max(geo.size.width * progress, 10))
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(Color.white.opacity(0.35)).frame(width: 36)
+                                    .offset(x: shimmer ? max(geo.size.width * progress - 36, 0) : 0)
+                            }
+                            .clipShape(Capsule())
+                    }
+                }
+                .frame(height: 10)
+                .accessibilityLabel("Optimizing")
+                .accessibilityValue("\(Int(progress * 100)) percent")
+            }
+            .padding(24)
+            .frame(maxWidth: 320)
+            .background(Look.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Look.stroke, lineWidth: 1))
+            .shadow(color: .black.opacity(0.3), radius: 24, y: 8)
+            .padding(.horizontal, 32)
+        }
+        .transition(.opacity)
+        .onAppear {
+            withAnimation(.easeOut(duration: 1.4)) { progress = 0.92 }
+            withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { shimmer = true }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 }
 
@@ -1226,23 +1375,60 @@ private struct RouteFinishSheet: View {
 private struct RouteBreakSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    private enum When: String, CaseIterable { case afterWork, window }
     @State private var on = false
     @State private var minutes = 30.0
     @State private var after = 4.0
+    @State private var when: When = .afterWork
+    @State private var from = Date()
+    @State private var until = Date()
     @State private var loaded = false
+
+    private static func date(_ minutes: Int) -> Date {
+        Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: Date()) ?? Date()
+    }
+    private static func minutes(_ date: Date) -> Int {
+        let p = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return (p.hour ?? 0) * 60 + (p.minute ?? 0)
+    }
 
     var body: some View {
         PlannerSheetScaffold(title: "Break") {
-            CardGroup(footer: "The break goes in after the stop where the work time (driving and time on site) passes this many hours.") {
+            CardGroup(footer: "The break is counted in every arrival time and in when the route is done. It always falls between two stops.") {
                 Toggle("Take a break", isOn: $on).font(.body.weight(.medium))
             }
             if on {
                 PillStepper(label: "Length", value: $minutes, range: 5...120, step: 5, format: { "\(Int($0)) min" })
-                PillStepper(label: "After", value: $after, range: 0.5...10, step: 0.5, format: { String(format: "%g h", $0) })
+                CardGroup(title: "When", footer: when == .window
+                          ? "Taken after the first stop finished once the window opens."
+                          : "Taken after the stop where the work time (driving and time on site) passes this many hours.") {
+                    Picker("When", selection: $when) {
+                        Text("After hours of work").tag(When.afterWork)
+                        Text("Time window").tag(When.window)
+                    }
+                    .pickerStyle(.segmented)
+                    if when == .window {
+                        DatePicker("From", selection: $from, displayedComponents: .hourAndMinute)
+                        RowDivider()
+                        DatePicker("Until", selection: $until, in: from..., displayedComponents: .hourAndMinute)
+                    }
+                }
+                if when == .afterWork {
+                    PillStepper(label: "After", value: $after, range: 0.5...10, step: 0.5, format: { String(format: "%g h", $0) })
+                }
             }
             PrimaryActionButton(title: "Save", icon: "checkmark") {
                 var s = model.data.routeSettings
-                s.defaultBreak = on ? RouteBreak(minutes: Int(minutes), afterHours: after) : nil
+                if on {
+                    var b = RouteBreak(minutes: Int(minutes), afterHours: after)
+                    if when == .window {
+                        b.windowStartMinutes = Self.minutes(from)
+                        b.windowEndMinutes = max(Self.minutes(until), Self.minutes(from))
+                    }
+                    s.defaultBreak = b
+                } else {
+                    s.defaultBreak = nil
+                }
                 _ = model.edit { $0.setRouteSettings(s) }
                 dismiss()
             }
@@ -1250,10 +1436,17 @@ private struct RouteBreakSheet: View {
         .onAppear {
             guard !loaded else { return }
             loaded = true
+            from = Self.date(12 * 60)
+            until = Self.date(13 * 60)
             if let b = model.data.routeSettings.defaultBreak {
                 on = true
                 minutes = Double(b.minutes)
                 after = b.afterHours
+                if let w = b.window {
+                    when = .window
+                    from = Self.date(w.lowerBound)
+                    until = Self.date(w.upperBound)
+                }
             }
         }
     }
@@ -1322,8 +1515,9 @@ private struct PlannerStopSheet: View {
                 if adHoc != nil {
                     PillNotes(label: "Note", placeholder: "What to do here", text: $note).disabled(!canEdit)
                 }
-                if let c = coordinate, let url = NavigationLinks.appleMaps(to: c) {
-                    PrimaryActionButton(title: "Navigate", icon: "location.fill") { openURL(url) }
+                if let url = NavigationHandoff.url(coordinate: coordinate, address: address) {   // NavigationHandoff.swift
+                    PrimaryActionButton(title: NavigationHandoff.choice.isExternal ? NavigationHandoff.buttonTitle() : "Navigate in Apple Maps",
+                                        icon: "location.fill") { openURL(url) }
                 }
                 if let job { ClientTextSection(job: job) }   // ClientTextViews.swift: "On my way" for today's client jobs
                 if canEdit {

@@ -143,11 +143,12 @@ struct StormView: View {
                     }
                 }
                 if let first = plan.stops.first {
-                    let appleURL = NavigationLinks.appleMaps(to: first.coordinate, from: start)
+                    // The first stop in the app picked under Navigate with (NavigationHandoff.swift).
+                    let appleURL = NavigationHandoff.url(coordinate: first.coordinate, from: start)
                     CardGroup(title: "Navigate") {
                         if let url = appleURL {
                             Link(destination: url) {
-                                CardLinkRow(icon: "map", tint: .blue, title: "Next stop in Apple Maps")
+                                CardLinkRow(icon: "map", tint: .blue, title: "Next stop in \(NavigationHandoff.choice.shortName)")
                             }
                             .buttonStyle(.plain)
                         }

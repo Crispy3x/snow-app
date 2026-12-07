@@ -24,6 +24,15 @@ enum ScreenshotMode {
         #endif
     }
 
+    /// `-uiOptimize YES` with a route picture: the "Optimizing route" card stays up (RoutePlannerView.swift).
+    static var showOptimizing: Bool {
+        #if DEBUG
+        return shot != nil && UserDefaults.standard.bool(forKey: "uiOptimize")
+        #else
+        return false
+        #endif
+    }
+
     /// The route planner's panel height for the route pictures: mostly map, the usual half, or the full stop list.
     static var routeDetent: PresentationDetent {
         switch shot {
@@ -46,7 +55,7 @@ enum ScreenshotMode {
         ]
         for (i, h) in homes.enumerated() {
             let c = Customer(name: h.0, phone: AppData.samplePhone)
-            let s = Site(customerID: c.id, address: h.1, latitude: AppData.sampleYard.latitude + h.2,
+            let s = Site(customerID: c.id, address: "\(h.1), Minneapolis, MN", latitude: AppData.sampleYard.latitude + h.2,
                          longitude: AppData.sampleYard.longitude + h.3, priority: 3, triggerInches: 2)
             d.customers.append(c)
             d.sites.append(s)

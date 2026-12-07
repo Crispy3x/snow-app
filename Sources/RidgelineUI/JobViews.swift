@@ -116,8 +116,8 @@ struct JobDetailSheet: View {
                     if let site = model.data.sites.first(where: { $0.id == job.siteID }),
                        let lat = site.latitude, let lon = site.longitude,
                        // No start point: Apple Maps then routes from where the crew is now, not from the yard.
-                       let url = NavigationLinks.appleMaps(to: Coordinate(latitude: lat, longitude: lon)) {
-                        SecondaryActionButton(title: "Navigate in Apple Maps", icon: "location.fill") { openURL(url) }
+                       let url = NavigationHandoff.url(coordinate: Coordinate(latitude: lat, longitude: lon), address: site.address) {
+                        SecondaryActionButton(title: "Navigate in \(NavigationHandoff.choice.shortName)", icon: "location.fill") { openURL(url) }
                     }
                     ClientTextSection(job: job)   // "On my way" and "Job done" texts (ClientTextViews.swift)
                     if !job.isTask && (model.data.can(.editJobs) || model.data.can(.logVisits)) {

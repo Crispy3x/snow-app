@@ -29,6 +29,11 @@ targets:
         LSApplicationCategoryType: public.app-category.business
         ITSAppUsesNonExemptEncryption: false   # the app only uses standard HTTPS; confirm before submitting
         UILaunchScreen: {}
+        # Navigate can hand a stop to Google Maps or Waze (RidgelineCore/NavigationLinks.swift); iOS only answers
+        # "is it installed?" for schemes listed here. Without the app, the web link opens instead.
+        LSApplicationQueriesSchemes:
+          - comgooglemaps
+          - waze
         # Background app refresh: the app looks for client activity and weather alerts about every 30 minutes at best, when
         # iOS allows it (Sources/RidgelineUI/ActivityNotifier.swift). No push entitlement is used.
         UIBackgroundModes:

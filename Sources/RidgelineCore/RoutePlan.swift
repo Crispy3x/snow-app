@@ -3,15 +3,29 @@ import Foundation
 // The route planner screen: where the day starts and ends, a lunch break, one-off stops that are not client jobs,
 // the order the crew drives (optimized or dragged by hand) and the clock time at every stop.
 
-/// A break the crew takes once they have worked a while (driving plus time on site).
+/// A break the crew takes once they have worked a while (driving plus time on site), or in a time window ("lunch
+/// between 12:00 and 1:00").
 public struct RouteBreak: Equatable, Codable, Sendable {
     public var minutes: Int
-    /// The break starts after the first stop that brings the work time to this many hours.
+    /// The break starts after the first stop that brings the work time to this many hours. Not used with a window.
     public var afterHours: Double
+    /// The earliest clock time the break may start, in minutes after midnight. With `windowEndMinutes`, the break is
+    /// taken in that window instead of after `afterHours`.
+    public var windowStartMinutes: Int?
+    /// The latest clock time the break should start, in minutes after midnight.
+    public var windowEndMinutes: Int?
 
-    public init(minutes: Int = 30, afterHours: Double = 4) {
+    public init(minutes: Int = 30, afterHours: Double = 4, windowStartMinutes: Int? = nil, windowEndMinutes: Int? = nil) {
         self.minutes = minutes
         self.afterHours = afterHours
+        self.windowStartMinutes = windowStartMinutes
+        self.windowEndMinutes = windowEndMinutes
+    }
+
+    /// The window, when both ends are set and the end is not before the start.
+    public var window: ClosedRange<Int>? {
+        guard let a = windowStartMinutes, let b = windowEndMinutes, b >= a else { return nil }
+        return a...b
     }
 }
 
@@ -65,6 +79,14 @@ public struct RouteSettings: Equatable, Codable, Sendable {
         if var b = s.defaultBreak {
             b.minutes = min(max(b.minutes, 5), 120)
             b.afterHours = min(max(b.afterHours, 0), 12)
+            if let a = b.windowStartMinutes, let e = b.windowEndMinutes {
+                let start = min(max(a, 0), 24 * 60 - 1)
+                b.windowStartMinutes = start
+                b.windowEndMinutes = min(max(e, start), 24 * 60 - 1)
+            } else {
+                b.windowStartMinutes = nil
+                b.windowEndMinutes = nil
+            }
             s.defaultBreak = b
         }
         return s
@@ -156,10 +178,16 @@ public struct RouteDayPlan: Equatable, Sendable {
 
 public enum RouteDayPlanner {
     /// Clock times for stops in the given order: start time, then drive and time on site for each stop, with the break
-    /// taken once, after the first stop that brings the work time (drive plus service) to the break threshold. The break
-    /// only falls between stops: never before the first stop or after the last one.
+    /// taken once, after the first stop that brings the work time (drive plus service) to the break threshold. With a
+    /// break window, the break is taken after the first stop finished at or after the window opens (late if the window
+    /// has already passed, so the times still include it). The break only falls between stops: never before the first
+    /// stop or after the last one.
     public static func timeline(order: [Stop], start: Coordinate, end: Coordinate?, startTime: Date,
-                                breakRule: RouteBreak?, provider: DriveTimeProvider) -> RouteDayPlan {
+                                breakRule: RouteBreak?, provider: DriveTimeProvider, calendar: Calendar = .current) -> RouteDayPlan {
+        let parts = calendar.dateComponents([.hour, .minute, .second], from: startTime)
+        let hourSeconds: Int = (parts.hour ?? 0) * 3600
+        let minuteSeconds: Int = (parts.minute ?? 0) * 60
+        let startOfDaySeconds = Double(hourSeconds + minuteSeconds + (parts.second ?? 0))
         var here = start
         var clock = 0.0
         var work = 0.0
@@ -170,7 +198,7 @@ public enum RouteDayPlanner {
         var out: [TimedStop] = []
         for (i, s) in order.enumerated() {
             var breakBefore = false
-            if i > 0, breakAt == nil, let rule = breakRule, rule.minutes > 0, work >= rule.afterHours * 3600 {
+            if i > 0, breakAt == nil, let rule = breakRule, rule.minutes > 0, breakDue(rule, clockOfDay: startOfDaySeconds + clock, work: work) {
                 breakAt = clock
                 breakSeconds = Double(rule.minutes) * 60
                 clock += breakSeconds
@@ -201,11 +229,19 @@ public enum RouteDayPlanner {
                             breakSeconds: breakSeconds)
     }
 
+    /// Whether the break is due at this gap between stops: in its window once the window opens, otherwise once the work
+    /// time reaches the threshold.
+    static func breakDue(_ rule: RouteBreak, clockOfDay: Double, work: Double) -> Bool {
+        if let window = rule.window { return clockOfDay >= Double(window.lowerBound) * 60 }
+        return work >= rule.afterHours * 3600
+    }
+
     /// Orders the stops to drive the least (counting the drive to the finish), then works out the clock times.
     public static func optimize(stops: [Stop], start: Coordinate, end: Coordinate?, startTime: Date, breakRule: RouteBreak?,
-                                provider: DriveTimeProvider) -> RouteDayPlan {
+                                provider: DriveTimeProvider, calendar: Calendar = .current) -> RouteDayPlan {
         let ordered = RouteOptimizer.optimize(stops: stops, start: start, provider: provider, end: end).stops
-        return timeline(order: ordered, start: start, end: end, startTime: startTime, breakRule: breakRule, provider: provider)
+        return timeline(order: ordered, start: start, end: end, startTime: startTime, breakRule: breakRule, provider: provider,
+                        calendar: calendar)
     }
 
     /// Puts stops in a saved order. Stops added since go at the end; stops that are gone are dropped.
@@ -245,6 +281,34 @@ public enum RouteText {
         let street = text[..<comma].trimmingCharacters(in: .whitespaces)
         let rest = text[text.index(after: comma)...].trimmingCharacters(in: .whitespaces)
         return (street, rest)
+    }
+
+    /// "01", "02" ... "10": the stop's place in the drive order, as the stop list shows it.
+    public static func stopNumber(_ number: Int) -> String {
+        number < 10 && number >= 0 ? "0\(number)" : "\(number)"
+    }
+
+    /// "7:05 AM" style clock text for minutes after midnight, in the given locale's format.
+    public static func clock(minutes: Int, locale: Locale = .current) -> String {
+        let m = min(max(minutes, 0), 24 * 60 - 1)
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC") ?? .current
+        let date = Date(timeIntervalSince1970: Double(m) * 60)
+        let f = DateFormatter()
+        f.calendar = cal
+        f.timeZone = cal.timeZone
+        f.locale = locale
+        f.dateStyle = .none
+        f.timeStyle = .short
+        return f.string(from: date)
+    }
+
+    /// The break row: "30 min break · 12:00 PM–1:00 PM" or "30 min break · after 4 h of work".
+    public static func breakDetail(_ b: RouteBreak, locale: Locale = .current) -> String {
+        if let w = b.window {
+            return "\(clock(minutes: w.lowerBound, locale: locale))–\(clock(minutes: w.upperBound, locale: locale))"
+        }
+        return "After \(String(format: "%g", b.afterHours)) h of work"
     }
 
     /// "Maple Street Dental" becomes "MS". At most two letters.

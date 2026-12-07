@@ -109,16 +109,10 @@ struct ClientDetailView: View {
         return ClientSnapshot(overview: overview, sites: sites, statements: statements, pageLinks: links)
     }
 
-    /// Directions to a property: to its map location when it has one, otherwise to its address.
+    /// Directions to a property: to its map location when it has one, otherwise to its address, in the app picked
+    /// under Navigate with (NavigationHandoff.swift).
     private func directionsURL(_ site: Site) -> URL? {
-        if let lat = site.latitude, let lon = site.longitude {
-            return NavigationLinks.appleMaps(to: Coordinate(latitude: lat, longitude: lon), from: model.data.depot)
-        }
-        let address = site.address.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !address.isEmpty else { return nil }
-        var parts = URLComponents(string: "https://maps.apple.com/")
-        parts?.queryItems = [URLQueryItem(name: "daddr", value: address), URLQueryItem(name: "dirflg", value: "d")]
-        return parts?.url
+        ClientsTabView.directions(to: site, from: model.data.depot)
     }
 
     var body: some View {

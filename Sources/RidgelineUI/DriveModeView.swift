@@ -451,7 +451,7 @@ final class DriveSession: NSObject, CLLocationManagerDelegate {
             GuidanceStep(instruction: "", distanceMeters: 0, points: [origin]),
             GuidanceStep(instruction: "Head north on Summit Ave", distanceMeters: Geo.distanceMeters(origin, corner), points: [origin, corner]),
             GuidanceStep(instruction: "Turn right onto \(road)", distanceMeters: Geo.distanceMeters(corner, dest), points: [corner, dest]),
-            GuidanceStep(instruction: "Arrive at \(s.address)", distanceMeters: 0, points: [dest]),
+            GuidanceStep(instruction: "Arrive at \(RouteText.addressLines(s.address).street)", distanceMeters: 0, points: [dest]),
         ], expectedSeconds: 210)
         route = r
         let here = Coordinate(latitude: origin.latitude + 0.0012, longitude: origin.longitude)
@@ -520,6 +520,8 @@ struct DriveModeView: View {
     @State private var camera: MapCameraPosition = .userLocation(followsHeading: true, fallback: .automatic)
     @AppStorage(RouteMapStyle.storageKey) private var mapStyle: RouteMapStyle = .standard
     @AppStorage("driveVoiceMuted") private var muted = false
+    /// Which app Navigate opens (NavigationHandoff.swift). In-app keeps the turn-by-turn here.
+    @AppStorage(NavigationApp.storageKey) private var navApp: NavigationApp = .inApp
     @State private var sheet: DriveSheet?
     @State private var confirmEnd = false
     @State private var editingNotes = false
@@ -573,11 +575,11 @@ struct DriveModeView: View {
             map(s).ignoresSafeArea()
             VStack(spacing: 10) {
                 if !s.run.isEnded {
-                    topBar(s)
                     banner(s)
                     HStack(alignment: .top) {
                         Spacer()
                         VStack(alignment: .trailing, spacing: 10) {
+                            finishChip(s)
                             MapStyleButton(style: $mapStyle)   // RouteMapStyle.swift
                             Button { muted.toggle() } label: {
                                 MapFloatingButton(icon: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
@@ -594,43 +596,77 @@ struct DriveModeView: View {
                 }
                 Spacer(minLength: 0)
                 bottomCard(s)
+                if !s.run.isEnded { bottomBar(s) }
             }
             .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 8)
             .frame(maxWidth: 640)
         }
     }
 
-    /// End route on the left, always there; the progress on the right opens the list of stops.
-    private func topBar(_ s: DriveSession) -> some View {
+    /// End route on the left, always there; the progress in the middle; the list of stops on the right.
+    private func bottomBar(_ s: DriveSession) -> some View {
         let done = s.run.stops.filter { !$0.isOpen }.count
         return HStack(spacing: 10) {
             Button(action: requestEnd) {
-                Label("End route", systemImage: "xmark").font(.subheadline.weight(.semibold)).foregroundStyle(Color.red)
-                    .padding(.horizontal, 14).frame(height: 40)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(Look.stroke, lineWidth: 1))
+                Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundStyle(Color.red)
+                    .frame(width: 48, height: 48)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().stroke(Look.stroke, lineWidth: 1))
             }
             .buttonStyle(.plain)
-            Spacer(minLength: 0)
+            .accessibilityLabel("End route")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(done) of \(s.run.count) finished").font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1)
+                ProgressView(value: Double(done), total: Double(max(s.run.count, 1))).tint(tint)
+            }
+            .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 48)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(Look.stroke, lineWidth: 1))
+            .accessibilityElement(children: .combine)
             Button { sheet = .stops } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "list.number")
-                    Text(progressText(s)).monospacedDigit().lineLimit(1)
-                    ProgressView(value: Double(done), total: Double(max(s.run.count, 1))).frame(width: 44).tint(tint)
-                }
-                .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                .padding(.horizontal, 14).frame(height: 40)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().stroke(Look.stroke, lineWidth: 1))
+                Image(systemName: "list.bullet").font(.system(size: 18, weight: .bold)).foregroundStyle(.primary)
+                    .frame(width: 48, height: 48)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().stroke(Look.stroke, lineWidth: 1))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("All stops, \(done) of \(s.run.count) finished")
         }
     }
 
-    private func progressText(_ s: DriveSession) -> String {
-        if let c = s.run.current, let n = s.run.number(of: c.id) { return "Stop \(n) of \(s.run.count)" }
-        return "\(s.run.count) stops"
+    /// The flag chip: when the whole route should be done, from the drive to this stop, the time on site at every
+    /// stop left, the drives between them, the drive to the finish and the break if it is still ahead.
+    @ViewBuilder private func finishChip(_ s: DriveSession) -> some View {
+        if let at = finishTime(s) {
+            HStack(spacing: 6) {
+                Image(systemName: "flag.checkered").font(.system(size: 15, weight: .semibold))
+                Text(at.formatted(date: .omitted, time: .shortened)).font(.subheadline.weight(.bold)).monospacedDigit().lineLimit(1)
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 14)
+            .frame(height: 46)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(Look.stroke, lineWidth: 1))
+            .fixedSize()
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Route done about \(at.formatted(date: .omitted, time: .shortened))")
+        }
+    }
+
+    private func finishTime(_ s: DriveSession) -> Date? {
+        let now = Date()
+        var breakLeft = 0
+        if let b = d.routeSettings.defaultBreak {
+            if let w = b.window {
+                let p = Calendar.current.dateComponents([.hour, .minute], from: now)
+                if (p.hour ?? 0) * 60 + (p.minute ?? 0) < w.upperBound { breakLeft = b.minutes }
+            } else if now.timeIntervalSince(s.run.startedAt) < b.afterHours * 3600 {
+                breakLeft = b.minutes
+            }
+        }
+        let finish = d.routeFinishCoordinate(start: d.routeStartCoordinate)
+        return s.run.estimatedFinish(now: now, from: s.position, currentLegSeconds: s.currentStop == nil ? nil : s.remainingSeconds,
+                                     serviceMinutes: { d.serviceMinutes(for: $0) }, finish: finish, breakMinutesLeft: breakLeft)
     }
 
     private func map(_ s: DriveSession) -> some View {
@@ -690,13 +726,13 @@ struct DriveModeView: View {
         }
         if s.atStop {
             let text = s.yardDestination != nil ? "Back at the yard" : "At \(name)"
-            let then = s.yardDestination != nil ? nil : "Take photos and notes, then Complete stop."
+            let then = s.yardDestination != nil ? nil : "Take photos and notes, then tap Done."
             return BannerLook(icon: "mappin.circle.fill", tint: .green, distance: nil, text: text, then: s.problem ?? then)
         }
         guard let route = s.route else {
             if s.routing {
                 return BannerLook(icon: "arrow.triangle.turn.up.right.diamond.fill", tint: tint, distance: nil,
-                                  text: "Finding the way to \(name)...", then: nil)
+                                  text: "Finding directions...", then: "To \(name)")
             }
             return BannerLook(icon: "location.slash.fill", tint: .orange, distance: nil,
                               text: s.problem ?? "Waiting for your position...", then: nil)
@@ -766,19 +802,35 @@ struct DriveModeView: View {
         }
     }
 
+    /// The current stop: the street big, the town and client under it, "1/10 · ID A2 · ⏱ 10 min", the gate code and
+    /// notes, Call, Text, Photos, Note (and Navigate when another app gives the directions), then Failed and Done.
     private func stopCard(_ s: DriveSession, _ stop: RouteRun.Stop) -> some View {
         let here = s.atStop
+        let lines = RouteText.addressLines(stop.address)
+        let second = [lines.rest, stop.title == lines.street ? "" : stop.title].filter { !$0.isEmpty }.joined(separator: " · ")
+        let code = d.routeStopCodes(s.run.stops.map { RouteStopKey(id: $0.id, siteID: $0.siteID, customerID: $0.customerID) })[stop.id]
+        var meta = ["\(s.run.number(of: stop.id) ?? 1)/\(s.run.count)"]
+        if let code { meta.append("ID \(code)") }
+        let minutes = d.serviceMinutes(for: stop)
         return Card {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline) {
-                    CapsLabel(text: "Stop \(s.run.number(of: stop.id) ?? 1) of \(s.run.count)")
-                    Spacer()
-                    Text(here ? "Here now" : etaText(s)).font(.subheadline.weight(.semibold))
-                        .foregroundStyle(here ? Color.green : tint).monospacedDigit().lineLimit(1)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(stop.title).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.8)
-                    Text(stop.address).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(lines.street.isEmpty ? stop.title : lines.street).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.75)
+                        if !second.isEmpty { Text(second).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                        HStack(spacing: 4) {
+                            Text(meta.joined(separator: " · ") + " ·")
+                            Image(systemName: "timer").font(.caption.weight(.bold))
+                            Text("\(minutes) min")
+                        }
+                        .font(.subheadline.weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.8)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Stop \(meta.joined(separator: ", ")), \(minutes) minutes on site")
+                    }
+                    Spacer(minLength: 4)
+                    Text(here ? "Here now" : etaText(s)).font(.footnote.weight(.semibold))
+                        .foregroundStyle(here ? Color.green : tint).monospacedDigit().multilineTextAlignment(.trailing).lineLimit(2)
                 }
                 instructions(s, stop)
                 notes(stop)
@@ -786,13 +838,30 @@ struct DriveModeView: View {
                     Text(problem).font(.footnote).foregroundStyle(.orange)
                 }
                 actions(s, stop)
-                if stop.state == .arrived {
-                    PrimaryActionButton(title: "Complete stop", icon: "checkmark.circle.fill") { complete(s, stop) }
-                } else {
-                    PrimaryActionButton(title: "Arrived, start work", icon: "mappin.and.ellipse") { arrive(s, stop) }
+                HStack(spacing: 10) {
+                    outcomeButton("Failed", icon: "xmark.square.fill", color: .red) { sheet = .skip(stop.id) }
+                        .accessibilityHint("Skip this stop with a reason")
+                    outcomeButton("Done", icon: "checkmark.square.fill", color: .green) { done(s, stop) }
+                        .accessibilityHint(stop.siteID != nil && d.can(.logVisits) ? "Log the visit and go to the next stop" : "Go to the next stop")
                 }
             }
         }
+    }
+
+    /// A big square-cornered button with a box icon: Failed (red x) and Done (green check).
+    private func outcomeButton(_ title: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: icon).font(.system(size: 26, weight: .semibold)).foregroundStyle(color)
+                Text(title).font(.title3.weight(.bold)).foregroundStyle(.primary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .background(color.opacity(0.16), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(color.opacity(0.45), lineWidth: 1.5))
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 
     /// The property's standing instructions (gate code, where to pile snow), big, and editable by people who may
@@ -875,7 +944,10 @@ struct DriveModeView: View {
                 roundButton(stop.photoCount > 0 ? "Photos (\(stop.photoCount))" : "Photos", "camera.fill") { sheet = .work(stop.id) }
             }
             roundButton("Note", "square.and.pencil") { sheet = .work(stop.id) }
-            roundButton("Skip", "forward.fill") { sheet = .skip(stop.id) }
+            if navApp.isExternal, let url = NavigationHandoff.url(navApp, coordinate: stop.coordinate, address: stop.address) {
+                roundButton(navApp.shortName, "arrow.triangle.turn.up.right.diamond.fill") { openURL(url) }
+                    .accessibilityLabel(NavigationHandoff.buttonTitle(navApp))
+            }
         }
     }
 
@@ -946,12 +1018,19 @@ struct DriveModeView: View {
 
     private func overflowMenu(_ s: DriveSession) -> some View {
         Menu {
-            if let c = s.destinationCoordinate, let url = NavigationLinks.appleMaps(to: c, from: s.position) {
-                Button { openURL(url) } label: { Label("Open in Apple Maps", systemImage: "map") }
+            if let c = s.destinationCoordinate,
+               let url = NavigationHandoff.url(navApp == .inApp ? .appleMaps : navApp, coordinate: c, from: s.position) {
+                Button { openURL(url) } label: { Label("Open in \(navApp.shortName)", systemImage: "map") }
             }
+            Picker(selection: $navApp) {
+                ForEach(NavigationApp.allCases) { a in Text(a.title).tag(a) }
+            } label: {
+                Label("Navigate with", systemImage: "arrow.triangle.turn.up.right.diamond")
+            }
+            .pickerStyle(.menu)
             Button { sheet = .stops } label: { Label("All stops", systemImage: "list.number") }
             if let stop = s.currentStop {
-                Button { sheet = .skip(stop.id) } label: { Label("Skip this stop", systemImage: "forward.fill") }
+                Button { sheet = .skip(stop.id) } label: { Label("Failed / skip this stop", systemImage: "xmark.square") }
             }
             Divider()
             Button { dismiss() } label: { Label("Back to the planner (route keeps going)", systemImage: "chevron.down") }
@@ -1141,6 +1220,12 @@ struct DriveModeView: View {
         }
         s.arrive(stop.id)
         refreshLiveETA()
+    }
+
+    /// Done: checks in at the stop if that has not happened yet (GPS or Arrived), then completes it.
+    private func done(_ s: DriveSession, _ stop: RouteRun.Stop) {
+        if stop.state == .pending { arrive(s, stop) }
+        complete(s, s.run.stop(stop.id) ?? stop)
     }
 
     /// Complete stop: Log visit (with the photos and note taken here) for a client property, otherwise straight on.

@@ -331,16 +331,11 @@ struct ClientsTabView: View {
         .accessibilityLabel(label)
     }
 
-    /// To the property's map location when it has one, otherwise to its address (as on the client's page).
-    static func directions(to site: Site, from depot: Coordinate?) -> URL? {
-        if let lat = site.latitude, let lon = site.longitude {
-            return NavigationLinks.appleMaps(to: Coordinate(latitude: lat, longitude: lon), from: depot)
-        }
-        let address = site.address.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !address.isEmpty else { return nil }
-        var parts = URLComponents(string: "https://maps.apple.com/")
-        parts?.queryItems = [URLQueryItem(name: "daddr", value: address), URLQueryItem(name: "dirflg", value: "d")]
-        return parts?.url
+    /// To the property's map location when it has one, otherwise to its address (as on the client's page), in the
+    /// app picked under Navigate with (NavigationHandoff.swift).
+    @MainActor static func directions(to site: Site, from depot: Coordinate?) -> URL? {
+        let point = site.latitude.flatMap { lat in site.longitude.map { Coordinate(latitude: lat, longitude: $0) } }
+        return NavigationHandoff.url(coordinate: point, address: site.address, from: depot)
     }
 }
 
