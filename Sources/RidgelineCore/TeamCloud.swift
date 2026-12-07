@@ -157,7 +157,7 @@ public protocol TeamSyncRemote: Sendable {
 }
 
 /// Talks to the team sync backend: sign up, sign in, renew, the two RPCs, the `team` function, pull and push.
-public actor TeamCloud: TeamSyncRemote {
+public actor TeamCloud: TeamSyncRemote, SavedRouteRemote {
     public nonisolated let config: TeamCloudConfig
     private let client: HTTPClient
     private let now: @Sendable () -> Date
@@ -394,6 +394,45 @@ public actor TeamCloud: TeamSyncRemote {
                      URLQueryItem(name: "slot", value: "eq.\(slot)")]
         let (data, status) = try await authorized { self.request("DELETE", "/rest/v1/portal_keys", query: query, bearer: $0) }
         guard (200..<300).contains(status) else { throw Self.dataError(status: status, data: data) }
+    }
+
+    // MARK: saved routes (table saved_routes, RouteSync.swift)
+
+    /// Every saved route row this login may read for the business; nil when the server has no saved_routes table yet.
+    public func pullSavedRoutes(businessID: UUID) async throws -> [SavedRouteRow]? {
+        let query = [URLQueryItem(name: "business_id", value: "eq.\(businessID.uuidString.lowercased())"),
+                     URLQueryItem(name: "select", value: "business_id,id,data,deleted,crew,updated_at")]
+        let (data, status) = try await authorized { self.request("GET", "/rest/v1/saved_routes", query: query, bearer: $0) }
+        if Self.isMissingTable(status: status, data: data) { return nil }
+        guard status == 200 else { throw Self.dataError(status: status, data: data) }
+        guard let rows = try? JSONDecoder().decode([SavedRouteRow].self, from: data) else { throw TeamCloudError.unreadable }
+        return rows
+    }
+
+    /// Upserts in batches of 200; the server keeps the newer of two copies. False when there is no saved_routes table yet.
+    public func pushSavedRoutes(_ rows: [SavedRouteRow]) async throws -> Bool {
+        var start = 0
+        while start < rows.count {
+            let body = try JSONEncoder().encode(Array(rows[start..<min(start + Self.pushBatchSize, rows.count)]))
+            start += Self.pushBatchSize
+            let (data, status) = try await authorized { token -> URLRequest in
+                var req = self.request("POST", "/rest/v1/saved_routes", query: [URLQueryItem(name: "on_conflict", value: "business_id,id")],
+                                       body: body, bearer: token)
+                req.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
+                return req
+            }
+            if Self.isMissingTable(status: status, data: data) { return false }
+            guard (200..<300).contains(status) else { throw Self.dataError(status: status, data: data) }
+        }
+        return true
+    }
+
+    /// PostgREST's answer for a table that is not there (migration not run yet): 404 with PGRST205 (or the older
+    /// PGRST202/42P01 codes).
+    static func isMissingTable(status: Int, data: Data) -> Bool {
+        let code = ErrorBody.read(data)?.code ?? ""
+        if ["PGRST205", "42P01"].contains(code) { return true }
+        return status == 404 && (code.isEmpty || code.hasPrefix("PGRST2"))
     }
 
     // MARK: plumbing

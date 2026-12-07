@@ -14,6 +14,7 @@ What is here:
 | `CONTRACT.md` | The exact agreement between the app and this backend. |
 | `migrations/0001_team_sync.sql` | Creates the database tables, the security rules and the photo storage. You paste it into Supabase once. |
 | `migrations/0002_portal_keys.sql` | Lets the owner's phone hand the client tracker keys to the rest of the team (see "How it works"). Paste it after 0001. |
+| `migrations/0003_saved_routes.sql` | Shares saved routes ("Crew 1") with the team, so the crew a route is assigned to gets it on their phone. Paste it after 0001. |
 | `functions/team/index.ts` | A small server program ("Edge Function") the app uses to create, change and remove employee logins. |
 | `tests/` | Automated checks of the security rules and of the Edge Function (for developers; you don't need them). |
 
@@ -44,6 +45,8 @@ Employees get made-up email addresses that can't receive mail, and you should be
    is because the file safely replaces its own rules if you run it again; click to run it anyway.)
 5. Do the same with `supabase/migrations/0002_portal_keys.sql` (click **New query** again, paste, **Run**). Without it,
    crew phones cannot show their truck or live arrival times on the hosted client tracker.
+6. Do the same with `supabase/migrations/0003_saved_routes.sql`. Without it, saved routes stay on the phone they were
+   made on and the crew does not get the routes assigned to them; everything else syncs as usual.
 
 ### 4. Deploy the `team` Edge Function
 Pick **one** of the two ways. Either way, **JWT verification must stay ON** (it is on by default). Do not turn it off
@@ -133,8 +136,8 @@ may do. They sign in on their own phones with just that username and password.
 ## For developers
 
 - `tests/run.sh` loads a stub of Supabase's `auth`/`storage` schemas plus the migration into a scratch PostgreSQL
-  database (15+) and runs `tests/rls_test.sql` (100 checks). Use `tests/run.sh --temp-cluster` to have it start and
+  database (15+) and runs `tests/rls_test.sql` (121 checks). Use `tests/run.sh --temp-cluster` to have it start and
   stop its own throwaway server, or point it at a server with `PGHOST`/`PGPORT`/`PGUSER` (superuser).
 - `tests/team_function_test.ts` exercises the Edge Function against an in-memory fake of Supabase Auth and PostgREST:
   `deno test --allow-env --allow-net=registry.npmjs.org supabase/tests/team_function_test.ts`.
-- The migrations are safe to run more than once. Later changes go in new files (`0003_...sql`).
+- The migrations are safe to run more than once. Later changes go in new files (`0004_...sql`).

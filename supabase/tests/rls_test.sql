@@ -368,6 +368,64 @@ reset role; select t.login(:'ownerA');
 select t.ok('owner deletes a revoked crew key',
   t.affected(format($$delete from public.portal_keys where business_id = %L and slot = lower(%L)$$, :'ba', :'M3')) = 1);
 
+\echo '--- saved routes (0003_saved_routes.sql)'
+\set R1 'd0000000-0000-0000-0000-000000000001'
+\set R2 'd0000000-0000-0000-0000-000000000002'
+\set R3 'd0000000-0000-0000-0000-000000000003'
+reset role;
+-- The statement PostgREST runs for POST /rest/v1/saved_routes?on_conflict=business_id,id (merge-duplicates).
+create function t.push_route(b uuid, rid uuid, d jsonb, at timestamptz, crew uuid[] default '{}', del boolean default false)
+returns void language plpgsql as $$
+begin
+  insert into public.saved_routes as r (business_id, id, data, deleted, crew, updated_at)
+  values (b, rid, d, del, crew, at)
+  on conflict (business_id, id) do update set
+    data = excluded.data, deleted = excluded.deleted, crew = excluded.crew, updated_at = excluded.updated_at;
+end $$;
+grant execute on function t.push_route(uuid, uuid, jsonb, timestamptz, uuid[], boolean) to public;
+select t.login(:'ownerA');
+select t.succeeds('owner saves a route assigned to crew M1', format($f$
+  select t.push_route(%L, %L, '{"name":"Crew 1"}', '2026-12-01T10:00:00Z', array[%L]::uuid[])$f$, :'ba', :'R1', :'M1'));
+select t.succeeds('owner saves a route with no crew', format($f$
+  select t.push_route(%L, %L, '{"name":"Commercial Snow Route"}', '2026-12-01T10:00:00Z')$f$, :'ba', :'R2'));
+select t.ok('owner reads both routes', (select count(*) = 2 from public.saved_routes where business_id = :'ba'));
+select t.ok('updated_by is the caller', (select bool_and(updated_by = :'ownerA') from public.saved_routes));
+select t.succeeds('an older copy is ignored (last writer wins)', format($f$
+  select t.push_route(%L, %L, '{"name":"Old"}', '2026-11-30T10:00:00Z', array[%L]::uuid[])$f$, :'ba', :'R1', :'M1'));
+select t.ok('the newer route is kept', (select data->>'name' = 'Crew 1' from public.saved_routes where id = :'R1'));
+select t.fails('a route that is not a JSON object is refused', format($f$
+  select t.push_route(%L, %L, '[]', '2026-12-01T10:00:00Z')$f$, :'ba', :'R3'));
+select t.fails('owner cannot hard delete a route (tombstones only)', format($f$
+  do $d$ begin if (select count(*) from (delete from public.saved_routes where id = %L returning 1) x) = 0 then
+    raise exception 'nothing deleted'; end if; end $d$$f$, :'R2'));
+reset role; select t.login(:'mgrA');
+select t.ok('a manager (editJobs) reads every route', (select count(*) = 2 from public.saved_routes));
+select t.succeeds('a manager renames a route with a newer updatedAt', format($f$
+  select t.push_route(%L, %L, '{"name":"Crew One"}', '2026-12-02T10:00:00Z', array[%L]::uuid[])$f$, :'ba', :'R1', :'M1'));
+select t.succeeds('a manager deletes a route as a tombstone', format($f$
+  select t.push_route(%L, %L, '{}', '2026-12-02T10:00:00Z', '{}', true)$f$, :'ba', :'R2'));
+reset role; select t.login(:'crewA');
+select t.ok('crew reads only the route assigned to them', (select count(*) = 1 and bool_and(id = :'R1') from public.saved_routes));
+select t.fails('crew cannot write routes', format($f$
+  select t.push_route(%L, %L, '{"name":"Mine"}', '2026-12-03T10:00:00Z', array[%L]::uuid[])$f$, :'ba', :'R3', :'M1'));
+select t.ok('crew cannot change their route (no row updated)',
+  t.affected(format($$update public.saved_routes set data = '{"name":"x"}', updated_at = now() where id = %L$$, :'R1')) = 0);
+reset role; select t.login(:'crew2A');
+select t.ok('crew not on the route reads nothing', (select count(*) = 0 from public.saved_routes));
+reset role; select t.login(:'viewA');
+select t.ok('a member who only sees clients reads no routes', (select count(*) = 0 from public.saved_routes));
+select t.fails('a member without editJobs cannot write', format($f$
+  select t.push_route(%L, %L, '{"name":"V"}', '2026-12-03T10:00:00Z')$f$, :'ba', :'R3'));
+reset role; select t.login(:'disA');
+select t.ok('a disabled member reads no routes', (select count(*) = 0 from public.saved_routes));
+reset role; select t.login(:'ownerB');
+select t.ok('another business reads none of them', (select count(*) = 0 from public.saved_routes));
+select t.fails('another business cannot write into A', format($f$
+  select t.push_route(%L, %L, '{"name":"B"}', '2026-12-03T10:00:00Z')$f$, :'ba', :'R3'));
+reset role; select t.login(null); set role anon;
+select t.fails('anon cannot read routes', $$select count(*) from public.saved_routes$$);
+reset role;
+
 \echo '--- removing a user'
 reset role;
 delete from auth.users where id = :'crew2A';

@@ -132,6 +132,10 @@ public struct TeamSyncState: Equatable, Codable, Sendable {
     public var cloudLogins: [String: String] = [:]
     /// Owner side: member id -> role, permissions and on/off as last sent to the `team` function.
     public var accessSent: [String: String] = [:]
+    /// Saved routes (RouteSync.swift): route id -> its updatedAt as last pushed or pulled.
+    public var routesSynced: [String: Date] = [:]
+    /// Saved routes deleted here: route id -> when. Pushed as deleted rows, then dropped.
+    public var routeTombstones: [String: Date] = [:]
 
     public init(businessID: UUID, businessName: String = "", role: String = "owner", memberID: UUID? = nil, login: String = "") {
         self.businessID = businessID
@@ -145,7 +149,7 @@ public struct TeamSyncState: Equatable, Codable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case businessID, businessName, role, memberID, permissions, disabled, login, cursor, kindsVersion, fingerprints, tombstones
-        case lastSyncAt, lastError, cloudLogins, accessSent
+        case lastSyncAt, lastError, cloudLogins, accessSent, routesSynced, routeTombstones
     }
 
     public init(from decoder: Decoder) throws {
@@ -165,6 +169,8 @@ public struct TeamSyncState: Equatable, Codable, Sendable {
         lastError = try c.decodeIfPresent(String.self, forKey: .lastError)
         cloudLogins = try c.decodeIfPresent([String: String].self, forKey: .cloudLogins) ?? [:]
         accessSent = try c.decodeIfPresent([String: String].self, forKey: .accessSent) ?? [:]
+        routesSynced = (try? c.decodeIfPresent([String: Date].self, forKey: .routesSynced)) ?? [:]
+        routeTombstones = (try? c.decodeIfPresent([String: Date].self, forKey: .routeTombstones)) ?? [:]
     }
 
     /// After restoring a backup: keep the link, forget what was synced, so the backup's items are pushed and the
@@ -174,6 +180,8 @@ public struct TeamSyncState: Equatable, Codable, Sendable {
         copy.cursor = 0
         copy.fingerprints = [:]
         copy.tombstones = [:]
+        copy.routesSynced = [:]
+        copy.routeTombstones = [:]
         copy.lastError = nil
         return copy
     }

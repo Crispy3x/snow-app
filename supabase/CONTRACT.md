@@ -109,5 +109,30 @@ portal_keys(business_id uuid references businesses on delete cascade,
   with `logVisits` (switched-on or invited) that has none; revokes (`DELETE /v1/portal/crew-keys/<member id>`) and deletes
   the rows of everyone else. An employee's device reads its own row after each round and keeps the key in its Keychain.
 
+## Saved routes (migration 0003)
+```
+saved_routes(business_id uuid references businesses on delete cascade,
+             id uuid not null,                    -- the SavedRoute id
+             data jsonb not null default '{}',    -- the SavedRoute as the app saves it ({} for a deleted route)
+             deleted boolean not null default false,
+             crew uuid[] not null default '{}',   -- the route's crewMemberIDs ({} for a deleted route)
+             updated_at timestamptz not null,     -- the route's updatedAt (or when it was deleted), whole seconds
+             updated_by uuid default auth.uid(),  -- set by the trigger
+             server_updated_at timestamptz not null default now(),
+             primary key (business_id, id))
+```
+- Read: active members of the business who have `editJobs` or `viewAllJobs` (and the owner) read every row; any other
+  active member reads only the rows whose `crew` holds their member_id. Write (insert / update): the owner and members
+  with `editJobs`. Delete: nobody; a deleted route is an update with `deleted = true` (a tombstone).
+- Last writer wins: the trigger drops an update whose `updated_at` is older than the row's.
+- REST: `GET {url}/rest/v1/saved_routes?business_id=eq.{b}&select=business_id,id,data,deleted,crew,updated_at` (all
+  readable rows every round; there are few); upsert `POST {url}/rest/v1/saved_routes?on_conflict=business_id,id` with
+  `Prefer: resolution=merge-duplicates,return=minimal` and `[{business_id, id, data, deleted, crew, updated_at}]`.
+- The app, after each records round (RouteSync.swift): pulls, takes rows newer than its copy, then (owner / editJobs only)
+  pushes routes changed here since they were last synced, routes the cloud lacks, and tombstones for routes deleted here.
+  A device that cannot write drops a route that stops coming back (unassigned). When the table is missing (404,
+  `PGRST205` or `42P01`) the app skips route sync quietly and keeps routes on each device.
+
 ## Round 1 scope in the app
-Synced kinds: customer, site, job, visit, timeEntry, member, memberPay. Money kinds and photos come in round 2.
+Synced kinds: customer, site, job, visit, timeEntry, member, memberPay, plus saved routes in their own table.
+Money kinds and photos come in round 2.

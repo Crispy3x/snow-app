@@ -169,8 +169,32 @@ extension AppModel {
             d.teamSync?.lastError = pushProblem ?? accessProblem
         }
         teamSyncRuntime.signedIn = true
+        // Saved routes, so a route's crew gets it on their phone. Skipped quietly when the server has no table for them yet.
+        await syncSavedRoutesWithTeam(cloud, businessID: businessID)
         // The client tracker keys for the owner's other devices and the crew (AppModel+PortalHosting.swift).
         await syncPortalKeysWithTeam(cloud)
+    }
+
+    /// Pull, merge and push saved routes (RouteSync.swift runs the same steps). Never fails the round: routes are a
+    /// best-effort extra, and a server without the saved_routes table simply keeps them on each phone.
+    private func syncSavedRoutesWithTeam(_ cloud: TeamCloud, businessID: UUID) async {
+        guard let rows = try? await cloud.pullSavedRoutes(businessID: businessID) else { return }
+        guard let state = data.teamSync, state.businessID == businessID else { return }
+        let writes = RouteSync.canWrite(data)
+        var current = state
+        if writes { RouteSync.recordTombstones(data, in: &current, now: Date()) }
+        let plan = RouteSync.plan(local: data.savedRoutes, state: current, remote: rows, canWrite: writes)
+        mutateQuietly { d in
+            guard d.teamSync?.businessID == businessID else { return }
+            d.teamSync?.routeTombstones.merge(current.routeTombstones) { mine, _ in mine }
+            RouteSync.apply(plan, to: &d)
+        }
+        guard !plan.push.isEmpty, (try? await cloud.pushSavedRoutes(plan.push)) == true else { return }
+        mutateQuietly { d in
+            guard var s = d.teamSync, s.businessID == businessID else { return }
+            RouteSync.markPushed(plan.push, in: &s)
+            d.teamSync = s
+        }
     }
 
     private func recordTeamSyncError(_ error: Error) {
