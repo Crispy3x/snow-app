@@ -164,6 +164,26 @@ final class ReportsSnapshotTests: XCTestCase {
         XCTAssertFalse(s.isEmpty)
     }
 
+    func testTaxAndDiscountsComeFromTheInvoiceTotals() throws {
+        var d = AppData()
+        let c = Customer(name: "Ann")
+        d.customers = [c]
+        d.sites = [Site(customerID: c.id, address: "1 St")]
+        var inv = Invoice(number: "INV-1", customerID: c.id, siteID: d.sites[0].id, issueDate: day(2026, 12, 3), dueDate: day(2026, 12, 17),
+                          lines: [InvoiceLineItem(description: "Driveway push", amount: Money(dollars: 200))])
+        try inv.setTax(InvoiceTax(label: "Sales tax", rateMillipercent: 10_000))      // 10%
+        try inv.setDiscount(.amount(Money(dollars: 20)))
+        try inv.markSent(at: day(2026, 12, 3))
+        d.invoices = [inv]
+        let s = ReportsSnapshot.compute(for: d, period: ReportPeriod(kind: .month, anchor: now), now: now, calendar: utc)
+        XCTAssertEqual(s.current.discounts, Money(dollars: 20))
+        XCTAssertEqual(s.current.tax, Money(dollars: 18))                                // 10% of 180
+        XCTAssertEqual(s.current.invoiced, Money(dollars: 198))
+        XCTAssertEqual(s.buckets[2].tax, Money(dollars: 18))
+        XCTAssertEqual(s.buckets[2].discounts, Money(dollars: 20))
+        XCTAssertNil(s.change(\.tax))                                                   // nothing in November: "New"
+    }
+
     func testDailySeriesAndRunningTotal() {
         let (d, _) = business()
         let s = ReportsSnapshot.compute(for: d, period: ReportPeriod(kind: .month, anchor: now), now: now, calendar: utc)
@@ -259,5 +279,7 @@ final class ReportsSnapshotTests: XCTestCase {
         let month = ReportsSnapshot.compute(for: data, period: ReportPeriod(kind: .month, anchor: now), now: now, calendar: utc)
         XCTAssertGreaterThan(month.current.unpaid.cents, 0)
         XCTAssertGreaterThan(month.current.tipTaps, 0)
+        XCTAssertGreaterThan(month.current.tax.cents, 0)
+        XCTAssertGreaterThan(month.current.discounts.cents, 0)
     }
 }

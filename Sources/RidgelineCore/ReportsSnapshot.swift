@@ -189,13 +189,13 @@ public enum ReportChange {
 
 // MARK: - Tax and discounts
 
-/// Where the Reports page reads tax and discounts from an invoice. Invoices have no tax or discount fields yet, so both are
-/// zero until they do; this is the one place to change when they arrive.
+/// Where the Reports page reads tax and discounts from an invoice: its own totals (see `InvoiceTotals`), so the report
+/// always agrees with the bill the client got.
 public enum ReportInvoiceAmounts {
-    public static func tax(_ invoice: Invoice) -> Money { .zero }
-    public static func discount(_ invoice: Invoice) -> Money { .zero }
-    /// False while the invoice model has no tax or discount fields, so the screen can say so.
-    public static let tracksTaxAndDiscounts = false
+    public static func tax(_ invoice: Invoice) -> Money { invoice.totals.tax }
+    public static func discount(_ invoice: Invoice) -> Money { invoice.totals.discount }
+    /// True now that invoices carry tax and discounts. The screen hides its "not on invoices yet" notes.
+    public static let tracksTaxAndDiscounts = true
 }
 
 // MARK: - Snapshot
@@ -609,6 +609,9 @@ public enum ReportsSample {
                               issueDate: day.addingTimeInterval(9 * 3600), dueDate: day.addingTimeInterval(15 * 86_400),
                               lines: [InvoiceLineItem(description: lines[kind].0, amount: Money(dollars: Int(Double(base) * boost)),
                                                       stormID: lines[kind].1 && winter ? "Sample storm \(month)" : nil)])
+            // Sales tax on everything, and a tenth off now and then, so the Tax and Discounts tiles have numbers.
+            try? inv.setTax(InvoiceTax(label: "Sales tax", rateMillipercent: 6_875))
+            if back % 5 == 0 { try? inv.setDiscount(.percent(10_000)) }
             try? inv.markSent(at: inv.issueDate)
             // Older invoices are paid; about half of the last three weeks are still open.
             if back > 21 || back % 4 == 0 {
