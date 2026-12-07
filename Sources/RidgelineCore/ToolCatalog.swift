@@ -86,7 +86,7 @@ public enum ToolCatalog {
                  permission: .viewRevenue, keywords: ["costs", "receipt", "spend", "profit"]),
         ToolInfo(.revenue, .money, "Revenue", "Money in this month and who still owes you",
                  permission: .viewRevenue, keywords: ["income", "sales", "money"]),
-        ToolInfo(.reports, .money, "Reports", "Invoiced, paid, tax, storms, jobs and clients by period",
+        ToolInfo(.reports, .money, "Reports", "Billed, paid, tax, storms, jobs and clients by period",
                  permission: .viewRevenue, keywords: ["charts", "totals", "tax", "tips", "discounts", "stats", "season"]),
         ToolInfo(.jobCosts, .money, "Job costs", "See which sites make money and which do not",
                  permission: .viewRevenue, keywords: ["margin", "sites"]),
