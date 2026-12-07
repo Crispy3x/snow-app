@@ -637,37 +637,51 @@ struct DriveModeView: View {
         ZStack(alignment: .top) {
             map(s).ignoresSafeArea()
             VStack(spacing: 10) {
-                if !s.run.isEnded {
-                    banner(s)
-                    HStack(alignment: .top) {
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 10) {
-                            finishChip(s)
-                            Button { s.run.onBreakSince == nil ? s.startBreak() : s.endBreak(); saveRecord(s) } label: {
-                                MapFloatingButton(icon: "cup.and.saucer.fill", active: s.run.onBreakSince != nil)
+                if !s.run.isEnded { banner(s) }
+                // The map buttons float in the space between the banner and the stop card, so a tall card never pushes
+                // the banner up under the status bar. With little room they fold down to the finish time, break and menu.
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .topTrailing) {
+                        if !s.run.isEnded {
+                            ViewThatFits(in: .vertical) {
+                                mapButtons(s, compact: false)
+                                mapButtons(s, compact: true)
+                                overflowMenu(s)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(s.run.onBreakSince == nil ? "Start break" : "End break")
-                            MapStyleButton(style: $mapStyle)   // RouteMapStyle.swift
-                            Button { muted.toggle() } label: {
-                                MapFloatingButton(icon: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(muted ? "Turn the voice on" : "Mute the voice")
-                            if !s.isDemo && !camera.followsUserLocation {
-                                Button(action: recenter) { MapFloatingButton(icon: "location.north.line.fill") }
-                                    .buttonStyle(.plain).accessibilityLabel("Follow my position")
-                            }
-                            overflowMenu(s)
                         }
                     }
-                }
-                Spacer(minLength: 0)
                 bottomCard(s)
                 if !s.run.isEnded { bottomBar(s) }
             }
             .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 8)
             .frame(maxWidth: 640)
+        }
+    }
+
+    /// The floating buttons on the right of the map. Compact keeps the finish time, break and the menu (map style,
+    /// voice and the rest are in the menu or wait for more room).
+    private func mapButtons(_ s: DriveSession, compact: Bool) -> some View {
+        VStack(alignment: .trailing, spacing: 10) {
+            finishChip(s)
+            Button { s.run.onBreakSince == nil ? s.startBreak() : s.endBreak(); saveRecord(s) } label: {
+                MapFloatingButton(icon: "cup.and.saucer.fill", active: s.run.onBreakSince != nil)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(s.run.onBreakSince == nil ? "Start break" : "End break")
+            if !compact {
+                MapStyleButton(style: $mapStyle)   // RouteMapStyle.swift
+                Button { muted.toggle() } label: {
+                    MapFloatingButton(icon: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(muted ? "Turn the voice on" : "Mute the voice")
+            }
+            if !s.isDemo && !camera.followsUserLocation {
+                Button(action: recenter) { MapFloatingButton(icon: "location.north.line.fill") }
+                    .buttonStyle(.plain).accessibilityLabel("Follow my position")
+            }
+            overflowMenu(s)
         }
     }
 
@@ -1206,6 +1220,7 @@ struct DriveModeView: View {
             }
             .pickerStyle(.menu)
             Button { sheet = .stops } label: { Label("All stops", systemImage: "list.number") }
+            Toggle(isOn: $muted) { Label("Mute the voice", systemImage: "speaker.slash") }
             Button {
                 if s.run.onBreakSince == nil { s.startBreak() } else { s.endBreak() }
                 saveRecord(s)
@@ -1321,6 +1336,7 @@ struct DriveModeView: View {
         }
         if shot == "driveSummary" { run = Self.demoSummary(run) }
         if shot == "driveHere" || shot == "driveDetails" { run = Self.demoAtStop(run, d, now: now) }
+        if shot == "driveBreak" { _ = run.startBreak(at: now.addingTimeInterval(-12 * 60)) }   // the break card
         let s = DriveSession(run: run, start: d.routeStartCoordinate)
         s.muted = muted
         s.metric = metric
