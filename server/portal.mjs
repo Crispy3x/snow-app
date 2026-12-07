@@ -39,6 +39,13 @@ export function cleanPayUrl(v) {
 }
 const MAX_BILLS = 30;
 const DAY = 86_400_000;
+// Client activity the app turns into notifications on the owner's phone (GET /v1/portal/events). Only the page token, what
+// was tapped or sent, and when: never a name. Tip, coffee and review are links out, so all the server knows is that the
+// button was tapped, never whether anything was paid or posted.
+const EVENT_KINDS = new Set(['note', 'tip', 'coffee', 'review', 'request']);
+const TAP_KINDS = new Set(['tip', 'coffee', 'review']);
+const MAX_EVENT_TEXT = 140;
+const MAX_EVENTS_PER_BUSINESS = 500;
 
 export function loadPortalConfig(env = process.env) {
   const num = (v, d) => (v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d);
@@ -63,7 +70,9 @@ export function loadPortalConfig(env = process.env) {
     requestsPerTokenPerHour: num(env.PORTAL_REQUESTS_PER_HOUR, 3),
     maxPendingPerToken: num(env.PORTAL_MAX_PENDING, 5),
     snapshotTtlDays: num(env.PORTAL_SNAPSHOT_TTL_DAYS, 240),        // a client's link lasts the whole winter
-    requestTtlDays: num(env.PORTAL_REQUEST_TTL_DAYS, 30),
+    requestTtlDays: num(env.PORTAL_REQUEST_TTL_DAYS, 30),          // client activity events are kept as long as requests
+    eventsPerTokenPerHour: num(env.PORTAL_EVENTS_PER_HOUR, 10),     // per client page: taps, notes and requests together
+    eventRepeatMinutes: num(env.PORTAL_EVENT_REPEAT_MIN, 10),       // the same button tapped again within this is one event
     maxBodyBytes: num(env.PORTAL_MAX_BODY_BYTES, 500_000),
     maxEmailBodyBytes: num(env.PORTAL_MAX_EMAIL_BODY_BYTES, 3_000_000),     // owner only: an invoice PDF is attached
     trustProxy: env.TRUST_PROXY === '1',
@@ -180,7 +189,8 @@ export function createPortal(config, deps = {}) {
   //   may only send truck positions and live arrival times for that business; it is revoked by deleting it.
   // Snapshots carry `owner` (a company id) once a business's key published them. Without one (written with an owner token,
   // or before companies existed) only owner tokens may change them.
-  let state = { snapshots: {}, requests: [], companies: {} };
+  // events: client activity for the owner's notifications ({ seq, id, token, kind, at, text?, request?, owner }), see recordEvent.
+  let state = { snapshots: {}, requests: [], companies: {}, events: [], eventSeq: 0 };
   let keyIndex = new Map();            // keyHash -> { id: company id, crew: label or null }
   // Truck positions are short-lived, so they live in memory only and are never saved to disk.
   const trucks = new Map();            // "<scope>|<label>" -> { scope, label, latitude, longitude, updatedAt }; scope is the company id, '' for owner tokens
@@ -201,6 +211,9 @@ export function createPortal(config, deps = {}) {
       else throw new Error('bad shape');
       // Files from before businesses had their own keys have no companies: every snapshot stays owner-token-only.
       if (!state.companies || typeof state.companies !== 'object' || Array.isArray(state.companies)) state.companies = {};
+      // Files from before client activity events have none.
+      if (!Array.isArray(state.events)) state.events = [];
+      if (!Number.isInteger(state.eventSeq) || state.eventSeq < 0) state.eventSeq = state.events.reduce((m, e) => Math.max(m, e.seq || 0), 0);
     } catch {
       // Keep the unreadable file for recovery instead of overwriting it.
       try { fs.renameSync(config.dataFile, `${config.dataFile}.unreadable-${now()}`); } catch { /* ignore */ }
@@ -211,6 +224,7 @@ export function createPortal(config, deps = {}) {
     const t = now();
     for (const [token, s] of Object.entries(state.snapshots)) if (t - s.updatedAt > config.snapshotTtlDays * DAY) delete state.snapshots[token];
     state.requests = state.requests.filter((r) => t - Date.parse(r.createdAt) <= config.requestTtlDays * DAY);
+    state.events = state.events.filter((e) => t - Date.parse(e.at) <= config.requestTtlDays * DAY);
     // A business that has published nothing for as long as a page lasts, and has no page left, is forgotten (its key stops working;
     // the app registers again when it next publishes).
     const owners = new Set(Object.values(state.snapshots).map((s) => s.owner).filter(Boolean));
@@ -416,6 +430,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
       for (const [key, [label, emoji]] of Object.entries(PAY_REASONS)) html += `<a class="tipbtn" href="/c/${escapeHtml(token)}/pay?for=${key}">${emoji} ${escapeHtml(label)}</a>`;
       html += '</p>';
     }
+    if (s.reviewURL) html += `<p><a class="btn alt" href="/c/${escapeHtml(token)}/review" rel="noopener noreferrer">Leave us a review</a></p>`;
     html += `<form method="post" action="/c/${escapeHtml(token)}/thanks"><label>Send a kind message to your driver
 <textarea name="message" maxlength="${MAX_THANKS_CHARS}" rows="3" placeholder="Thank you for clearing the drive so early!"></textarea></label>
 <label>Your first name (optional) <input name="from" maxlength="40" style="width:100%;font:inherit;padding:.4rem;box-sizing:border-box"></label>
@@ -464,7 +479,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     const [label, emoji, line] = PAY_REASONS[reason] || PAY_REASONS.tip;
     let inner = `<div class="card"><h1>${emoji} ${escapeHtml(label)}</h1><p>${escapeHtml(line)} Pick the app you use. It opens the crew's own page there, and you choose the amount.</p><p>`;
     for (const a of s.payApps || []) inner += `<a class="btn payapp" href="${escapeHtml(a.url)}" rel="noopener noreferrer">${escapeHtml(a.label)}</a>`;
-    inner += `</p><p class="small">Totally optional. Nothing is charged here, and ${escapeHtml(s.company || 'your snow service')} is not told who tips.</p><p><a href="/c/${escapeHtml(token)}">Back to my page</a></p></div>`;
+    inner += `</p><p class="small">Totally optional. Nothing is charged here. ${escapeHtml(s.company || 'Your snow service')} is told that this page was opened, never whether you paid or how much.</p><p><a href="/c/${escapeHtml(token)}">Back to my page</a></p></div>`;
     return page(`${label}`, inner, { head: '' });
   }
 
@@ -695,7 +710,60 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     if (!tokens.size) return;
     for (const token of tokens) { delete state.snapshots[token]; etas.delete(token); }
     state.requests = state.requests.filter((r) => !tokens.has(r.token));
+    state.events = state.events.filter((e) => !tokens.has(e.token));
     save();
+  }
+
+  // ---- client activity for the owner's notifications
+  /**
+   * Notes that a client did something on their page: kind is note, tip, coffee, review or request. Rate limited per page
+   * (eventsPerTokenPerHour), and the same button tapped again within eventRepeatMinutes (or the pay page reloaded) is one
+   * event. Kept as long as requests (30 days), and at most MAX_EVENTS_PER_BUSINESS per business. Returns true when stored;
+   * the caller saves.
+   */
+  function recordEvent(token, kind, { text = '', request = '' } = {}) {
+    const s = state.snapshots[token];
+    if (!s || !EVENT_KINDS.has(kind)) return false;
+    const t = now();
+    const recent = state.events.filter((e) => e.token === token && t - Date.parse(e.at) < HOUR);
+    if (recent.length >= config.eventsPerTokenPerHour) return false;
+    if (TAP_KINDS.has(kind) && recent.some((e) => e.kind === kind && t - Date.parse(e.at) < config.eventRepeatMinutes * 60_000)) return false;
+    state.eventSeq = (state.eventSeq || 0) + 1;
+    const e = { seq: state.eventSeq, id: crypto.randomBytes(12).toString('hex'), token, kind, at: new Date(t).toISOString(), owner: s.owner || '' };
+    const clean = cleanText(text, MAX_EVENT_TEXT);
+    if (clean) e.text = clean;
+    if (request && KINDS.has(request)) e.request = request;
+    state.events.push(e);
+    const mine = state.events.filter((x) => x.owner === e.owner);
+    if (mine.length > MAX_EVENTS_PER_BUSINESS) {                // never grow without bound: drop this business's oldest
+      const drop = new Set(mine.slice(0, mine.length - MAX_EVENTS_PER_BUSINESS));
+      state.events = state.events.filter((x) => !drop.has(x));
+    }
+    return true;
+  }
+
+  /**
+   * GET /v1/portal/events?after=<cursor>: client activity on this caller's pages, oldest first, at most 200, with the cursor
+   * to send next time. The cursor is the acknowledgement: each of the owner's devices keeps its own, so nothing is deleted
+   * on read and an iPad still sees what the phone already collected. Without `after` the newest 100 come back (the app's
+   * first look). A cursor beyond anything stored (the server's data file was replaced) starts again from the beginning.
+   * Only the business that owns a page sees its events; crew keys are refused before this.
+   */
+  function getEvents(req, res, url, auth) {
+    const raw = url.searchParams.get('after');
+    const latest = state.eventSeq || 0;
+    let after = null;
+    if (raw !== null) {
+      if (!/^\d{1,15}$/.test(raw)) return sendJson(res, 400, { error: 'after must be a cursor from an earlier answer' });
+      after = Number(raw);
+      if (after > latest) after = 0;
+    }
+    const visible = state.events.filter((e) => auth.owner || mayManage(auth, e.token)).sort((a, b) => a.seq - b.seq);
+    let list; let more = false;
+    if (after === null) list = visible.slice(-100);
+    else { const newer = visible.filter((e) => e.seq > after); list = newer.slice(0, 200); more = newer.length > 200; }
+    const cursor = more ? list[list.length - 1].seq : latest;
+    sendJson(res, 200, { events: list.map((e) => ({ id: e.id, seq: e.seq, token: e.token, kind: e.kind, at: e.at, text: e.text || null, request: e.request || null })), cursor, more });
   }
 
   // ---- businesses on a shared (hosted) server
@@ -859,6 +927,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     if (mine.filter((r) => t - Date.parse(r.createdAt) < 3_600_000).length >= config.requestsPerTokenPerHour) return sendHtml(res, 429, page('Too many messages', '<div class="card"><p>You have sent a few messages already. Thank you! Please try again later.</p></div>'));
     state.requests.push({ id: crypto.randomBytes(12).toString('hex'), token, kind: 'thanks', reason: '', note: from ? `From ${from}: ${message}` : message,
       createdAt: new Date(t).toISOString(), stormId: s.stormId, status: 'pending', message: '' });
+    recordEvent(token, 'note', { text: message });               // the note only: never the first name
     save();
     if (fromEmbed) return back('thanks');
     res.writeHead(303, { location: `/c/${token}?sent=thanks`, ...SECURITY_HEADERS });
@@ -883,6 +952,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     if (mine.filter((r) => r.status === 'pending').length >= config.maxPendingPerToken) return sendHtml(res, 429, page('Too many requests', '<div class="card"><p>You already have requests waiting for an answer.</p></div>'));
     state.requests.push({ id: crypto.randomBytes(12).toString('hex'), token, kind, reason: kind === 'urgent' ? reason : '', note: cleanText(form.get('note'), 500),
       createdAt: new Date(t).toISOString(), stormId: s.stormId, status: 'pending', message: '' });
+    recordEvent(token, 'request', { text: form.get('note'), request: kind });
     save();
     res.writeHead(303, { location: `/c/${token}?sent=1`, ...SECURITY_HEADERS });
     res.end();
@@ -927,13 +997,26 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
           res.writeHead(200, { 'content-type': 'application/manifest+json', 'content-length': Buffer.byteLength(body), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
           return res.end(body);
         }
-        const m = path.match(/^\/c\/([^/]+)(\/request|\/thanks|\/pay)?$/);
+        const m = path.match(/^\/c\/([^/]+)(\/request|\/thanks|\/pay|\/review)?$/);
         if (m) {
           if (!ipAllowed(req)) return sendHtml(res, 429, page('Slow down', '<div class="card"><p>Too many requests from your connection. Please try again in a minute.</p></div>'));
           const token = m[1];
           if (!TOKEN_RE.test(token) || !state.snapshots[token]) return notFound(res);        // same answer for wrong, old and malformed links
           if (!m[2] && req.method === 'GET') return sendHtml(res, 200, renderClientPage(token, url.searchParams.get('sent') === 'thanks' ? 'thanks' : url.searchParams.get('sent') === '1'));
-          if (m[2] === '/pay' && req.method === 'GET') return sendHtml(res, 200, renderPayPage(token, url.searchParams.get('for')));
+          if (m[2] === '/pay' && req.method === 'GET') {
+            // Opening the pay page is the tap on Tip or Send a coffee. Which app, and whether anything is paid, stays unknown.
+            const reason = PAY_REASONS[url.searchParams.get('for')] ? url.searchParams.get('for') : 'tip';
+            if (state.snapshots[token].payApps?.length && recordEvent(token, reason)) save();
+            return sendHtml(res, 200, renderPayPage(token, reason));
+          }
+          if (m[2] === '/review' && req.method === 'GET') {
+            // The review button goes through here so the business can be told it was tapped; then straight on to the review site.
+            const target = state.snapshots[token].reviewURL;
+            if (!target) return notFound(res);
+            if (recordEvent(token, 'review')) save();
+            res.writeHead(303, { location: target, 'content-length': 0, ...SECURITY_HEADERS });
+            return res.end();
+          }
           if (m[2] === '/request' && req.method === 'POST') return await postClientRequest(req, res, token);
           if (m[2] === '/thanks' && req.method === 'POST') return await postThanks(req, res, token);
           return sendJson(res, 405, { error: 'Method not allowed' });
@@ -965,6 +1048,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
         if (req.method === 'PUT' && path === '/v1/portal/trucks') return await putTrucks(req, res, auth);
         if (req.method === 'PUT' && path === '/v1/portal/eta') return await putEta(req, res, auth);
         if (req.method === 'GET' && path === '/v1/portal/requests') return getRequests(req, res, url, auth);
+        if (req.method === 'GET' && path === '/v1/portal/events') return getEvents(req, res, url, auth);
         if (req.method === 'POST' && path === '/v1/portal/decisions') return await postDecision(req, res, auth);
         if (req.method === 'POST' && path === '/v1/send/email') return await sendEmail(req, res, auth);
         return sendJson(res, 404, { error: 'Not found' });

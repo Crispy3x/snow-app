@@ -129,6 +129,7 @@ enum ScreenshotMode {
         }
         model.data = d
         if shot == "weather" { model.useSampleWeather() }   // AppModel+Weather.swift: a storm day, never fetched
+        if shot == "notifications" || shot == "notificationSettings" { addNotificationSamples(model) }   // ActivityNotifier.swift
         if shot == "assistant" {
             model.screenshotAssistantReady = true
             model.assistantLines = [
@@ -138,6 +139,31 @@ enum ScreenshotMode {
                 AssistantLine(kind: .assistant, text: "Done. I made a draft invoice for Pat Miller: Driveway push, $45.00. Tap it in Invoices to send.", actions: ["Created invoice INV-0004 for Pat Miller"]),
             ]
         }
+    }
+
+    /// Notifications switched on, and a client tip, a client note and a weather alert in the list, written the way the app
+    /// writes real ones (RidgelineCore/PhoneNotifications.swift).
+    @MainActor static func addNotificationSamples(_ model: AppModel) {
+        var d = model.data
+        d.profile.remindersEnabled = true
+        d.notificationSettings.morningOutlook = true
+        let now = Date()
+        func who(_ name: String) -> (String, UUID?) {
+            guard let c = d.customers.first(where: { $0.name == name }) else { return (name, nil) }
+            let address = d.sites.first { $0.customerID == c.id }?.address ?? ""
+            return (address.isEmpty ? name : "\(name) \u{00B7} \(address)", c.id)
+        }
+        let pat = who("Pat Miller"), clinic = who("Lakeside Clinic")
+        let alert = WeatherAlertInfo(id: "sample", event: "Winter Storm Warning", severity: "Severe",
+                                     headline: "Winter Storm Warning until 6 PM tomorrow. Snow 5 to 8 inches, gusts to 35 mph.")
+        var items = WeatherNotifyRules.items(alerts: [alert], forecast: nil, data: d, now: now.addingTimeInterval(-25 * 60))
+        items.append(ActivityItem(id: "client.sample-tip", kind: .tip, at: now.addingTimeInterval(-12 * 60), title: pat.0,
+                                  body: ClientActivity.wording(kind: .tip, text: nil, request: nil), customerID: pat.1))
+        items.append(ActivityItem(id: "client.sample-note", kind: .note, at: now.addingTimeInterval(-48 * 60), title: clinic.0,
+                                  body: ClientActivity.wording(kind: .note, text: "Thanks for the early push! The lot was clear before our first patients.", request: nil),
+                                  customerID: clinic.1))
+        ActivityFeed.add(items, to: &d, now: now)
+        model.data = d
     }
 
     @MainActor @ViewBuilder static func standaloneView(_ model: AppModel) -> some View {

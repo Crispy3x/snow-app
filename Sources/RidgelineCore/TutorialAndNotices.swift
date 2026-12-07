@@ -37,17 +37,34 @@ public enum Tutorials {
 }
 
 public struct AppNotification: Identifiable, Equatable, Sendable {
-    public enum Kind: String, Sendable { case request, invoice, job, trial, team }
+    public enum Kind: String, Sendable { case request, invoice, job, trial, team, client, weather }
     public let id: String
     public let kind: Kind
     public let title: String
     public let detail: String
+    /// For client activity: the client to open.
+    public var customerID: UUID?
+    /// For client activity and weather: when it happened. Newer than the last look counts on the badge.
+    public var at: Date?
+
+    public init(id: String, kind: Kind, title: String, detail: String, customerID: UUID? = nil, at: Date? = nil) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.detail = detail
+        self.customerID = customerID
+        self.at = at
+    }
 }
 
 public enum Notifications {
-    /// Things that need a look, for this person. Only what they are allowed to see.
+    /// How many days client activity and weather stay in the list.
+    public static let activityDays = 7
+    public static let maxActivity = 8
+
+    /// Things that need a look, for this person, with recent client activity and weather first. Only what they are allowed to see.
     public static func items(for data: AppData, now: Date, calendar: Calendar = .current) -> [AppNotification] {
-        var out: [AppNotification] = []
+        var out = activity(for: data, now: now, calendar: calendar)
         let todays = data.jobs(on: now, calendar: calendar).filter { !$0.isTask && $0.status.isOpen }
         if !todays.isEmpty {
             out.append(AppNotification(id: "jobs-today", kind: .job, title: "\(todays.count) job\(todays.count == 1 ? "" : "s") today",
@@ -89,6 +106,41 @@ public enum Notifications {
             }
         }
         return out
+    }
+
+    /// Recent client activity (for someone who may answer requests) and weather, newest first:
+    /// "Pat Miller · 14 Elm Ave" / "Tapped Tip the driver on your tracker. 9:12 AM".
+    static func activity(for data: AppData, now: Date, calendar: Calendar) -> [AppNotification] {
+        let cutoff = now.addingTimeInterval(-Double(activityDays) * 86_400)
+        let clients = data.can(.answerRequests)
+        let recent = data.activity.feed.filter { $0.at >= cutoff && $0.at <= now.addingTimeInterval(3600) && (clients || !$0.isClient) }
+            .sorted { ($0.at, $0.id) > ($1.at, $1.id) }
+        return recent.prefix(maxActivity).map { item in
+            AppNotification(id: item.id, kind: item.isClient ? .client : .weather, title: item.title,
+                            detail: "\(item.body) \(when(item.at, now: now, calendar: calendar))", customerID: item.customerID, at: item.at)
+        }
+    }
+
+    /// "9:12 AM" today, "Yesterday 9:12 AM", or "Mon 9:12 AM".
+    static func when(_ date: Date, now: Date, calendar: Calendar) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = calendar.timeZone
+        f.dateFormat = "h:mm a"
+        let clock = f.string(from: date)
+        if calendar.isDate(date, inSameDayAs: now) { return clock }
+        if let y = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: y) { return "Yesterday \(clock)" }
+        f.dateFormat = "EEE"
+        return "\(f.string(from: date)) \(clock)"
+    }
+
+    /// The number on the Notifications button: everything that needs a look, plus activity newer than the last time the
+    /// list was opened.
+    public static func badgeCount(for data: AppData, now: Date, calendar: Calendar = .current) -> Int {
+        items(for: data, now: now, calendar: calendar).filter { n in
+            guard let at = n.at else { return true }
+            return at > (data.activity.seenAt ?? .distantPast)
+        }.count
     }
 }
 

@@ -8,7 +8,7 @@ import RidgelineCore
 /// The first screen asks whether you own the business or work for it. The choice is saved, so the app stays
 /// signed in until you sign out.
 public struct RidgelineRootView: View {
-    @State private var model = AppModel.launch()
+    @State private var model = AppModel.launchShared()      // ActivityNotifier.swift: the same model background refresh uses
 
     public init() {}
 
@@ -52,6 +52,7 @@ public struct RidgelineRootView: View {
         }
         .environment(model)
         .localReminders(model)
+        .activityChecks(model)                               // ActivityNotifier.swift: client activity and weather notifications
         .teamSync(model)                                     // AppModel+TeamSync.swift: does nothing when team sync is off
         .tint(Theme.accent(model.data.profile.accentColor))
         .buttonBorderShape(.capsule)                         // the few system-style buttons match the app's rounded look

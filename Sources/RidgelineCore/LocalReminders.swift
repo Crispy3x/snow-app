@@ -3,7 +3,7 @@ import Foundation
 /// A reminder the phone shows on its own at a set time, with no server. The app plans these from the saved data and
 /// replaces the whole set whenever the data changes.
 public struct LocalReminder: Identifiable, Equatable, Sendable {
-    public enum Kind: String, Sendable { case jobs, invoices, storm, trial }
+    public enum Kind: String, Sendable { case jobs, invoices, storm, trial, outlook }
     /// Stable, so planning again replaces the same reminder instead of adding a second one.
     public let id: String
     public let kind: Kind
@@ -25,11 +25,16 @@ public struct SnowOutlook: Equatable, Sendable {
     public var snowInches: Double
     public var loadedAt: Date
     public var hours: Double
+    /// The coldest temperature and the strongest gust in the same window, for the morning outlook. Nil when unknown.
+    public var lowF: Double?
+    public var gustMph: Double?
 
-    public init(snowInches: Double, loadedAt: Date, hours: Double = 24) {
+    public init(snowInches: Double, loadedAt: Date, hours: Double = 24, lowF: Double? = nil, gustMph: Double? = nil) {
         self.snowInches = snowInches
         self.loadedAt = loadedAt
         self.hours = hours
+        self.lowF = lowF
+        self.gustMph = gustMph
     }
 }
 
@@ -39,6 +44,8 @@ public struct SnowOutlook: Equatable, Sendable {
 /// - Invoices: the morning after the due date (9 AM), for sent invoices that still have a balance. Owners only.
 /// - Snow: 7 PM on the day the forecast was loaded, when it shows snow at or above the lowest client trigger. Owners only.
 /// - Trial: 10 AM, two days before the free trial ends, if no plan is picked. Owners only.
+/// - Morning outlook: at the time picked in Settings, Notifications (off until turned on), from the last forecast. Owners only.
+/// Jobs, invoices, snow and the outlook each follow their switch in `AppData.notificationSettings`.
 public enum LocalReminderPlanner {
     public static let idPrefix = "ridgeline.reminder."
     public static let eveningHour = 19
@@ -53,11 +60,13 @@ public enum LocalReminderPlanner {
 
     public static func plan(data: AppData, now: Date, forecast: SnowOutlook? = nil, calendar: Calendar = .current) -> [LocalReminder] {
         guard data.profile.remindersOn, data.session != nil else { return [] }
-        var out = jobReminders(data: data, now: now, calendar: calendar)
+        let settings = data.notificationSettings
+        var out = settings.tomorrowsJobs ? jobReminders(data: data, now: now, calendar: calendar) : []
         if data.isOwnerSession {
-            out += invoiceReminders(data: data, now: now, calendar: calendar)
-            if let r = stormReminder(data: data, now: now, forecast: forecast, calendar: calendar) { out.append(r) }
+            if settings.overdueInvoices { out += invoiceReminders(data: data, now: now, calendar: calendar) }
+            if settings.snowOverTriggers, let r = stormReminder(data: data, now: now, forecast: forecast, calendar: calendar) { out.append(r) }
             if let r = trialReminder(data: data, now: now, calendar: calendar) { out.append(r) }
+            if settings.morningOutlook, let r = outlookReminder(data: data, now: now, forecast: forecast, calendar: calendar) { out.append(r) }
         }
         out.sort { ($0.fireDate, $0.id) < ($1.fireDate, $1.id) }
         return Array(out.prefix(maxReminders))
@@ -147,11 +156,37 @@ public enum LocalReminderPlanner {
         guard let f = forecast, f.snowInches > 0, f.snowInches.isFinite, let trigger = lowestTrigger(data), f.snowInches >= trigger,
               let fire = calendar.date(bySettingHour: eveningHour, minute: 0, second: 0, of: f.loadedAt),
               fire >= f.loadedAt, fire > now, fire < f.loadedAt.addingTimeInterval(f.hours * 3600) else { return nil }
+        // "Snow expected over your triggers" already went out for this forecast's day: no second heads-up the same evening.
+        if data.activity.feed.contains(where: { $0.id == "weather.snow." + dayKey(f.loadedAt, calendar) }) { return nil }
         let depth = String(format: "%.1f", f.snowInches)
         let trig = String(format: "%g", trigger)
         return LocalReminder(id: idPrefix + "storm", kind: .storm, fireDate: fire,
                              title: "Snow coming: about \(depth) in",
                              body: "That is at or above your \(trig) in trigger. Get trucks, salt and fuel ready tonight.")
+    }
+
+    // MARK: morning outlook
+
+    /// The next morning outlook, written from the last forecast. Nil when there is no forecast that still covers that
+    /// morning (the app keeps one already waiting in that case, and writes a new one at the next check).
+    static func outlookReminder(data: AppData, now: Date, forecast: SnowOutlook?, calendar: Calendar) -> LocalReminder? {
+        let minutes = data.notificationSettings.morningOutlookMinutes
+        guard let f = forecast, f.snowInches.isFinite,
+              var fire = calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: now) else { return nil }
+        if fire <= now { guard let next = calendar.date(byAdding: .day, value: 1, to: fire) else { return nil }; fire = next }
+        guard fire <= f.loadedAt.addingTimeInterval(f.hours * 3600) else { return nil }
+        let snow = max(0, f.snowInches)
+        var parts: [String] = []
+        parts.append(snow >= 0.5 ? "About \(WeatherNotifyRules.inchesText(snow)) in of snow expected" : "No snow to plow expected")
+        if let low = f.lowF, low.isFinite { parts.append("low \(Int(low.rounded()))\u{00B0}F") }
+        if let gust = f.gustMph, gust.isFinite, gust >= 20 { parts.append("gusts to \(Int(gust.rounded())) mph") }
+        var body = parts.joined(separator: ", ") + "."
+        if snow >= 0.5 {
+            let counts = WeatherNotifyRules.sitesOverTrigger(data: data, inches: snow)
+            if counts.total > 0 { body += " \(counts.over) of \(counts.total) sites over their trigger." }
+        }
+        body += " Forecast for the 24 hours from \(time(f.loadedAt, calendar))."
+        return LocalReminder(id: idPrefix + "outlook", kind: .outlook, fireDate: fire, title: "Morning outlook", body: body)
     }
 
     // MARK: trial

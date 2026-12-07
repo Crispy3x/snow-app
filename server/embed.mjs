@@ -254,7 +254,8 @@ export function createEmbed(ctx) {
       if (tips) {
         for (const [key, [label, emoji]] of Object.entries(payReasons)) html += `<a class="tipbtn" href="/c/${t}/pay?for=${key}" target="_blank" rel="noopener">${emoji} ${esc(EMBED_PAY_LABELS[key] || label)}</a>`;
       }
-      if (s.reviewURL) html += `<a class="btn alt" href="${esc(s.reviewURL)}" target="_blank" rel="noopener noreferrer">Leave us a review</a>`;
+      // Through the client page's /review, which tells the business the button was tapped, then goes on to the review site.
+      if (s.reviewURL) html += `<a class="btn alt" href="/c/${t}/review" target="_blank" rel="noopener noreferrer">Leave us a review</a>`;
       html += '</div></div>';
     }
     // The driver's note uses the client page's own thanks form; back=embed brings the answer back into this frame.

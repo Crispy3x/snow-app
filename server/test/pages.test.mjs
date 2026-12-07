@@ -86,7 +86,10 @@ test('the privacy page shows every line of the policy, and the policy is word fo
   assert.deepEqual(sections.map((x) => x.heading), ['What stays on your device', 'What leaves your device, and why', 'What we do not do', 'Your choices and deleting your data', 'Children', 'Changes']);
   // What the app really does today must be in it.
   for (const fact of ['App Store subscription receipt', 'signed by Apple', 'Ridgeline Ops assistant server', 'does not store it', 'Contacts you pick', 'notifications made on your device',
-    'expenses and receipt photos', 'Client phone numbers and email addresses are not sent', 'We do not sell your data', 'Delete my account and data']) assert.ok(PRIVACY.includes(fact), fact);
+    'expenses and receipt photos', 'Client phone numbers and email addresses are not sent', 'We do not sell your data', 'Delete my account and data',
+    // Client activity for the owner's notifications: what is recorded, for how long, and that notifications come from the device.
+    'records which buttons a client taps on their page (Tip the crew, Send a coffee, Leave a review)', 'with the note\'s text, for up to 30 days, so your business can be notified',
+    'never whether a tip was paid or how much', 'no push notification service is used']) assert.ok(PRIVACY.includes(fact), fact);
 
   const file = new URL('../../Sources/RidgelineCore/LegalText.swift', import.meta.url);
   if (!fs.existsSync(file)) return;                                                     // the server folder deployed on its own

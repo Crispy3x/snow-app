@@ -25,7 +25,7 @@ final class LocalReminderScheduler {
 
     private var outlook: SnowOutlook? {
         guard let f = lastForecast, let at = forecastLoadedAt else { return nil }
-        return SnowOutlook(snowInches: f.snowfallInches, loadedAt: at)
+        return SnowOutlook(snowInches: f.snowfallInches, loadedAt: at, lowF: f.minTemperatureF, gustMph: f.maxGustMph)
     }
 
     /// Plans again after `delay`. A newer call cancels a waiting one.
@@ -39,15 +39,28 @@ final class LocalReminderScheduler {
         }
     }
 
+    /// Plans now and waits until it is done (background app refresh, which must finish before it reports back).
+    func refreshNow(_ data: AppData) async {
+        work?.cancel()
+        await apply(data, outlook: outlook)
+    }
+
     private func apply(_ data: AppData, outlook: SnowOutlook?) async {
         #if canImport(UserNotifications)
+        guard ScreenshotMode.shot == nil else { return }       // screenshots never ask for permission or plan anything
         let center = UNUserNotificationCenter.current()
         let planned = LocalReminderPlanner.plan(data: data, now: Date(), forecast: outlook)
-        // The forecast lives in memory only. After a relaunch there is none, so keep a snow heads-up already waiting.
+        // The forecast lives in memory only. After a relaunch there is none, so keep a snow heads-up and a morning outlook
+        // already waiting (the outlook only while it is still switched on).
         let stormID = LocalReminderPlanner.idPrefix + "storm"
+        let outlookID = LocalReminderPlanner.idPrefix + "outlook"
         let keepStorm = outlook == nil && data.profile.remindersOn && data.session != nil && data.isOwnerSession
+        let keepOutlook = keepStorm && data.notificationSettings.morningOutlook
         let waiting = await center.pendingNotificationRequests()
-        let old = waiting.map(\.identifier).filter { $0.hasPrefix(LocalReminderPlanner.idPrefix) && !(keepStorm && $0 == stormID) }
+        let old = waiting.map(\.identifier).filter {
+            $0.hasPrefix(LocalReminderPlanner.idPrefix) && !(keepStorm && $0 == stormID && data.notificationSettings.snowOverTriggers)
+                && !(keepOutlook && $0 == outlookID)
+        }
         if !old.isEmpty { center.removePendingNotificationRequests(withIdentifiers: old) }
         guard !planned.isEmpty, !Task.isCancelled else { return }
 
@@ -90,6 +103,19 @@ final class LocalReminderScheduler {
         #endif
     }
 
+    /// What the phone allows for this app, for Settings, Notifications.
+    func permission() async -> PhonePermission {
+        #if canImport(UserNotifications)
+        switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
+        case .notDetermined: return .notAsked
+        case .denied: return .denied
+        default: return .allowed
+        }
+        #else
+        return .notAsked
+        #endif
+    }
+
     /// True when the user said no to notifications for this app.
     func isBlocked() async -> Bool {
         #if canImport(UserNotifications)
@@ -98,6 +124,10 @@ final class LocalReminderScheduler {
         return false
         #endif
     }
+}
+
+enum PhonePermission: Equatable {
+    case notAsked, allowed, denied
 }
 
 /// Hooks the scheduler to the app: on launch, on every data change, when a forecast loads and when the app comes back.
@@ -124,47 +154,5 @@ extension View {
     func localReminders(_ model: AppModel) -> some View { modifier(LocalRemindersModifier(model: model)) }
 }
 
-/// The Reminders card near the top of Settings.
-struct RemindersSettingsCard: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var blocked = false
-
-    private var explanation: String {
-        if model.data.isOwnerSession {
-            return "Tomorrow's first job at 7 PM the night before, invoices the morning they go overdue, a heads-up when the forecast reaches your lowest trigger, and a note 2 days before your free trial ends."
-        }
-        return "Your boss turns these on. You get your first job for tomorrow at 7 PM the night before."
-    }
-
-    var body: some View {
-        CardGroup(title: "Reminders") {
-            if model.data.isOwnerSession {
-                Toggle("Send reminders to this phone",
-                       isOn: Binding(get: { model.data.profile.remindersOn }, set: { turn($0) }))
-            } else {
-                FactRow(label: "Reminders", value: model.data.profile.remindersOn ? "On" : "Off")
-            }
-            Text(explanation).font(.footnote).foregroundStyle(.secondary)
-            if blocked && model.data.profile.remindersOn {
-                Text("Notifications are off for this app. Turn them on in your phone's Settings app.")
-                    .font(.footnote).foregroundStyle(.orange)
-            }
-        }
-        .task { blocked = await LocalReminderScheduler.shared.isBlocked() }
-        .onChange(of: scenePhase) {
-            if scenePhase == .active { Task { blocked = await LocalReminderScheduler.shared.isBlocked() } }
-        }
-    }
-
-    private func turn(_ on: Bool) {
-        model.data.profile.remindersEnabled = on
-        model.save()
-        guard on else { blocked = false; return }
-        Task {
-            blocked = !(await LocalReminderScheduler.shared.requestPermission())
-            LocalReminderScheduler.shared.refresh(model.data, after: .zero)
-        }
-    }
-}
+// The Notifications card in Settings and the Notifications settings screen are in NotificationSettingsView.swift.
 #endif

@@ -29,6 +29,12 @@ targets:
         LSApplicationCategoryType: public.app-category.business
         ITSAppUsesNonExemptEncryption: false   # the app only uses standard HTTPS; confirm before submitting
         UILaunchScreen: {}
+        # Background app refresh: the app looks for client activity and weather alerts about every 30 minutes at best, when
+        # iOS allows it (Sources/RidgelineUI/ActivityNotifier.swift). No push entitlement is used.
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.ridgelineops.app.refresh
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

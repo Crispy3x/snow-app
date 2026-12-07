@@ -66,6 +66,10 @@ public struct AppData: Equatable, Codable, Sendable {
     public var teamSync: TeamSyncState? = nil
     /// Random value made once (32 hex characters) for the website tracker sign-in hashes (see PortalLookup.swift). Empty until first publish.
     public var portalLookupSalt: String = ""
+    /// Which notifications this phone shows (see PhoneNotifications.swift). Defaults for older saved files.
+    public var notificationSettings = NotificationSettings()
+    /// Client activity and weather items already seen, for the Notifications list and so nothing is announced twice.
+    public var activity = ActivityState()
 
     public init() {}
 
@@ -115,6 +119,8 @@ public struct AppData: Equatable, Codable, Sendable {
         routeOrders = try c.decodeIfPresent([SavedRouteOrder].self, forKey: .routeOrders) ?? []
         teamSync = try c.decodeIfPresent(TeamSyncState.self, forKey: .teamSync)
         portalLookupSalt = try c.decodeIfPresent(String.self, forKey: .portalLookupSalt) ?? ""
+        notificationSettings = try c.decodeIfPresent(NotificationSettings.self, forKey: .notificationSettings) ?? NotificationSettings()
+        activity = (try? c.decodeIfPresent(ActivityState.self, forKey: .activity)) ?? ActivityState()
     }
 }
 

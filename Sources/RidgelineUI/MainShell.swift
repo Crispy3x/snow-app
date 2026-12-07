@@ -138,7 +138,7 @@ struct MainShell: View {
         return out
     }
 
-    private var notificationCount: Int { Notifications.items(for: model.data, now: Date()).count }
+    private var notificationCount: Int { Notifications.badgeCount(for: model.data, now: Date()) }
 
     var body: some View {
         ZStack {
@@ -176,14 +176,15 @@ struct MainShell: View {
         .animation(.easeInOut(duration: 0.22), value: menuOpen)
         .animation(.easeInOut(duration: 0.2), value: showTutorial)
         .sheet(isPresented: $showNotifications) {
-            NotificationsSheet { kind in
+            NotificationsSheet { item in
                 showNotifications = false
-                openFromNotification(kind)
+                openFromNotification(item)
             }
         }
         .routePlannerCover(isPresented: $showSmartRoute)   // RoutePlannerView.swift
         .driveModeCover(item: $driveShot)
         .sheet(isPresented: $showAssistant) { AssistantView() }
+        .activityRouting(openWeather: openWeather)          // ActivityNotifier.swift: a tapped client or weather notification
         .onAppear {
             guard !tutorialChecked else { return }
             tutorialChecked = true
@@ -201,6 +202,7 @@ struct MainShell: View {
         case "route", "routeMap", "routeList": showSmartRoute = true
         case "drive": driveShot = DriveRequest(day: Date())
         case "notifications": showNotifications = true
+        case "notificationSettings": screen = .settings      // NotificationSettingsView.swift opens the screen from there
         default:
             if let t = ShellTab(rawValue: shot) { tab = t } else if let s = ShellScreen(rawValue: shot) { screen = s }
         }
@@ -246,13 +248,20 @@ struct MainShell: View {
         model.markTutorialSeen(role)
     }
 
-    private func openFromNotification(_ kind: AppNotification.Kind) {
-        switch kind {
+    /// The Weather screen when there is one, otherwise the storm planner.
+    private func openWeather() {
+        screen = ShellScreen(rawValue: "weather") ?? .storm
+    }
+
+    private func openFromNotification(_ item: AppNotification) {
+        switch item.kind {
         case .request: screen = nil; if tabs.contains(.requests) { tab = .requests }
         case .invoice: if model.data.can(.viewRevenue) { screen = .revenue }
         case .job: screen = nil; tab = .home
         case .trial: if model.data.can(.viewRevenue) { screen = .revenue }
         case .team: if model.data.can(.viewTeam) { screen = .team }
+        case .client: if let id = item.customerID { ActivityCenter.shared.pendingOpen = .client(id) }
+        case .weather: openWeather()
         }
     }
 }
@@ -592,7 +601,7 @@ private struct MenuHub: View {
 struct NotificationsSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    let onSelect: (AppNotification.Kind) -> Void
+    let onSelect: (AppNotification) -> Void
 
     var body: some View {
         let items = Notifications.items(for: model.data, now: Date())
@@ -605,15 +614,15 @@ struct NotificationsSheet: View {
             .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
             AppPage(clearTabBar: false) {
                 if items.isEmpty {
-                    EmptyCard(icon: "checkmark.circle", title: "You are all caught up.", message: "New requests, invoices and jobs that need you show up here.")
+                    EmptyCard(icon: "checkmark.circle", title: "You are all caught up.", message: "New requests, invoices, jobs, client notes and tips, and weather alerts show up here.")
                 }
                 ForEach(items) { item in
-                    Button { onSelect(item.kind) } label: {
+                    Button { onSelect(item) } label: {
                         Card(padding: 12) {
                             HStack(spacing: 14) {
                                 IconTile(icon: icon(item.kind), tint: tint(item.kind), size: 44)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.title).font(.title3.weight(.semibold)).foregroundStyle(.primary)
+                                    Text(item.title).font(.title3.weight(.semibold)).foregroundStyle(.primary).multilineTextAlignment(.leading)
                                     Text(item.detail).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.leading)
                                 }
                                 Spacer(minLength: 0)
@@ -626,6 +635,12 @@ struct NotificationsSheet: View {
             }
         }
         .background(Look.sheet.ignoresSafeArea())
+        .onAppear {
+            // Client activity and weather seen here no longer count on the badge.
+            guard ScreenshotMode.shot == nil else { return }
+            model.data.activity.seenAt = Date()
+            model.save()
+        }
     }
 
     private func icon(_ k: AppNotification.Kind) -> String {
@@ -635,6 +650,8 @@ struct NotificationsSheet: View {
         case .job: return "briefcase.fill"
         case .trial: return "gift.fill"
         case .team: return "person.2.fill"
+        case .client: return "hand.wave.fill"
+        case .weather: return "cloud.snow.fill"
         }
     }
     private func tint(_ k: AppNotification.Kind) -> Color {
@@ -644,6 +661,8 @@ struct NotificationsSheet: View {
         case .job: return .blue
         case .trial: return .purple
         case .team: return .teal
+        case .client: return .pink
+        case .weather: return .cyan
         }
     }
 }

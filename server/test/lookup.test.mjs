@@ -160,13 +160,18 @@ test('the review button shows only with a valid review link, and opens in a new 
   const view = async () => (await fetch(`${s.base}/embed/tracker?code=${T.pat}`)).text();
   await s.publish(SITES, { reviewURL: 'https://g.page/r/ridgeplow/review' });
   const html = await view();
-  assert.ok(html.includes('href="https://g.page/r/ridgeplow/review" target="_blank" rel="noopener noreferrer">Leave us a review'));
+  // Through /c/<token>/review, which tells the business the button was tapped and then sends the client on to the review site.
+  assert.ok(html.includes(`href="/c/${T.pat}/review" target="_blank" rel="noopener noreferrer">Leave us a review`));
+  const hop = await fetch(`${s.base}/c/${T.pat}/review`, { redirect: 'manual' });
+  assert.equal(hop.status, 303);
+  assert.equal(hop.headers.get('location'), 'https://g.page/r/ridgeplow/review');
   for (const bad of ['http://g.page/r/x', 'https://evil.example.com/g.page', 'javascript:alert(1)', 'https://user:pw@yelp.com/x', 'https://yelp.com/x#y', 'https://g.page.evil.com/x', 42]) {
     await s.publish(SITES, { reviewURL: bad });
     assert.ok(!(await view()).includes('Leave us a review'), String(bad));
   }
   await s.publish(SITES);
   assert.ok(!(await view()).includes('Leave us a review'));
+  assert.equal((await fetch(`${s.base}/c/${T.pat}/review`, { redirect: 'manual' })).status, 404);    // no review link: nowhere to go
   assert.equal(cleanReviewUrl('https://www.yelp.com/biz/ridge-plow'), 'https://www.yelp.com/biz/ridge-plow');
   assert.equal(cleanReviewUrl('https://maps.app.goo.gl/abc'), 'https://maps.app.goo.gl/abc');
 });

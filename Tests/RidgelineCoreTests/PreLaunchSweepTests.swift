@@ -47,7 +47,10 @@ final class PreLaunchSweepTests: XCTestCase {
                      "expenses and receipt photos", "Contacts you pick", "never reads the rest of your address book", "notifications made on your device",
                      // Where everything else goes.
                      "Apple Maps", "National Weather Service", "email provider", "Purchases are handled by Apple", "We do not sell your data",
-                     "Delete my account and data", "hosted by Supabase", "one-way hashes"] {
+                     "Delete my account and data", "hosted by Supabase", "one-way hashes",
+                     // Client activity behind the owner's notifications, and where notifications come from.
+                     "records which buttons a client taps on their page", "for up to 30 days, so your business can be notified",
+                     "never whether a tip was paid or how much", "no push notification service is used"] {
             XCTAssertTrue(p.contains(fact), fact)
         }
         XCTAssertFalse(p.contains("Anthropic key"))                                                     // people cannot paste their own key any more
