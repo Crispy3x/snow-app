@@ -51,6 +51,8 @@ public struct ReleaseNote: Identifiable, Equatable, Sendable {
     /// Where a card's link goes. The app maps each one to a screen.
     public enum Destination: String, CaseIterable, Sendable {
         case weather, routePlanner, notificationSettings, timeClock, assistant
+        /// The saved routes list in the route planner (SavedRoutes.swift).
+        case savedRoutes
     }
 
     /// The link at the bottom right of a card, like "See the forecast".
@@ -189,11 +191,11 @@ public enum ReleaseNotes {
             symbol: "steeringwheel", art: .night,
             action: ReleaseNote.Action("Plan a route", opens: .routePlanner)),
         ReleaseNote(
-            id: "3.0.0-smart-routes", version: "3.0.0", date: day(2026, 12, 7),
-            headline: "Smart Routes That Remember the Order",
-            body: "Tap Optimize and Ridgeline puts the day's stops in the quickest order, with your break built in. Move a stop and it keeps your order for the day, so the whole crew follows the same plan.",
-            symbol: "point.topleft.down.to.point.bottomright.curvepath.fill", art: .sparkle,
-            action: ReleaseNote.Action("Optimize a route", opens: .routePlanner)),
+            id: "3.0.0-saved-routes", version: "3.0.0", date: day(2026, 12, 7),
+            headline: "Save Your Routes by Name",
+            body: "Save a route as Crew 1 or Commercial Snow Route, assign it to your crew and start it any day in the saved order. Or tap the purple star and say \"build a snow route named Crew 1 for all my clients\": you see a preview and tap Save.",
+            symbol: "bookmark.fill", art: .sparkle,
+            action: ReleaseNote.Action("See saved routes", opens: .savedRoutes)),
         ReleaseNote(
             id: "3.0.0-notifications", version: "3.0.0", date: day(2026, 12, 7),
             headline: "Get a Heads-Up When It Matters",

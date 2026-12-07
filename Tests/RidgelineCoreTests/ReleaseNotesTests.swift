@@ -108,6 +108,13 @@ final class ReleaseNotesTests: XCTestCase {
         XCTAssertEqual(ReleaseNotes.sorted(all), all, "keep the catalog newest first")
     }
 
+    func testTheSavedRoutesCardOpensTheSavedRoutes() {
+        let card = ReleaseNotes.all.first { $0.id == "3.0.0-saved-routes" }
+        XCTAssertEqual(card?.action?.destination, .savedRoutes)
+        XCTAssertTrue(card?.body.contains("Crew 1") ?? false)
+        XCTAssertTrue(card?.body.contains("purple star") ?? false)
+    }
+
     func testRelativeDates() {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "UTC")!

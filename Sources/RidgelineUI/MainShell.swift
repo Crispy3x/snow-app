@@ -105,6 +105,7 @@ struct MainShell: View {
     @State private var menuOpen = false
     @State private var showNotifications = false
     @State private var showSmartRoute = false
+    @State private var showSavedRoutes = false   // SavedRoutesViews.swift, from the What's New card
     @State private var driveShot: DriveRequest?   // screenshots only: Drive mode (DriveModeView.swift)
     @State private var showAssistant = false
     @State private var showTutorial = false
@@ -185,6 +186,7 @@ struct MainShell: View {
         .routePlannerCover(isPresented: $showSmartRoute)   // RoutePlannerView.swift
         .driveModeCover(item: $driveShot)
         .sheet(isPresented: $showAssistant) { AssistantView() }
+        .sheet(isPresented: $showSavedRoutes) { SavedRoutesSheet() }
         .activityRouting(openWeather: openWeather)          // ActivityNotifier.swift: a tapped client or weather notification
         .whatsNewSheet(blocked: !tutorialChecked || showTutorial, open: openWhatsNew)   // WhatsNewView.swift: once after an update
         .feedbackPrompts(screen: screen?.title ?? tab.title,       // FeedbackViews.swift: the feedback card and the trouble banner
@@ -262,6 +264,7 @@ struct MainShell: View {
         case .notificationSettings: screen = .settings
         case .timeClock: screen = .timeClock
         case .assistant: showAssistant = true
+        case .savedRoutes: screen = nil; showSavedRoutes = true
         }
     }
 

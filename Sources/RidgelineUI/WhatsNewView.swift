@@ -44,6 +44,7 @@ enum WhatsNewStore {
         case .weather, .routePlanner, .assistant: return true
         case .notificationSettings: return data.isOwnerSession || data.can(.manageSettings)
         case .timeClock: return data.can(.useTimeClock)
+        case .savedRoutes: return data.can(.editJobs) || data.can(.logVisits)
         }
     }
 }
