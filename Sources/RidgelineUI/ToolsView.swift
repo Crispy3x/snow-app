@@ -19,6 +19,7 @@ extension ToolID {
         case .quotes: return "list.bullet.clipboard.fill"
         case .expenses: return "chart.pie.fill"
         case .revenue: return "dollarsign"
+        case .reports: return "chart.xyaxis.line"
         case .jobCosts: return "chart.bar.fill"
         case .prices: return "tag.fill"
         case .taxCurrency: return "percent"
@@ -51,6 +52,7 @@ extension ToolID {
         case .quotes: return .indigo
         case .expenses: return .orange
         case .revenue: return .green
+        case .reports: return .indigo
         case .jobCosts: return .teal
         case .prices: return .pink
         case .taxCurrency: return .mint
@@ -247,7 +249,8 @@ struct ToolsView: View {
         case .transactions: pushed(TransactionsView())          // TransactionsView.swift
         case .expenses: pushed(ProfitView())
         case .revenue: pushed(RevenueView())
-        case .jobCosts: pushed(ReportsView())
+        case .reports: pushed(ReportsView())
+        case .jobCosts: pushed(JobCostsView())
         case .prices: card(id) { ServicePricesCard() }          // QuickInvoiceViews.swift
         case .requests: pushed(RequestsView())
         case .reviews: card(id) { ReviewSettingsCard() }        // ReviewRequestViews.swift

@@ -19,7 +19,7 @@ public enum ToolID: String, CaseIterable, Sendable {
     // In the field
     case route, visits, proof, timeClock, storm, weather
     // Money
-    case invoices, transactions, quotes, expenses, revenue, jobCosts, prices, taxCurrency
+    case invoices, transactions, quotes, expenses, revenue, reports, jobCosts, prices, taxCurrency
     // Clients
     case requests, emailBlast, seasonLinks, reviews, importClients
     // Business
@@ -86,8 +86,10 @@ public enum ToolCatalog {
                  permission: .viewRevenue, keywords: ["costs", "receipt", "spend", "profit"]),
         ToolInfo(.revenue, .money, "Revenue", "Money in this month and who still owes you",
                  permission: .viewRevenue, keywords: ["income", "sales", "money"]),
+        ToolInfo(.reports, .money, "Reports", "Invoiced, paid, tax, storms, jobs and clients by period",
+                 permission: .viewRevenue, keywords: ["charts", "totals", "tax", "tips", "discounts", "stats", "season"]),
         ToolInfo(.jobCosts, .money, "Job costs", "See which sites make money and which do not",
-                 permission: .viewRevenue, keywords: ["reports", "margin", "sites"]),
+                 permission: .viewRevenue, keywords: ["margin", "sites"]),
         ToolInfo(.prices, .money, "Services and prices", "Save the services you sell so invoices fill in fast",
                  permission: .viewRevenue, keywords: ["items", "price list", "rates"]),
         ToolInfo(.taxCurrency, .money, "Tax and currency", "Sales tax, your tax ID and the currency you bill in",

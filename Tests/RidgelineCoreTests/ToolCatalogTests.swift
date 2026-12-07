@@ -45,7 +45,7 @@ final class ToolCatalogTests: XCTestCase {
         // Even a manager with every permission but settings gets crew tools only here; money and team stay with the owner.
         let d = try employee(.manager, extra: Set(Permission.allCases))
         let seen = Set(ids(d))
-        for id: ToolID in [.invoices, .transactions, .taxCurrency, .emailBlast, .quotes, .expenses, .revenue, .jobCosts, .prices, .team, .permissions, .timesheets,
+        for id: ToolID in [.invoices, .transactions, .taxCurrency, .emailBlast, .quotes, .expenses, .revenue, .reports, .jobCosts, .prices, .team, .permissions, .timesheets,
                            .website, .subscription, .seasonLinks, .reviews, .importClients] {
             XCTAssertFalse(seen.contains(id), id.rawValue)
         }
