@@ -270,23 +270,48 @@ private func feedbackImage(_ data: Data) -> Image? {
 
 // MARK: - Entry points
 
-/// "Suggest a feature" and "Report a problem" rows. Each opens the form with its own sheet.
+/// "Suggest a feature" and "Report a problem" rows. Each opens the form with its own sheet. `toolStyle` draws them like
+/// the other Tools rows (round gradient icon, headline and subheadline; ToolsView.swift).
 struct FeedbackEntryRows: View {
     let source: FeedbackSource
     let screen: String
+    var toolStyle = false
     @State private var request: FeedbackSheetRequest?
 
+    private static let suggest = (icon: "lightbulb.fill", tint: Color.yellow, title: "Suggest a feature", detail: "Tell us what would help your business")
+    private static let report = (icon: "exclamationmark.bubble.fill", tint: Color.orange, title: "Report a problem", detail: "Something not working? Let us know")
+
     var body: some View {
-        Button { request = FeedbackSheetRequest(kind: .idea, source: source, screen: screen) } label: {
-            CardLinkRow(icon: "lightbulb", tint: .yellow, title: "Suggest a feature", detail: "Tell us what would help your business")
+        Button { request = FeedbackSheetRequest(kind: .idea, source: source, screen: screen) } label: { label(Self.suggest) }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(Self.suggest.title). \(Self.suggest.detail)")
+            .accessibilityAddTraits(.isButton)
+        if toolStyle { Divider().overlay(Look.stroke).padding(.leading, 82) } else { RowDivider() }
+        Button { request = FeedbackSheetRequest(kind: .problem, source: source, screen: screen) } label: { label(Self.report) }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(Self.report.title). \(Self.report.detail)")
+            .accessibilityAddTraits(.isButton)
+            .sheet(item: $request) { FeedbackSheet(request: $0) }
+    }
+
+    @ViewBuilder private func label(_ r: (icon: String, tint: Color, title: String, detail: String)) -> some View {
+        if toolStyle {
+            HStack(spacing: 14) {
+                ToolIcon(icon: r.icon, tint: r.tint)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(r.title).font(.headline).foregroundStyle(.primary)
+                    Text(r.detail).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 11)
+            .contentShape(Rectangle())
+        } else {
+            CardLinkRow(icon: r.icon, tint: r.tint, title: r.title, detail: r.detail)
         }
-        .buttonStyle(.plain)
-        RowDivider()
-        Button { request = FeedbackSheetRequest(kind: .problem, source: source, screen: screen) } label: {
-            CardLinkRow(icon: "exclamationmark.bubble", tint: .orange, title: "Report a problem", detail: "Something not working? Let us know")
-        }
-        .buttonStyle(.plain)
-        .sheet(item: $request) { FeedbackSheet(request: $0) }
     }
 }
 

@@ -162,7 +162,7 @@ struct ToolsView: View {
                 if search.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         CapsLabel(text: "Help").padding(.leading, 6).accessibilityAddTraits(.isHeader)
-                        Card { VStack(alignment: .leading, spacing: 14) { FeedbackEntryRows(source: .tools, screen: "Tools") } }   // FeedbackViews.swift
+                        Card(padding: 4) { VStack(spacing: 0) { FeedbackEntryRows(source: .tools, screen: "Tools", toolStyle: true) } }   // FeedbackViews.swift
                     }
                 }
             }
