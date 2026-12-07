@@ -88,7 +88,7 @@ enum ScreenshotMode {
     }
 
     /// Screens shown on their own, outside the main shell.
-    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "memberPin", "transactions", "customers", "broadcast"]
+    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "memberPin", "reports", "transactions", "customers", "broadcast"]
 
     @MainActor static func prepare(_ model: AppModel) {
         guard let shot else { return }
@@ -145,6 +145,7 @@ enum ScreenshotMode {
             }
         }
         if shot.hasPrefix("timeClock") || shot == "memberPin" { addClockTeam(&d) }
+        if shot == "reports" { ReportsSample.add(to: &d, now: Date()) }   // ReportsSnapshot.swift: fifteen months of made-up numbers
         if shot == "customers" || shot == "broadcast" || shot == "clients" { addBlastSamples(&d) }   // ClientsPage.swift
         if shot == "transactions" { addLedgerSamples(&d, at: at) }   // TransactionsView.swift
         model.data = d
@@ -233,6 +234,7 @@ enum ScreenshotMode {
         case "stormStart": StartStormSheet()
         case "addMember": AddMemberSheet()
         case "paywall": PaywallGate()
+        case "reports": NavigationStack { ReportsView().environment(\.embeddedInStack, true) }
         case "customers": ClientsTabView()
         case "broadcast": blastSheet(model)
         default: EmptyView()
