@@ -125,7 +125,7 @@ struct ClientsTabView: View {
     private func statTiles(_ s: ClientDirectoryStats) -> some View {
         HStack(spacing: 10) {
             StatTile(title: "Clients", value: "\(s.total)", detail: "in your list", icon: "person.2.fill", tint: tint) { segment = .all }
-            StatTile(title: "Contracts", value: "\(s.activeContracts)", detail: "active", icon: "doc.text.fill", tint: .teal) { segment = .activeContract }
+            StatTile(title: "Active", value: "\(s.activeContracts)", detail: "contracts", icon: "doc.text.fill", tint: .teal) { segment = .activeContract }
             if model.data.can(.viewRevenue) {
                 StatTile(title: "Owing", value: s.owed.cents == 0 ? "$0" : s.owed.formatted,
                          detail: s.owingCount == 0 ? "all paid" : "\(s.owingCount) client\(s.owingCount == 1 ? "" : "s")",
