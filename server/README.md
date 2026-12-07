@@ -135,6 +135,26 @@ The same server also serves each client's private page (`/c/<token>`), sends ema
 - Blasts: set `PUBLIC_URL` (for example `https://ridgelineops.app`) so unsubscribe links point at the public address; without it the request's host is used. Each business may send `PORTAL_COMPANY_EMAIL_DAILY_CAP` emails a day (default 200, invoices and blasts together) within the server's `EMAIL_DAILY_CAP`. Addresses are never stored; only the random token from each unsubscribe link is kept, for up to 400 days unused.
 - Text message blasts are not offered: a hosted SMS provider (for example Twilio) would need carrier 10DLC registration and per-message fees.
 
+### Quotes signed online (`quotes.mjs`)
+The app puts a quote online with `PUT /v1/portal/quotes` (`{ quotes: [{ token, document, validUntil }] }`, the business key). `document` is the exact JSON text of the quote the customer will see; the server stores it as is and shows it at `/q/<token>`: the lines with their prices, optional items to tick, the payment schedule, the rules and the consent text. The customer types their name, draws a signature (a canvas in `assets/sign.js`, no third-party script), ticks the consent box and signs. The server records the name, the time, the IP address (`TRUST_PROXY` applies), the browser, the chosen optional items, the PNG of the signature and its strokes, the SHA-256 of the document text (`documentHash`) and a `recordHash` over all of it, and the app pulls it from `GET /v1/portal/quote-events?after=<cursor>`. The app checks both hashes against the document it published before it turns the quote into a contract, then makes the signed PDF and emails it. `/q/<token>/copy` shows the customer a copy to keep (`?download=1` saves it). `DELETE /v1/portal/quotes` withdraws unsigned quotes. Quotes are kept 400 days after their last change; answers wait 120 days for the app.
+
+### Card payments (`stripe.mjs`)
+Off until `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are set. Zero dependencies: the Stripe REST API is called with `fetch`, and webhook signatures are checked with `node:crypto` (HMAC-SHA256 over `t.body`, constant-time compare, 5 minute tolerance). Each event is handled once (by its id), and each payment is recorded once (by its PaymentIntent).
+- **Connect Standard:** `POST /v1/stripe/connect/link` makes the business's Stripe account (once) and returns an onboarding link the app opens in Safari; `/stripe/connect/return` and `/stripe/connect/refresh` are the pages Stripe sends the owner back to. `GET /v1/stripe/connect/status` says whether the account can take charges. Charges are direct charges on the business's own account (`Stripe-Account` header), so Stripe's fees and disputes are theirs.
+- **Pay page:** the app publishes open invoices with `PUT /v1/stripe/invoices` and links customers to `/p/<token>` from the invoice email, the PDF and the client page. The page opens Stripe Checkout. A card fee, when the business turned it on, is a separate line: at most 3%, never in states that ban surcharges (CT, MA, ME, PR), at most 2% in Colorado, none when the state is unknown, and credit cards only: if the card turns out to be debit or prepaid the fee is refunded at once. The owner's own pasted pay links stay as the fallback.
+- **Saved cards and automatic charges:** the pay page offers "Save a card" (Checkout in setup mode on a Stripe Customer). Invoices published with `autopay: true` are charged on their due day, then 3 and 7 days later if a charge fails, with an email to the customer (address read from Stripe) after each failure. Runs hourly; `STRIPE_AUTOCHARGE=0` turns it off.
+- **Events for the app:** `GET /v1/stripe/events?after=<cursor>`: `paid` (amount and fee), `fee_refunded`, `failed` (attempt and next try) and `card_saved`. The app records payments on the invoice, with the fee as its own line.
+- **Webhook:** in the Stripe Dashboard add the endpoint `https://<your server>/v1/stripe/webhook`, choose "Events on connected accounts" and select `checkout.session.completed` and `payment_intent.succeeded`. Copy its signing secret into `STRIPE_WEBHOOK_SECRET`.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `STRIPE_SECRET_KEY` | none | The platform's secret key. Never printed or logged. |
+| `STRIPE_WEBHOOK_SECRET` | none | The webhook endpoint's signing secret. |
+| `STRIPE_CONNECT_CLIENT_ID` | none | Optional; not used by account links. |
+| `STRIPE_APPLICATION_FEE_PERCENT` | 0 | The platform's share of each card payment, in percent. 0 means none. |
+| `STRIPE_AUTOCHARGE` | on | `0` turns automatic charges off. |
+| `STRIPE_API_URL` | https://api.stripe.com | For tests only. |
+
 ### In-app feedback (`feedback.mjs`)
 `POST /v1/feedback` takes "Suggest a feature" and "Report a problem" from the app and emails it to `SUPPORT_EMAIL` through the same Resend account (`RESEND_API_KEY`, `FROM_EMAIL`). Nothing is stored: the message is passed on and forgotten, and the log says only `feedback: sent kind=idea screenshot=0`. Daily counts for the limits are kept in memory.
 - **Who may call:** the app tokens already built into the app (`PORTAL_APP_TOKENS`, `AI_APP_TOKENS`), an owner token (`API_TOKENS`), or a business's own key. Anything else gets 401.

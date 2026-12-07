@@ -47,6 +47,7 @@ struct SettingsView: View {
                 EmbedSettingsCard()   // EmbedSettingsCard.swift: only for someone who may change settings
                 ReviewSettingsCard()
                 ServicePricesCard()   // QuickInvoiceViews.swift
+                StripeSettingsCard()  // AgreementViews.swift: card payments with Stripe, owner only
                 yardAndInvoices
                 drivingAndServer
                 costsAndFees

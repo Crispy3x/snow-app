@@ -131,6 +131,8 @@ struct ActivityChecksModifier: ViewModifier {
                 ActivityCenter.shared.model = model
                 while !Task.isCancelled {
                     await ActivityCenter.shared.check(model)
+                    // Signed quotes, card payments and due installments (AppModel+ProBilling.swift); quiet without a server.
+                    if ScreenshotMode.shot == nil, model.data.session != nil { await model.syncProBilling() }
                     try? await Task.sleep(for: ActivityCenter.openInterval)
                 }
             }

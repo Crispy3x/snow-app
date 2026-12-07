@@ -59,3 +59,12 @@ services:
         value: "50"          # crash emails a day to SUPPORT_EMAIL; the same crash is emailed once a day
       - key: APP_STORE_URL
         sync: false          # leave empty until the app is live; then paste its App Store link
+      # Card payments with Stripe Connect (stripe.mjs). Off until both keys are set; see server/README.md, "Card payments".
+      - key: STRIPE_SECRET_KEY
+        sync: false          # your platform's secret key (sk_live_... or sk_test_...); never in the repository
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false          # the signing secret (whsec_...) of the webhook endpoint https://ridgelineops.app/v1/stripe/webhook
+      - key: STRIPE_CONNECT_CLIENT_ID
+        sync: false          # optional (ca_...); not needed for the account links the app uses
+      - key: STRIPE_APPLICATION_FEE_PERCENT
+        value: "0"           # the platform's cut of each card payment; 0 means none

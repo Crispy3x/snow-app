@@ -204,3 +204,41 @@ final class QuoteESignTests: XCTestCase {
         XCTAssertEqual(d.stormBatchMessages(stormName: storm, now: t0 + day).count, 2)
     }
 }
+
+final class QuoteLinkAndStripeStatusTests: XCTestCase {
+    private let t0 = Date(timeIntervalSince1970: 1_796_000_000)
+
+    func testQuoteLinkEmailAndPublishList() throws {
+        var d = AppData()
+        d.companyName = "Ridge Plow"
+        d.broadcastSettings.portalBaseURL = "https://ridge.example"
+        let c = Customer(name: "Pat", email: "pat@example.com", emailConsent: true)
+        d.customers = [c]
+        var q = Quote(number: "Q-1", customerID: c.id, address: "1 Main St", season: "2026-27", terms: .perPush(rate: Money(dollars: 60)), createdAt: t0)
+        q.setAgreement(AgreementTerms(legacy: q.terms))
+        d.quotes = [q]
+        XCTAssertNil(d.quoteLink(d.quotes[0]))
+        XCTAssertTrue(d.publishableQuotes(now: t0).isEmpty)
+        try d.prepareQuoteForPublishing(id: q.id, now: t0)
+        let link = try XCTUnwrap(d.quoteLink(d.quotes[0]))
+        XCTAssertTrue(link.hasPrefix("https://ridge.example/q/"))
+        XCTAssertEqual(d.publishableQuotes(now: t0).count, 1)
+        XCTAssertTrue(d.publishableQuotes(now: t0 + 40 * 86_400).isEmpty)        // expired
+        let m = try XCTUnwrap(d.quoteLinkMessage(quoteID: q.id, now: t0))
+        XCTAssertTrue(m.body.contains(link))
+        d.customers[0].email = ""
+        XCTAssertNil(d.quoteLinkMessage(quoteID: q.id, now: t0))
+    }
+
+    func testStripeStatusTurnsPaymentsOffWhenDisconnected() {
+        var d = AppData()
+        d.applyStripeStatus(StripeConnectStatus(configured: true, connected: true, accountId: "acct_1", chargesEnabled: true, detailsSubmitted: true), now: t0)
+        d.onlinePayments.enabled = true
+        XCTAssertTrue(d.onlinePayments.isLive)
+        d.applyStripeStatus(StripeConnectStatus(configured: true, connected: true, accountId: "acct_1", chargesEnabled: false, detailsSubmitted: true), now: t0)
+        XCTAssertFalse(d.onlinePayments.isLive)
+        d.applyStripeStatus(StripeConnectStatus(configured: false, connected: false, accountId: nil, chargesEnabled: false, detailsSubmitted: false), now: t0)
+        XCTAssertFalse(d.onlinePayments.enabled)
+        XCTAssertNil(d.onlinePayments.accountID)
+    }
+}

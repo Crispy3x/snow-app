@@ -96,6 +96,11 @@ jobs:
           shoot stormFromRoutes; shoot stormBoard; shoot stormRouteStops; shoot crewMap
           SUFFIX="-end"; shoot stormFromRoutes -uiAnchor 1; shoot stormBoard -uiAnchor 1
           SUFFIX=""
+          # Pro billing: the multi-line quote editor (in three parts), the storm batch-invoice review, the card payments card.
+          shoot quoteEditor; shoot stormBatch; shoot stripeSettings
+          SUFFIX="-mid"; shoot quoteEditor -uiAnchor 0.45
+          SUFFIX="-end"; shoot quoteEditor -uiAnchor 1; shoot stormBatch -uiAnchor 1
+          SUFFIX=""
           SUFFIX="-optimize"; shoot routeList -uiOptimize YES
           SUFFIX="-mid"; shoot routeList -uiAnchor 0.35
           SUFFIX=""

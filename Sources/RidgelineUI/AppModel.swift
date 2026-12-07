@@ -457,6 +457,7 @@ public final class AppModel {
             var added = 0
             edit { added = $0.importRequests(incoming) }
             await syncBlastOptOuts()            // clients who unsubscribed from an email blast (AppModel+ClientBlasts.swift)
+            await syncProBilling()              // signed quotes, card payments, due installments (AppModel+ProBilling.swift)
             var text = added == 0 ? "No new requests." : "\(added) new request\(added == 1 ? "" : "s")."
             if resent > 0 { text += " Sent \(resent) earlier answer\(resent == 1 ? "" : "s") to client pages." }
             return text

@@ -5,7 +5,10 @@ import RidgelineCore
 struct QuotesView: View {
     @Environment(AppModel.self) private var model
     @State private var showingNew = false
+    @State private var editing: QuoteEditTarget?
     @State private var message: String?
+    @State private var sendingID: UUID?
+    @State private var links: [UUID: String] = [:]
 
     var body: some View {
         ScreenStack {
@@ -24,7 +27,8 @@ struct QuotesView: View {
                     Card { Text(message).font(.footnote).foregroundStyle(.secondary) }
                 }
             }
-            .sheet(isPresented: $showingNew) { NewQuoteSheet() }
+            .sheet(isPresented: $showingNew) { AgreementQuoteEditor() }             // AgreementViews.swift: multi-line quotes
+            .sheet(item: $editing) { AgreementQuoteEditor(quoteID: $0.id) }
         }
     }
 
@@ -39,9 +43,25 @@ struct QuotesView: View {
                 }
                 Text(model.data.customers.first { $0.id == quote.customerID }?.name ?? "Unknown customer").font(.headline)
                 Text(quote.address).font(.subheadline)
-                Text(quote.terms.summary).font(.footnote).foregroundStyle(.secondary)
+                Text(quote.summary).font(.footnote).foregroundStyle(.secondary)
+                if let a = quote.agreement, a.committedTotal.cents > 0 {
+                    Text("Season total \(a.committedTotal.formatted)" + (a.depositAmount.cents > 0 ? ", deposit \(a.depositAmount.formatted)" : "")).font(.footnote)
+                }
+                signatureStatus(quote)
                 if [.draft, .sent].contains(status) && model.data.can(.editQuotes) {
                     RowDivider()
+                    PrimaryActionButton(title: sendingID == quote.id ? "Sending..." : (quote.publicToken == nil ? "Send link to sign" : "Send the link again"), icon: "signature") {
+                        send(quote)
+                    }
+                    .disabled(sendingID != nil)
+                    if let link = links[quote.id] ?? model.data.quoteLink(quote) {
+                        ShareLink(item: link) {
+                            Label("Share the link another way", systemImage: "square.and.arrow.up").font(.title3.weight(.medium))
+                                .frame(maxWidth: .infinity).padding(.vertical, 14).background(Look.pill, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    SecondaryActionButton(title: "Edit", icon: "pencil") { editing = QuoteEditTarget(id: quote.id) }
                     PrimaryActionButton(title: "Accept") {
                         message = model.edit { data in _ = try data.acceptQuote(id: quote.id, now: Date()) }
                             ?? "Accepted. A site and a contract were created for this customer."
@@ -63,127 +83,40 @@ struct QuotesView: View {
                         }
                     }
                 }
+                if quote.signature != nil, let pdf = model.data.signedAgreementPDF(quoteID: quote.id) {
+                    ShareLink(item: InvoiceFile(name: pdf.filename, data: pdf.data), preview: SharePreview(pdf.filename)) {
+                        Label("Signed agreement (PDF)", systemImage: "doc.richtext").font(.title3.weight(.medium))
+                            .frame(maxWidth: .infinity).padding(.vertical, 14).background(Look.pill, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
+        }
+    }
+
+    @ViewBuilder private func signatureStatus(_ quote: Quote) -> some View {
+        if let sig = quote.signature {
+            Label("Signed by \(sig.signerName), \(sig.signedAt.formatted(date: .abbreviated, time: .shortened))", systemImage: "checkmark.seal.fill")
+                .font(.callout.weight(.semibold)).foregroundStyle(.green)
+            Text("Document fingerprint \(String(sig.documentHash.prefix(16)))...").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+        } else if let reason = quote.declinedReason, quote.status(now: Date()) == .declined {
+            Label(reason.isEmpty ? "Declined from the link" : "Declined: \(reason)", systemImage: "xmark.circle").font(.callout).foregroundStyle(.secondary)
+        } else if let at = quote.publishedAt, quote.publicToken != nil {
+            Label("Link sent \(at.formatted(date: .abbreviated, time: .omitted)). Waiting for the customer to sign.", systemImage: "hourglass").font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private func send(_ quote: Quote) {
+        sendingID = quote.id
+        Task {
+            let r = await model.sendQuoteLink(quoteID: quote.id)
+            message = r.message
+            if let link = r.link { links[quote.id] = link }
+            sendingID = nil
         }
     }
 }
 
-struct NewQuoteSheet: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
+struct QuoteEditTarget: Identifiable { let id: UUID }
 
-    private enum Kind: String, CaseIterable, Identifiable {
-        case perPush = "Per push", seasonal = "Seasonal", hybrid = "Seasonal plus overage"
-        var id: String { rawValue }
-    }
-
-    @State private var customerID: UUID?
-    @State private var address = ""
-    @State private var kind: Kind = .perPush
-    @State private var rate = 60
-    @State private var season = 900
-    @State private var included = 8
-    @State private var overage = 45
-    @State private var validDays = 30
-    @State private var notes = ""
-    @State private var areaText = ""
-
-    private var terms: ContractTerms {
-        switch kind {
-        case .perPush: return .perPush(rate: Money(dollars: rate))
-        case .seasonal: return .seasonal(total: Money(dollars: season))
-        case .hybrid: return .hybrid(seasonalBase: Money(dollars: season), includedPushes: included, overagePerPush: Money(dollars: overage))
-        }
-    }
-
-    private var range: (low: Money, high: Money) {
-        SeasonEstimate.range(terms, mild: .init(pushes: 6), heavy: .init(pushes: 16))
-    }
-
-    private var canSave: Bool {
-        customerID != nil && !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var customerOptions: [(UUID?, String)] {
-        var options: [(UUID?, String)] = [(nil, "Choose")]
-        options += model.data.customers.map { (c: Customer) -> (UUID?, String) in (c.id, c.name) }
-        return options
-    }
-
-    private var kindOptions: [(Kind, String)] {
-        Kind.allCases.map { (k: Kind) -> (Kind, String) in (k, k.rawValue) }
-    }
-
-    private func asDouble(_ value: Binding<Int>) -> Binding<Double> {
-        Binding(get: { Double(value.wrappedValue) }, set: { value.wrappedValue = Int($0) })
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("New quote").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
-            AppPage(clearTabBar: false) {
-                CardGroup(title: "Customer") {
-                    if model.data.customers.isEmpty {
-                        Text("Add a customer first.").foregroundStyle(.secondary)
-                    } else {
-                        PillMenu(label: "Customer", required: true, options: customerOptions, selection: $customerID)
-                    }
-                    PillField(label: "Service address", required: true, placeholder: "14 Elm Ave, Minneapolis", text: $address)
-                }
-                QuoteMeasureCard(address: address, areaText: $areaText) { dollars in
-                    rate = min(max(dollars, 10), 2000); overage = rate
-                }
-                CardGroup(title: "Price") {
-                    PillMenu(label: "Type", options: kindOptions, selection: $kind)
-                    if kind == .perPush {
-                        PillStepper(label: "Price per push", value: asDouble($rate), range: 10...2000, step: 5, format: { "$\(Int($0))" })
-                    }
-                    if kind != .perPush {
-                        PillStepper(label: "Season price", value: asDouble($season), range: 50...50_000, step: 50, format: { "$\(Int($0))" })
-                    }
-                    if kind == .hybrid {
-                        PillStepper(label: "Pushes included", value: asDouble($included), range: 1...60, step: 1, format: { "\(Int($0))" })
-                        PillStepper(label: "Each push after that", value: asDouble($overage), range: 10...2000, step: 5, format: { "$\(Int($0))" })
-                    }
-                    PillStepper(label: "Valid for", value: asDouble($validDays), range: 1...120, step: 1, format: { "\(Int($0)) days" })
-                }
-                CardGroup(title: "What the customer could pay") {
-                    Text("A mild winter (6 pushes): \(range.low.formatted). A heavy winter (16 pushes): \(range.high.formatted).")
-                    if let tax = model.data.taxSnapshot(forCustomer: customerID), !tax.exempt {   // TaxAndCurrency.swift
-                        let low = InvoiceTotals.compute(lines: [(range.low, true, true)], discount: nil, tax: tax)
-                        let high = InvoiceTotals.compute(lines: [(range.high, true, true)], discount: nil, tax: tax)
-                        Text(tax.pricesIncludeTax ? "Prices include \(tax.lineLabel)." : "Plus \(tax.lineLabel): \(low.total.formatted) to \(high.total.formatted) with tax.")
-                            .font(.callout)
-                    }
-                    Text("Estimates only. Real cost depends on how much it snows.").font(.footnote).foregroundStyle(.secondary)
-                }
-                CardGroup(title: "Notes") {
-                    PillNotes(label: "Note", placeholder: "Optional note", text: $notes)
-                }
-                PrimaryActionButton(title: "Save quote") { save() }
-                    .disabled(!canSave).opacity(canSave ? 1 : 0.4)
-            }
-        }
-        .background(Look.sheet.ignoresSafeArea())
-        .feedbackCreationFlow(.quote, count: model.data.quotes.count)   // FeedbackViews.swift: closed without saving, on-device only
-    }
-
-    private func save() {
-        guard let customerID else { return }
-        _ = model.edit { data in
-            let number = InvoiceNumbering.next(existing: data.quotes.map(\.number), prefix: "Q-")
-            var quote = Quote(number: number, customerID: customerID, address: address.trimmingCharacters(in: .whitespacesAndNewlines), season: AppModel.currentSeason(),
-                              terms: terms, createdAt: Date(), validDays: validDays,
-                              notes: PropertyMeasure.notes(notes, addingArea: PropertyMeasure.parseSquareFeet(areaText)))
-            quote.tax = data.taxSnapshot(forCustomer: customerID)   // the business's tax when quoted (TaxAndCurrency.swift)
-            data.quotes.append(quote)
-        }
-        dismiss()
-    }
-}
 #endif

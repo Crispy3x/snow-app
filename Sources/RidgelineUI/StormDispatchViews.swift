@@ -269,6 +269,7 @@ struct StormBoardView: View {
     @State private var openRoute: StormRouteSheetID?
     @State private var showMap = false
     @State private var problem: String?
+    @State private var billing: String?
 
     private var canEdit: Bool { model.data.can(.editJobs) }
 
@@ -296,6 +297,9 @@ struct StormBoardView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Look.sheet.ignoresSafeArea())
         .sheet(item: $openRoute) { StormRouteStopsSheet(routeID: $0.id) }
+        .sheet(item: Binding(get: { billing.map { StormBatchOpenInvoice(number: $0) } }, set: { billing = $0?.number })) {
+            StormBatchReviewSheet(stormName: $0.number)          // AgreementViews.swift: draft the whole storm, review, send all
+        }
         #if canImport(MapKit)
         .sheet(isPresented: $showMap) { CrewMapView() }
         #endif
@@ -337,6 +341,9 @@ struct StormBoardView: View {
         }
         ForEach(rows) { row in
             routeCard(row, now: now)
+        }
+        if canEdit && model.data.can(.viewRevenue) && totals.done > 0 {
+            SecondaryActionButton(title: "Bill this storm (\(totals.done) done)", icon: "doc.text.fill") { billing = run.stormName }
         }
         if let problem { Text(problem).font(.footnote).foregroundStyle(.red) }
         Text("Moves as crews check in and finish stops: about every 45 seconds while phones have the app open and a signal.")

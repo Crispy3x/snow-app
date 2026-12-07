@@ -291,6 +291,7 @@ struct FinishStormSheet: View {
     @State private var preview: StormFinishResult?
     @State private var finished: StormFinishResult?
     @State private var showInvoices = false
+    @State private var batchStorm: String?
 
     private var canFinish: Bool { model.data.can(.editJobs) && model.data.can(.viewRevenue) }
 
@@ -315,8 +316,10 @@ struct FinishStormSheet: View {
                             Text("Ask the owner to finish the storm.").font(.footnote).foregroundStyle(.secondary)
                         }
                     } else {
-                        if count > 0 {
-                            PrimaryActionButton(title: "Review \(count) draft invoice\(plural)", icon: "doc.text") { showInvoices = true }
+                        if count > 0 || !r.invoices.alreadyInvoiced.isEmpty {
+                            // One list for the whole storm with what to check, then Send all (AgreementViews.swift).
+                            PrimaryActionButton(title: "Review and send \(count) invoice\(plural)", icon: "doc.text") { batchStorm = r.summary.stormName }
+                            SecondaryActionButton(title: "Open invoices", icon: "list.bullet") { showInvoices = true }
                         }
                         SecondaryActionButton(title: "Done", icon: "checkmark") { dismiss() }
                     }
@@ -329,6 +332,9 @@ struct FinishStormSheet: View {
         .background(Look.sheet.ignoresSafeArea())
         .onAppear { if preview == nil && finished == nil { preview = model.data.previewFinishStorm(now: Date()) } }
         .sheet(isPresented: $showInvoices) { DraftInvoicesSheet() }
+        .sheet(item: Binding(get: { batchStorm.map { StormBatchOpenInvoice(number: $0) } }, set: { batchStorm = $0?.number })) {
+            StormBatchReviewSheet(stormName: $0.number)
+        }
     }
 
     private func inchesText(_ value: Double) -> String { String(format: "%.1f in", value) }

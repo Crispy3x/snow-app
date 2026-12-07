@@ -24,7 +24,8 @@ struct QuickInvoiceSheet: View {
     private var tint: Color { Theme.accent(model.data.profile.accentColor) }
 
     private var services: [ServicePrice] {
-        model.data.priceList.filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        // The chosen property's own prices where it has them (AgreementBilling.swift `priceList(forSite:)`).
+        model.data.priceList(forSite: siteID).filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
     private var clientSites: [Site] {

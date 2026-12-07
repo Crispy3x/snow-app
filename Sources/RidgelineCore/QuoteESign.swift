@@ -284,3 +284,50 @@ extension AppData {
         return m
     }
 }
+
+// MARK: sending the link, and what the app publishes
+
+extension AppData {
+    /// The customer's link to read and sign a quote, or nil before it is published or without a server.
+    public func quoteLink(_ quote: Quote) -> String? {
+        guard let token = quote.publicToken, let base = payPageBase else { return nil }
+        return "\(base)/q/\(token)"
+    }
+
+    /// The quotes to keep online: published, still waiting for an answer, not expired.
+    public func publishableQuotes(now: Date) -> [(token: String, document: String, validUntil: Date)] {
+        quotes.compactMap { q in
+            guard let token = q.publicToken, let doc = q.publishedDocument, q.signature == nil else { return nil }
+            let s = q.status(now: now)
+            guard s == .draft || s == .sent else { return nil }
+            return (token, doc, q.validUntil)
+        }
+    }
+
+    /// The email with the quote link, for a client with a valid email who has not asked to stop. Nil otherwise
+    /// (the owner can still copy the link and text it).
+    public func quoteLinkMessage(quoteID: UUID, now: Date, calendar: Calendar = .current) -> PlannedMessage? {
+        guard let q = quotes.first(where: { $0.id == quoteID }), let link = quoteLink(q),
+              let c = customers.first(where: { $0.id == q.customerID }), c.optedOutAt == nil, ContactValidation.isValidEmail(c.email) else { return nil }
+        let company = companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Your snow crew" : companyName
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = calendar.timeZone; f.dateFormat = "MMM d, yyyy"
+        let body = ["Hello \(c.name),", "",
+                    "Here is your snow service quote \(q.number) for \(q.address).",
+                    "You can read it, choose any optional items and sign it online here:", link, "",
+                    "The quote is good until \(f.string(from: q.validUntil)). Reply to this email with any questions.", "", company].joined(separator: "\n")
+        let siteID = sites.first { $0.customerID == c.id && AppData.normalizedAddress($0.address) == AppData.normalizedAddress(q.address) }?.id ?? UUID()
+        return PlannedMessage(siteID: siteID, customerID: c.id, channel: .email, to: c.email,
+                              subject: StormBroadcast.clean("Your quote \(q.number) from \(company)"), body: body, sendAfter: now)
+    }
+}
+
+extension AppData {
+    /// Saves what the server says about the connected Stripe account. Card payments stay on only while it can take them.
+    public mutating func applyStripeStatus(_ s: StripeConnectStatus, now: Date) {
+        onlinePayments.accountID = s.connected ? s.accountId : nil
+        onlinePayments.chargesEnabled = s.configured && s.connected && s.chargesEnabled
+        onlinePayments.statusCheckedAt = now
+        if !s.configured || !s.connected { onlinePayments.enabled = false }
+    }
+}
