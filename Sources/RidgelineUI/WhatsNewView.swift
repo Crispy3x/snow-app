@@ -69,20 +69,25 @@ extension View {
 }
 
 private struct WhatsNewSheetModifier: ViewModifier {
+    struct Batch: Identifiable {
+        let id = UUID()
+        let notes: [ReleaseNote]
+    }
+
     let blocked: Bool
     let open: (ReleaseNote.Destination) -> Void
     @Environment(AppModel.self) private var model
-    @State private var notes: [ReleaseNote] = []
-    @State private var showing = false
+    /// The cards on show. A sheet bound to an item gets the cards it was opened with, never an earlier empty list.
+    @State private var batch: Batch?
     @State private var afterClose: ReleaseNote.Destination?
     @State private var router = WhatsNewRouter.shared
 
     func body(content: Content) -> some View {
         content
-            .sheet(isPresented: $showing, onDismiss: finish) {
-                WhatsNewView(notes: notes, mode: .sheet) { picked in
+            .sheet(item: $batch, onDismiss: finish) { batch in
+                WhatsNewView(notes: batch.notes, mode: .sheet) { picked in
                     afterClose = picked
-                    showing = false
+                    self.batch = nil
                 }
             }
             .onAppear(perform: check)
@@ -95,19 +100,17 @@ private struct WhatsNewSheetModifier: ViewModifier {
     }
 
     private func check() {
-        guard !blocked, !showing else { return }
+        guard !blocked, batch == nil else { return }
         if let shot = ScreenshotMode.shot {
             guard shot == "whatsNew" else { return }
-            notes = ReleaseNotes.all
-            showing = true
+            batch = Batch(notes: ReleaseNotes.all)
             return
         }
         switch ReleaseNotes.decide(lastSeen: WhatsNewStore.lastSeen, current: WhatsNewStore.currentVersion, hadDataBefore: true) {
         case .nothing: break
         case .recordOnly(let version): WhatsNewStore.lastSeen = version
         case .show(let fresh, _):
-            notes = fresh
-            showing = true
+            batch = Batch(notes: fresh)
         }
     }
 
