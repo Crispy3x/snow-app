@@ -19,7 +19,7 @@ final class TransactionLedgerTests: XCTestCase {
         try a.record(ManualPayment(amount: Money(dollars: 100), date: day(2027, 1, 5), method: .cash, note: "Left in mailbox"))
         try a.record(ManualPayment(amount: Money(cents: 4_550), date: day(2027, 1, 10), method: .check))
         var b = Invoice(number: "INV-0002", customerID: clinic.id, siteID: site.id, issueDate: day(2027, 1, 3), dueDate: day(2027, 1, 17),
-                        lines: [InvoiceLineItem(description: "Lot", amount: Money(dollars: 1_234))])
+                        lines: [InvoiceLineItem(description: "Lot", amount: Money(cents: 123_450))])
         try b.record(ManualPayment(amount: Money(cents: 123_450), date: day(2027, 1, 12), method: .card))
         var void = Invoice(number: "INV-0003", customerID: pat.id, siteID: UUID(), issueDate: day(2027, 1, 3), dueDate: day(2027, 1, 17),
                            lines: [InvoiceLineItem(description: "Oops", amount: Money(dollars: 50))])
