@@ -2,7 +2,7 @@ import XCTest
 @testable import RidgelineCore
 
 /// A repeatable random source, so generated PINs and salts are the same on every run.
-private struct SeededGenerator: RandomNumberGenerator {
+private struct PINSeededGenerator: RandomNumberGenerator {
     var state: UInt64
     mutating func next() -> UInt64 {
         state &+= 0x9E37_79B9_7F4A_7C15
@@ -46,7 +46,7 @@ final class ClockPINTests: XCTestCase {
         }
         // A soft warning only: a weak PIN can still be saved.
         var d = team()
-        var g = SeededGenerator(state: 1)
+        var g = PINSeededGenerator(state: 1)
         try d.setClockPIN("1234", forMember: d.team[0].id, iterations: fast, using: &g)
         XCTAssertTrue(d.team[0].hasClockPIN)
     }
@@ -55,7 +55,7 @@ final class ClockPINTests: XCTestCase {
 
     func testHashVerifiesAndNeverStoresThePIN() throws {
         var d = team()
-        var g = SeededGenerator(state: 2)
+        var g = PINSeededGenerator(state: 2)
         let id = d.team[0].id
         try d.setClockPIN("4821", forMember: id, iterations: fast, using: &g)
         let m = d.team[0]
@@ -82,7 +82,7 @@ final class ClockPINTests: XCTestCase {
 
     func testWrongLengthOrUnknownMemberIsRefused() {
         var d = team()
-        var g = SeededGenerator(state: 3)
+        var g = PINSeededGenerator(state: 3)
         XCTAssertThrowsError(try d.setClockPIN("12", forMember: d.team[0].id, iterations: fast, using: &g)) {
             XCTAssertEqual($0 as? ClockPINError, .notFourDigits)
         }
@@ -96,7 +96,7 @@ final class ClockPINTests: XCTestCase {
 
     func testTwoPeopleNeverShareAPIN() throws {
         var d = team()
-        var g = SeededGenerator(state: 4)
+        var g = PINSeededGenerator(state: 4)
         let (dana, sam) = (d.team[0].id, d.team[1].id)
         try d.setClockPIN("4821", forMember: dana, iterations: fast, using: &g)
         XCTAssertTrue(d.clockPINInUse("4821"))
@@ -111,7 +111,7 @@ final class ClockPINTests: XCTestCase {
 
     func testRandomPINsAreStrongUniqueAndReturnedOnce() throws {
         var d = team(["A", "B", "C", "D", "E", "F"])
-        var g = SeededGenerator(state: 5)
+        var g = PINSeededGenerator(state: 5)
         var pins: [String] = []
         for m in d.team {
             let pin = try d.generateClockPIN(forMember: m.id, iterations: fast, using: &g)
@@ -124,15 +124,15 @@ final class ClockPINTests: XCTestCase {
             XCTAssertTrue(ClockPIN.verify(pin, hashHex: m.pinHash!, saltHex: m.pinSalt!, iterations: m.pinIterations!))
         }
         // The generator skips anything already taken.
-        var g2 = SeededGenerator(state: 6)
+        var g2 = PINSeededGenerator(state: 6)
         let first = ClockPIN.random(using: &g2)
-        var g3 = SeededGenerator(state: 6)
+        var g3 = PINSeededGenerator(state: 6)
         XCTAssertNotEqual(ClockPIN.random(using: &g3) { $0 == first }, first)
     }
 
     func testRemovingAPINClearsEverything() throws {
         var d = team()
-        var g = SeededGenerator(state: 7)
+        var g = PINSeededGenerator(state: 7)
         let id = d.team[0].id
         try d.setClockPIN("4821", forMember: id, iterations: fast, using: &g)
         _ = d.checkClockPIN("0000", forMember: id, now: t0)
@@ -147,7 +147,7 @@ final class ClockPINTests: XCTestCase {
 
     func testFiveWrongTriesLockForFiveMinutes() throws {
         var d = team()
-        var g = SeededGenerator(state: 8)
+        var g = PINSeededGenerator(state: 8)
         let id = d.team[0].id
         try d.setClockPIN("4821", forMember: id, iterations: fast, using: &g)
         for left in [4, 3, 2, 1] {
@@ -213,7 +213,7 @@ final class ClockPINTests: XCTestCase {
 
     func testPINRoundTripsThroughTheSavedFile() throws {
         var d = team()
-        var g = SeededGenerator(state: 9)
+        var g = PINSeededGenerator(state: 9)
         try d.setClockPIN("4821", forMember: d.team[0].id, iterations: fast, using: &g)
         _ = d.checkClockPIN("0000", forMember: d.team[0].id, now: t0)
         let back = try JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(d))
@@ -225,7 +225,7 @@ final class ClockPINTests: XCTestCase {
 
     func testPINHashStaysOutOfTheMemberRowAndRidesInMemberPay() throws {
         var d = team()
-        var g = SeededGenerator(state: 10)
+        var g = PINSeededGenerator(state: 10)
         try d.setClockPIN("4821", forMember: d.team[0].id, iterations: fast, using: &g)
         _ = d.checkClockPIN("0000", forMember: d.team[0].id, now: t0)
         let m = d.team[0]
