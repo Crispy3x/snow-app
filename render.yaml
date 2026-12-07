@@ -45,3 +45,13 @@ services:
         sync: false
       - key: FROM_EMAIL
         sync: false
+      - key: EMAIL_DAILY_CAP
+        value: "5000"        # all invoice, blast and feedback email per day for the whole server; keep at or under your Resend plan's daily allowance
+      - key: PORTAL_COMPANY_EMAIL_DAILY_CAP
+        value: "500"         # per business per day, invoices and client email blasts together
+      - key: PUBLIC_URL
+        value: https://ridgelineops.app
+      - key: SUPPORT_EMAIL
+        sync: false          # the address shown on /support and /privacy, where Fleet quote requests and in-app feedback go
+      - key: APP_STORE_URL
+        sync: false          # leave empty until the app is live; then paste its App Store link
