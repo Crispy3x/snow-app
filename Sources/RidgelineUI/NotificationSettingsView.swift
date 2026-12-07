@@ -44,7 +44,12 @@ struct RemindersSettingsCard: View {
         .navigationDestination(isPresented: $openScreen) { NotificationSettingsView().circleBack() }
         .task {
             permission = await LocalReminderScheduler.shared.permission()
-            if ScreenshotMode.shot == "notificationSettings" { openScreen = true }
+            if ScreenshotMode.shot == "notificationSettings" {
+                // Open without the push animation, so the screenshot never catches it mid-slide.
+                var instant = Transaction()
+                instant.disablesAnimations = true
+                withTransaction(instant) { openScreen = true }
+            }
         }
         .onChange(of: scenePhase) {
             if scenePhase == .active { Task { permission = await LocalReminderScheduler.shared.permission() } }
@@ -184,7 +189,7 @@ struct NotificationSettingsView: View {
             SettingToggle(title: "Leave a review", detail: "When a client taps the review button.", isOn: setting(\.clientReviews))
             RowDivider()
             SettingToggle(title: "Service requests", detail: "A client asks for service, or to skip a storm.", isOn: setting(\.clientRequests))
-            if !model.serverConfigured {
+            if !model.serverConfigured && ScreenshotMode.shot == nil {
                 Text("Client pages are not available yet, so there is nothing to hear about. Check your connection, or your server in Settings.")
                     .font(.footnote).foregroundStyle(.orange)
             }
