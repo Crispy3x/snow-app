@@ -130,7 +130,7 @@ struct ReportsView: View {
         }
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
-        .background(Look.page)
+        .background(Look.page.padding(.top, -160).padding(.horizontal, -16))   // also covers the strip above, so cards never show under the status bar
     }
 
     private func choose(_ kind: ReportPeriodKind, current s: ReportsSnapshot) {
