@@ -324,18 +324,18 @@ struct ReportsView: View {
         func series(_ f: (ReportBucket) -> Double) -> [Double] { s.buckets.prefix(shown).map(f) }
         let taxNote = ReportInvoiceAmounts.tracksTaxAndDiscounts ? nil : "Not on invoices yet"
         return LazyVGrid(columns: columns, spacing: 12) {
-            StatTile(title: "Tax", value: s.current.tax.formatted, change: s.change(\.tax), note: taxNote,
+            ReportStatTile(title: "Tax", value: s.current.tax.formatted, change: s.change(\.tax), note: taxNote,
                      series: series { Self.dollars($0.tax) }, color: .indigo)
-            StatTile(title: "Tips", value: "\(s.current.tipTaps) tap\(s.current.tipTaps == 1 ? "" : "s")", change: s.change(\.tipTaps),
+            ReportStatTile(title: "Tips", value: "\(s.current.tipTaps) tap\(s.current.tipTaps == 1 ? "" : "s")", change: s.change(\.tipTaps),
                      note: "Paid straight to your crew", series: series { Double($0.tipTaps) }, color: .pink)
-            StatTile(title: "Discounts", value: s.current.discounts.formatted, change: s.change(\.discounts), note: taxNote,
+            ReportStatTile(title: "Discounts", value: s.current.discounts.formatted, change: s.change(\.discounts), note: taxNote,
                      series: series { Self.dollars($0.discounts) }, color: .purple, goodWhenUp: false)
-            StatTile(title: "Expenses", value: s.current.expenses.formatted, change: s.change(\.expenses), note: nil,
+            ReportStatTile(title: "Expenses", value: s.current.expenses.formatted, change: s.change(\.expenses), note: nil,
                      series: series { Self.dollars($0.expenses) }, color: .orange, goodWhenUp: false)
-            StatTile(title: "Net profit", value: s.current.netProfit.formatted, change: s.change(\.netProfit), note: nil,
+            ReportStatTile(title: "Net profit", value: s.current.netProfit.formatted, change: s.change(\.netProfit), note: nil,
                      series: series { Self.dollars($0.received - $0.expenses) }, color: .green,
                      valueColor: s.current.netProfit.cents < 0 ? .red : .primary)
-            StatTile(title: "Outstanding", value: s.current.unpaid.formatted, change: s.change(\.unpaid), note: nil,
+            ReportStatTile(title: "Outstanding", value: s.current.unpaid.formatted, change: s.change(\.unpaid), note: nil,
                      series: series { Self.dollars($0.unpaid) }, color: .red, goodWhenUp: false)
         }
     }
@@ -603,7 +603,7 @@ private struct LegendDot: View {
 }
 
 /// A small card: a number, its change and a line of how it moved through the period.
-private struct StatTile: View {
+private struct ReportStatTile: View {
     let title: String
     let value: String
     let change: Double?
