@@ -51,7 +51,7 @@ struct InvoiceDetailSheet: View {
             VStack(alignment: .leading, spacing: 16) {
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack { Text(client?.name ?? "Client").font(.title2.bold()); Spacer(); StatusPill(text: AccountingExport.statusTitle(inv.status(now: Date())), color: inv.isVoid ? .gray : .blue).fixedSize() }
+                        HStack { Text(client?.name ?? "Client").font(.title2.bold()); Spacer(); StatusPill(text: inv.status(now: Date()).title, color: inv.status(now: Date()).tint).fixedSize() }
                         if !place.isEmpty { Text(place).font(.callout).foregroundStyle(.secondary) }
                         Divider()
                         ForEach(inv.lines) { l in HStack(alignment: .top) { Text(l.description).font(.callout); Spacer(); Text(l.amount.formatted).font(.callout.monospacedDigit()) } }
