@@ -72,6 +72,7 @@ struct ReportsView: View {
             .frame(maxWidth: .infinity)
         }
         .defaultScrollAnchor(ScreenshotMode.anchor)
+        .clipped()                                   // cards stop at the sticky period bar instead of showing under the status bar
         .background(Look.page.ignoresSafeArea())
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: period)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: showSample)
@@ -130,7 +131,7 @@ struct ReportsView: View {
         }
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
-        .background(Look.page.padding(.top, -160).padding(.horizontal, -16))   // also covers the strip above, so cards never show under the status bar
+        .background(Look.page)
     }
 
     private func choose(_ kind: ReportPeriodKind, current s: ReportsSnapshot) {
