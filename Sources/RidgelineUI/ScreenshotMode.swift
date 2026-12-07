@@ -62,6 +62,15 @@ enum ScreenshotMode {
         d.setRouteOrder(plan.stops.map(\.stop.id), on: today, optimized: true)
     }
 
+    /// Drive mode's picture: the first stop has a gate code and a note from the last visit, as a crew would see them.
+    static func addDriveNotes(_ d: inout AppData, today: Date) {
+        guard let first = d.orderedPlannerStops(on: today).first,
+              let siteID = d.jobs.first(where: { $0.id == first.id })?.siteID else { return }
+        try? d.setSiteInstructions(siteID: siteID, instructions: "Gate code 4411. Pile snow left of the garage, not on the lawn.")
+        d.visitLog.append(VisitRecord(siteID: siteID, crewMemberName: "Sam", stormID: "Sample storm", arrival: today.addingTimeInterval(-3 * 86_400),
+                                      note: "Dog in the back yard. Close the side gate."))
+    }
+
     /// Screens shown on their own, outside the main shell.
     static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall"]
 
@@ -95,7 +104,8 @@ enum ScreenshotMode {
                               durationMinutes: 45, now: Date())
         }
         if let first = d.jobs.first { try? d.setJobStatus(.done, id: first.id) }
-        if shot.hasPrefix("route") { addRouteDay(&d, today: today, at: at) }
+        if shot.hasPrefix("route") || shot == "drive" { addRouteDay(&d, today: today, at: at) }
+        if shot == "drive" { addDriveNotes(&d, today: today) }
         _ = try? d.addJob(title: "Order more salt", start: at(0, 15), isTask: true, now: Date())
         let prices = d.priceList
         for (i, c) in d.customers.prefix(3).enumerated() where !prices.isEmpty {

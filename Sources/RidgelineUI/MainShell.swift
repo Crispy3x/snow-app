@@ -103,6 +103,7 @@ struct MainShell: View {
     @State private var menuOpen = false
     @State private var showNotifications = false
     @State private var showSmartRoute = false
+    @State private var driveShot: DriveRequest?   // screenshots only: Drive mode (DriveModeView.swift)
     @State private var showAssistant = false
     @State private var showTutorial = false
     @State private var tutorialChecked = false
@@ -178,6 +179,7 @@ struct MainShell: View {
             }
         }
         .routePlannerCover(isPresented: $showSmartRoute)   // RoutePlannerView.swift
+        .driveModeCover(item: $driveShot)
         .sheet(isPresented: $showAssistant) { AssistantView() }
         .onAppear {
             guard !tutorialChecked else { return }
@@ -194,6 +196,7 @@ struct MainShell: View {
         case "menu": menuOpen = true
         case "assistant": showAssistant = true
         case "route", "routeMap", "routeList": showSmartRoute = true
+        case "drive": driveShot = DriveRequest(day: Date())
         case "notifications": showNotifications = true
         default:
             if let t = ShellTab(rawValue: shot) { tab = t } else if let s = ShellScreen(rawValue: shot) { screen = s }

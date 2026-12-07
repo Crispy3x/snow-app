@@ -130,7 +130,9 @@ struct RoutePlannerView: View {
     @State private var working = false
     @State private var showPanel = true
     @State private var closing = false
-    @State private var satellite = false
+    @AppStorage(RouteMapStyle.storageKey) private var mapStyle: RouteMapStyle = .standard
+    /// Set by Start route: opens Drive mode (DriveModeView.swift) for this day.
+    @State private var drive: DriveRequest?
     #if canImport(MapKit)
     @State private var camera: MapCameraPosition = .automatic
     #endif
@@ -173,6 +175,7 @@ struct RoutePlannerView: View {
     private var panel: some View {
         RoutePlannerPanel(day: $day, sheet: $sheet, detent: $detent, note: $note, provider: provider, working: working,
                           onOptimize: { Task { await optimize() } }, onStart: startRoute, onClose: close)
+            .driveModeCover(item: $drive)   // DriveModeView.swift
     }
 
     // MARK: map
@@ -184,9 +187,8 @@ struct RoutePlannerView: View {
                 Button(action: close) { floating(icon: "chevron.down") }
                     .buttonStyle(.plain).accessibilityLabel("Close")
                 Spacer()
-                VStack(spacing: 10) {
-                    Button { satellite.toggle() } label: { floating(icon: satellite ? "map" : "globe.americas.fill") }
-                        .buttonStyle(.plain).accessibilityLabel(satellite ? "Standard map" : "Satellite map")
+                VStack(alignment: .trailing, spacing: 10) {
+                    MapStyleButton(style: $mapStyle)   // RouteMapStyle.swift
                     Button(action: recenter) { floating(icon: "scope") }
                         .buttonStyle(.plain).accessibilityLabel("Show the whole route")
                 }
@@ -230,7 +232,7 @@ struct RoutePlannerView: View {
                 }
             }
         }
-        .mapStyle(satellite ? .imagery(elevation: .realistic) : .standard(elevation: .realistic))
+        .mapStyle(mapStyle.mapStyle())
         #if os(iOS)
         .safeAreaPadding(.bottom, 240)
         #endif
@@ -288,9 +290,10 @@ struct RoutePlannerView: View {
         recenter()
     }
 
+    /// Drives the route inside the app: turn-by-turn, the stop's instructions and notes, arrive and done (DriveModeView.swift).
     private func startRoute(_ r: DayRoute) {
-        guard let first = r.stops.first, let url = NavigationLinks.appleMaps(to: first.coordinate) else { return }
-        openURL(url)
+        guard !r.stops.isEmpty else { return }
+        drive = DriveRequest(day: day)
     }
 
     private func close() {
