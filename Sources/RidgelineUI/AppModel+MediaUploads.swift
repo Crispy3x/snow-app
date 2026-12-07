@@ -13,9 +13,10 @@ extension AppModel {
         guard let level = try? await cloud.schemaLevel() else { return }
         let businessID = state.businessID
         mutateQuietly { d in
-            guard d.teamSync?.businessID == businessID else { return }
-            d.teamSync?.serverLevel = max(d.teamSync?.serverLevel ?? 0, level)
-            d.teamSync?.serverLevelCheckedAt = Date()
+            guard var link = d.teamSync, link.businessID == businessID else { return }
+            link.serverLevel = max(link.serverLevel, level)
+            link.serverLevelCheckedAt = Date()
+            d.teamSync = link
         }
     }
 
