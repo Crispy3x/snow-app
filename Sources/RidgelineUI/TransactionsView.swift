@@ -198,7 +198,7 @@ struct TransactionsView: View {
                 if !clients.isEmpty {
                     Picker("Client", selection: $client) {
                         Text("Every client").tag(UUID?.none)
-                        ForEach(clients, id: \.id) { Text($0.name).tag(UUID?.some($0.id)) }
+                        ForEach(clients) { Text($0.name).tag(UUID?.some($0.id)) }
                     }
                 }
             } label: {

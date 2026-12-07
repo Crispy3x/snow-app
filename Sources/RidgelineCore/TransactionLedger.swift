@@ -177,6 +177,12 @@ public struct LedgerGroup: Identifiable, Equatable, Sendable {
     public var id: Date { start }
 }
 
+/// A client who paid something, for the client filter.
+public struct LedgerClient: Identifiable, Equatable, Sendable {
+    public let id: UUID
+    public let name: String
+}
+
 public enum LedgerGrouping: Sendable {
     case day, month
 }
@@ -270,10 +276,13 @@ public enum TransactionLedger {
     }
 
     /// Distinct clients that have entries, by name, for a client filter.
-    public static func clients(in entries: [LedgerEntry]) -> [(id: UUID, name: String)] {
+    public static func clients(in entries: [LedgerEntry]) -> [LedgerClient] {
         var seen: [UUID: String] = [:]
         for e in entries where e.kind == .payment { if let c = e.customerID, seen[c] == nil { seen[c] = e.name } }
-        return seen.map { (id: $0.key, name: $0.value) }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        return seen.map { LedgerClient(id: $0.key, name: $0.value) }.sorted { a, b in
+            let order = a.name.localizedCaseInsensitiveCompare(b.name)
+            return order == .orderedSame ? a.id.uuidString < b.id.uuidString : order == .orderedAscending
+        }
     }
 
     // MARK: search

@@ -58,6 +58,7 @@ struct ReportsView: View {
                     statGrid(s)
                     operationsCard(s)
                     expensesCard(s)
+                    if model.data.isOwnerSession && !usingSample { transactionsLink }   // TransactionsView.swift
                     clientsCard(s)
                     revenueByClientCard(s)
                     revenueByServiceCard(s)
@@ -253,6 +254,18 @@ struct ReportsView: View {
     }
 
     // MARK: paid and unpaid
+
+    private var transactionsLink: some View {
+        NavigationLink {
+            TransactionsView().environment(\.embeddedInStack, true).circleBack().pageBackground()
+        } label: {
+            Card(padding: 12) {
+                CardLinkRow(icon: "arrow.left.arrow.right", tint: .green, title: "See all transactions",
+                            detail: "Every payment, expense and crew pay, day by day")
+            }
+        }
+        .buttonStyle(.plain)
+    }
 
     private func paidCard(_ s: ReportsSnapshot) -> some View {
         Card {
