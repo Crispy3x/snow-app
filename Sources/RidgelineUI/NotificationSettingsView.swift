@@ -206,7 +206,7 @@ struct NotificationSettingsView: View {
     private var quietHours: some View {
         CardGroup(title: "Quiet hours", footer: "Client and weather alerts wait until quiet hours end. Reminders at a time you picked still arrive.") {
             SettingToggle(title: "Quiet hours", detail: model.data.notificationSettings.quietHoursOn
-                          ? "\(QuietHours.clockText(model.data.notificationSettings.quietStartMinutes)) to \(QuietHours.clockText(model.data.notificationSettings.quietEndMinutes))"
+                          ? "\(NotificationQuietHours.clockText(model.data.notificationSettings.quietStartMinutes)) to \(NotificationQuietHours.clockText(model.data.notificationSettings.quietEndMinutes))"
                           : "Off", isOn: setting(\.quietHoursOn))
             if model.data.notificationSettings.quietHoursOn {
                 DatePicker("From", selection: time(\.quietStartMinutes), displayedComponents: .hourAndMinute).font(.title3)

@@ -84,7 +84,7 @@ public struct NotificationSettings: Equatable, Codable, Sendable {
 
 // MARK: - Quiet hours
 
-public enum QuietHours {
+public enum NotificationQuietHours {
     /// True when `minute` (minutes after midnight) is inside start..<end. The window may cross midnight (22:00 to 6:00).
     /// The same start and end means no quiet hours.
     public static func contains(minute: Int, start: Int, end: Int) -> Bool {
@@ -224,7 +224,7 @@ public enum ActivityFeed {
 // MARK: - Client activity from the tracker
 
 /// One event from GET /v1/portal/events. The server knows only the page token, never the client's name.
-public struct ClientEvent: Equatable, Codable, Sendable {
+public struct TrackerEvent: Equatable, Codable, Sendable {
     public var id: String
     public var seq: Int
     public var token: String
@@ -248,12 +248,12 @@ public struct ClientEvent: Equatable, Codable, Sendable {
     }
 }
 
-public struct ClientEventPage: Equatable, Decodable, Sendable {
-    public var events: [ClientEvent]
+public struct TrackerEventPage: Equatable, Decodable, Sendable {
+    public var events: [TrackerEvent]
     public var cursor: Int
     public var more: Bool?
 
-    public init(events: [ClientEvent], cursor: Int, more: Bool? = nil) {
+    public init(events: [TrackerEvent], cursor: Int, more: Bool? = nil) {
         self.events = events
         self.cursor = cursor
         self.more = more
@@ -297,7 +297,7 @@ public enum ClientActivity {
     }
 
     /// The feed item for one server event, or nil for a kind this version does not know.
-    public static func item(for event: ClientEvent, data: AppData) -> ActivityItem? {
+    public static func item(for event: TrackerEvent, data: AppData) -> ActivityItem? {
         let kind: ActivityItem.Kind
         switch event.kind {
         case "note": kind = .note
@@ -316,7 +316,7 @@ public enum ClientActivity {
     /// Takes a page of events into the feed, moves the cursor on, and returns what to announce. On the very first look
     /// (no cursor yet) only the last hour buzzes; the rest just shows in the list.
     @discardableResult
-    public static func ingest(_ page: ClientEventPage, into data: inout AppData, now: Date) -> [ActivityItem] {
+    public static func ingest(_ page: TrackerEventPage, into data: inout AppData, now: Date) -> [ActivityItem] {
         let first = data.activity.clientEventCursor == nil
         let items = page.events.compactMap { item(for: $0, data: data) }
         let fresh = ActivityFeed.add(items, to: &data, now: now, freshFor: first ? 3600 : ActivityFeed.freshFor)

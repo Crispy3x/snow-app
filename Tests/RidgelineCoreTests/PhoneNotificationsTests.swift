@@ -97,23 +97,23 @@ final class PhoneNotificationsTests: XCTestCase {
     // MARK: quiet hours
 
     func testQuietHoursCrossMidnightAndHoldAlertsUntilTheyEnd() {
-        XCTAssertTrue(QuietHours.contains(minute: 23 * 60, start: 22 * 60, end: 6 * 60))
-        XCTAssertTrue(QuietHours.contains(minute: 5 * 60 + 59, start: 22 * 60, end: 6 * 60))
-        XCTAssertFalse(QuietHours.contains(minute: 6 * 60, start: 22 * 60, end: 6 * 60))
-        XCTAssertFalse(QuietHours.contains(minute: 12 * 60, start: 22 * 60, end: 6 * 60))
-        XCTAssertTrue(QuietHours.contains(minute: 13 * 60, start: 12 * 60, end: 14 * 60))
-        XCTAssertFalse(QuietHours.contains(minute: 13 * 60, start: 9 * 60, end: 9 * 60), "same start and end: none")
+        XCTAssertTrue(NotificationQuietHours.contains(minute: 23 * 60, start: 22 * 60, end: 6 * 60))
+        XCTAssertTrue(NotificationQuietHours.contains(minute: 5 * 60 + 59, start: 22 * 60, end: 6 * 60))
+        XCTAssertFalse(NotificationQuietHours.contains(minute: 6 * 60, start: 22 * 60, end: 6 * 60))
+        XCTAssertFalse(NotificationQuietHours.contains(minute: 12 * 60, start: 22 * 60, end: 6 * 60))
+        XCTAssertTrue(NotificationQuietHours.contains(minute: 13 * 60, start: 12 * 60, end: 14 * 60))
+        XCTAssertFalse(NotificationQuietHours.contains(minute: 13 * 60, start: 9 * 60, end: 9 * 60), "same start and end: none")
 
         var s = NotificationSettings()
-        XCTAssertEqual(QuietHours.deliveryDate(settings: s, now: at(23), calendar: utc), at(23), "off: right away")
+        XCTAssertEqual(NotificationQuietHours.deliveryDate(settings: s, now: at(23), calendar: utc), at(23), "off: right away")
         s.quietHoursOn = true
-        XCTAssertEqual(QuietHours.deliveryDate(settings: s, now: at(23), calendar: utc), at(6, day: 16), "late evening: tomorrow at 6")
-        XCTAssertEqual(QuietHours.deliveryDate(settings: s, now: at(3), calendar: utc), at(6), "small hours: this morning at 6")
-        XCTAssertEqual(QuietHours.deliveryDate(settings: s, now: at(9), calendar: utc), at(9), "daytime: right away")
-        XCTAssertEqual(QuietHours.clockText(22 * 60), "10:00 PM")
-        XCTAssertEqual(QuietHours.clockText(5 * 60), "5:00 AM")
-        XCTAssertEqual(QuietHours.clockText(12 * 60 + 30), "12:30 PM")
-        XCTAssertEqual(QuietHours.clockText(0), "12:00 AM")
+        XCTAssertEqual(NotificationQuietHours.deliveryDate(settings: s, now: at(23), calendar: utc), at(6, day: 16), "late evening: tomorrow at 6")
+        XCTAssertEqual(NotificationQuietHours.deliveryDate(settings: s, now: at(3), calendar: utc), at(6), "small hours: this morning at 6")
+        XCTAssertEqual(NotificationQuietHours.deliveryDate(settings: s, now: at(9), calendar: utc), at(9), "daytime: right away")
+        XCTAssertEqual(NotificationQuietHours.clockText(22 * 60), "10:00 PM")
+        XCTAssertEqual(NotificationQuietHours.clockText(5 * 60), "5:00 AM")
+        XCTAssertEqual(NotificationQuietHours.clockText(12 * 60 + 30), "12:30 PM")
+        XCTAssertEqual(NotificationQuietHours.clockText(0), "12:00 AM")
     }
 
     // MARK: client activity
@@ -121,7 +121,7 @@ final class PhoneNotificationsTests: XCTestCase {
     func testEventsBecomeHonestSentencesWithTheAppsOwnNames() {
         let (d, pat, clinic, patID) = world()
         func item(_ kind: String, _ token: String, text: String? = nil, request: String? = nil) -> ActivityItem? {
-            ClientActivity.item(for: ClientEvent(id: "e-\(kind)", seq: 1, token: token, kind: kind, at: iso(now), text: text, request: request), data: d)
+            ClientActivity.item(for: TrackerEvent(id: "e-\(kind)", seq: 1, token: token, kind: kind, at: iso(now), text: text, request: request), data: d)
         }
         let tip = item("tip", pat)
         XCTAssertEqual(tip?.sentence, "Pat Miller · 14 Elm Ave tapped Tip the driver on your tracker.")
@@ -145,7 +145,7 @@ final class PhoneNotificationsTests: XCTestCase {
         XCTAssertEqual(item("tip", "goneToken")?.title, "A client")
         XCTAssertNil(item("tip", "goneToken")?.customerID)
         XCTAssertNil(item("hailstorm", pat))
-        XCTAssertNil(ClientActivity.item(for: ClientEvent(id: "x", seq: 1, token: pat, kind: "tip", at: "yesterday"), data: d))
+        XCTAssertNil(ClientActivity.item(for: TrackerEvent(id: "x", seq: 1, token: pat, kind: "tip", at: "yesterday"), data: d))
         // Long notes are cut.
         XCTAssertLessThanOrEqual(item("note", pat, text: String(repeating: "a", count: 500))!.body.count, 170)
     }
@@ -153,9 +153,9 @@ final class PhoneNotificationsTests: XCTestCase {
     func testIngestAnnouncesEachEventOnceAndMovesTheCursor() {
         var (d, pat, clinic, _) = world()
         d.activity.clientEventCursor = 3
-        let page = ClientEventPage(events: [
-            ClientEvent(id: "a", seq: 4, token: pat, kind: "tip", at: iso(now.addingTimeInterval(-60))),
-            ClientEvent(id: "b", seq: 5, token: clinic, kind: "note", at: iso(now), text: "Thanks for the early push!"),
+        let page = TrackerEventPage(events: [
+            TrackerEvent(id: "a", seq: 4, token: pat, kind: "tip", at: iso(now.addingTimeInterval(-60))),
+            TrackerEvent(id: "b", seq: 5, token: clinic, kind: "note", at: iso(now), text: "Thanks for the early push!"),
         ], cursor: 5)
         let fresh = ClientActivity.ingest(page, into: &d, now: now)
         XCTAssertEqual(fresh.map(\.id), ["client.a", "client.b"])
@@ -170,10 +170,10 @@ final class PhoneNotificationsTests: XCTestCase {
         var (d, pat, _, _) = world()
         d.activity.clientEventCursor = 0
         d.notificationSettings.clientTips = false
-        let page = ClientEventPage(events: [
-            ClientEvent(id: "tip", seq: 1, token: pat, kind: "tip", at: iso(now)),
-            ClientEvent(id: "old", seq: 2, token: pat, kind: "review", at: iso(now.addingTimeInterval(-7 * 3600))),
-            ClientEvent(id: "new", seq: 3, token: pat, kind: "review", at: iso(now)),
+        let page = TrackerEventPage(events: [
+            TrackerEvent(id: "tip", seq: 1, token: pat, kind: "tip", at: iso(now)),
+            TrackerEvent(id: "old", seq: 2, token: pat, kind: "review", at: iso(now.addingTimeInterval(-7 * 3600))),
+            TrackerEvent(id: "new", seq: 3, token: pat, kind: "review", at: iso(now)),
         ], cursor: 3)
         XCTAssertEqual(ClientActivity.ingest(page, into: &d, now: now).map(\.id), ["client.new"],
                        "tips are switched off; a 7-hour-old tap goes in the list without buzzing")
@@ -186,9 +186,9 @@ final class PhoneNotificationsTests: XCTestCase {
 
         var first = world().0
         XCTAssertNil(first.activity.clientEventCursor)
-        let firstPage = ClientEventPage(events: [
-            ClientEvent(id: "x", seq: 1, token: pat, kind: "note", at: iso(now.addingTimeInterval(-2 * 3600))),
-            ClientEvent(id: "y", seq: 2, token: pat, kind: "note", at: iso(now.addingTimeInterval(-600))),
+        let firstPage = TrackerEventPage(events: [
+            TrackerEvent(id: "x", seq: 1, token: pat, kind: "note", at: iso(now.addingTimeInterval(-2 * 3600))),
+            TrackerEvent(id: "y", seq: 2, token: pat, kind: "note", at: iso(now.addingTimeInterval(-600))),
         ], cursor: 2)
         XCTAssertEqual(ClientActivity.ingest(firstPage, into: &first, now: now).map(\.id), ["client.y"], "first look: only the last hour buzzes")
     }
@@ -199,7 +199,7 @@ final class PhoneNotificationsTests: XCTestCase {
         d.team = [member]
         d.session = AppSession(role: .employee, memberID: member.id, startedAt: now)
         XCTAssertFalse(d.can(.answerRequests))
-        let item = ClientActivity.item(for: ClientEvent(id: "a", seq: 1, token: pat, kind: "tip", at: iso(now)), data: d)!
+        let item = ClientActivity.item(for: TrackerEvent(id: "a", seq: 1, token: pat, kind: "tip", at: iso(now)), data: d)!
         XCTAssertFalse(ActivityFeed.wantsNotification(item, data: d, now: now))
         d.activity.feed = [item]
         XCTAssertTrue(Notifications.items(for: d, now: now, calendar: utc).filter { $0.kind == .client }.isEmpty)
@@ -220,9 +220,9 @@ final class PhoneNotificationsTests: XCTestCase {
     func testNotificationsListShowsActivityNewestFirstAndTheBadgeCountsOnlyUnseen() {
         var (d, pat, clinic, patID) = world()
         d.activity.clientEventCursor = 0
-        ClientActivity.ingest(ClientEventPage(events: [
-            ClientEvent(id: "a", seq: 1, token: pat, kind: "tip", at: iso(at(7, 12))),
-            ClientEvent(id: "b", seq: 2, token: clinic, kind: "note", at: iso(at(7, 40)), text: "Thanks for the early push!"),
+        ClientActivity.ingest(TrackerEventPage(events: [
+            TrackerEvent(id: "a", seq: 1, token: pat, kind: "tip", at: iso(at(7, 12))),
+            TrackerEvent(id: "b", seq: 2, token: clinic, kind: "note", at: iso(at(7, 40)), text: "Thanks for the early push!"),
         ], cursor: 2), into: &d, now: now)
         ActivityFeed.add(WeatherNotifyRules.items(alerts: [WeatherAlertInfo(id: "w1", event: "Winter Storm Warning", severity: "Severe",
                                                                             headline: "Winter Storm Warning until 6 PM")],

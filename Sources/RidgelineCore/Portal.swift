@@ -488,10 +488,10 @@ public struct PortalClient: Sendable {
 
     /// Client activity on this business's pages after `cursor` (GET /v1/portal/events): taps on Tip, Send a coffee and
     /// Leave a review, notes and requests. Page tokens only; the app names the client. Without a cursor, the newest 100.
-    public func fetchClientEvents(after cursor: Int?) async throws -> ClientEventPage {
+    public func fetchClientEvents(after cursor: Int?) async throws -> TrackerEventPage {
         let query = cursor.map { [URLQueryItem(name: "after", value: String(max(0, $0)))] } ?? []
         let data = try await send(request("GET", "v1/portal/events", query: query))
-        guard let page = try? JSONDecoder().decode(ClientEventPage.self, from: data) else { throw PortalError.unreadable }
+        guard let page = try? JSONDecoder().decode(TrackerEventPage.self, from: data) else { throw PortalError.unreadable }
         return page
     }
 

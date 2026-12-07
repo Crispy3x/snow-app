@@ -88,7 +88,7 @@ final class ActivityCenter {
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
         guard status == .authorized || status == .provisional else { return }
-        let wait = QuietHours.deliveryDate(settings: settings, now: Date()).timeIntervalSinceNow
+        let wait = NotificationQuietHours.deliveryDate(settings: settings, now: Date()).timeIntervalSinceNow
         for item in items.suffix(10) {
             let content = UNMutableNotificationContent()
             content.title = item.title
