@@ -77,19 +77,19 @@ jobs:
           }
           SUFFIX=""
           for s in welcome onboarding tutorial home calendar jobs clients requests menu fieldWork business profit settings profile subscription paywall \
-                   quotes storm visits timeClock proof team revenue assistant route notifications clientDetail invoices invoiceDetail quickInvoice jobEditor jobDetail stormStart addMember; do
+                   quotes storm visits timeClock proof team revenue weather assistant route notifications clientDetail invoices invoiceDetail quickInvoice jobEditor jobDetail stormStart addMember; do
             shoot "$s"
           done
           # Long pages again, half-way down and at the bottom.
           SUFFIX="-mid"
-          for s in home settings clientDetail profit jobDetail storm visits; do shoot "$s" -uiAnchor 0.5; done
+          for s in home settings clientDetail profit jobDetail storm visits weather; do shoot "$s" -uiAnchor 0.5; done
           SUFFIX="-end"
-          for s in home settings clientDetail profit jobDetail storm visits; do shoot "$s" -uiAnchor 1; done
+          for s in home settings clientDetail profit jobDetail storm visits weather; do shoot "$s" -uiAnchor 1; done
           SUFFIX=""
           shoot routeMap; shoot routeList; shoot drive
           SUFFIX="-end"; shoot routeList -uiAnchor 1
           SUFFIX="-light"
-          for s in home clientDetail jobs; do shoot "$s" -uiLight YES; done
+          for s in home clientDetail jobs weather; do shoot "$s" -uiLight YES; done
           rm -f shots/raw.png
           ls -la shots
       - uses: actions/upload-artifact@v4

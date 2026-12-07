@@ -49,7 +49,16 @@ struct HomeSummaryCard: View {
                 Text(Date().formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.title3).foregroundStyle(.secondary)
             }
             if let weatherLine {
-                Label(weatherLine, systemImage: "cloud.snow.fill").font(.callout).foregroundStyle(.secondary)
+                // Tapping the weather line opens the Weather screen (WeatherView.swift).
+                Button { openScreen(.weather) } label: {
+                    HStack(spacing: 6) {
+                        Label(weatherLine, systemImage: "cloud.snow.fill").font(.callout).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens the weather")
             }
             HStack(spacing: 12) {
                 StatTile(title: "Jobs today", value: jobs.isEmpty ? "0" : "\(done)/\(jobs.count)",

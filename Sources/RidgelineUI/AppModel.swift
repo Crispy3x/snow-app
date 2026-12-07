@@ -78,6 +78,16 @@ public final class AppModel {
     public var weatherStatus: String?
     /// NWS asks apps to identify themselves. Put your app name and a contact address here before release.
     public var weatherUserAgent = "RidgelineOps/3.0 (support through the App Store page)"
+    /// The Weather screen (AppModel+Weather.swift): the last full forecast (also kept on the device), whether it is
+    /// loading, why it could not load, and the assistant's wording of the outlook when the assistant is on.
+    public var weatherReport: WeatherReport?
+    public var weatherLoading = false
+    public var weatherError: String?
+    public var aiWeatherOutlook: AIWeatherText?
+    @ObservationIgnored var weatherReportPlace: String?
+    @ObservationIgnored var weatherCacheLoaded = false
+    @ObservationIgnored var aiWeatherBusy = false
+    @ObservationIgnored var aiWeatherFailedKey: String?
     #if canImport(MapKit)
     /// Kept for the life of the app so repeat planning reuses answers for a few minutes, in memory only.
     let appleETA = CachedETASource(base: MapKitETASource())      // internal: AppModel+LiveETA.swift times the next leg with it
@@ -384,6 +394,7 @@ public final class AppModel {
         data = data.erasedCopy()
         refreshServerFlag()
         forecast = nil; winterAlerts = []; pendingRestore = nil; lastSafetyCopy = nil; notice = nil
+        clearWeather()                                       // AppModel+Weather.swift: the saved forecast goes too
         save()
     }
 

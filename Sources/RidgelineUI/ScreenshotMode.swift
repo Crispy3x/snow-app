@@ -116,7 +116,19 @@ enum ScreenshotMode {
                 if i == 0 { try? d.invoices[idx].record(ManualPayment(amount: inv.total, date: Date().addingTimeInterval(-86_400), method: .check)) }
             }
         }
+        if shot == "weather" {
+            // Four big lots with deeper triggers, so the snowfall card shows some sites still under theirs.
+            let lots: [(String, String)] = [("Northgate Mall", "2400 Northgate Dr"), ("St. Mary's Church", "55 Chapel Rd"),
+                                            ("Riverside Apartments", "300 River Pkwy"), ("Hilltop Storage", "18 Summit Ln")]
+            for (i, lot) in lots.enumerated() {
+                let c = Customer(name: lot.0, phone: AppData.samplePhone)
+                d.customers.append(c)
+                d.sites.append(Site(customerID: c.id, address: lot.1, latitude: AppData.sampleYard.latitude - 0.02 + Double(i) * 0.01,
+                                    longitude: AppData.sampleYard.longitude + 0.05, priority: 2, triggerInches: 6))
+            }
+        }
         model.data = d
+        if shot == "weather" { model.useSampleWeather() }   // AppModel+Weather.swift: a storm day, never fetched
         if shot == "assistant" {
             model.ownAssistantKeySet = true
             model.assistantLines = [

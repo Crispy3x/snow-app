@@ -121,7 +121,7 @@ public enum AssistantTools {
                        inputSchema: schema([:])), .editClients),
         (AssistantTool(name: "plan_route", description: "Put one day's jobs in the quickest driving order using Apple Maps drive times. Returns the order and the total driving time.",
                        inputSchema: schema(["date": ("string", "The day as YYYY-MM-DD. Leave out for today.")])), nil),
-        (AssistantTool(name: "get_weather", description: "The latest forecast for the yard: snowfall, low temperature, wind and any winter alerts. Says if it has not been loaded.",
+        (AssistantTool(name: "get_weather", description: "The latest forecast for the yard: snowfall, low temperature, wind, any weather alerts, and the outlook (plow, salt or mow, and how many sites are over their snow trigger). Says if it has not been loaded.",
                        inputSchema: schema([:])), nil),
     ]
 

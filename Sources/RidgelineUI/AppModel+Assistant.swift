@@ -303,8 +303,20 @@ extension AppModel {
     }
 
     private func assistantWeather() async -> ToolOutcome {
+        // The same forecast and outlook as the Weather screen (AppModel+Weather.swift), without asking the AI to reword it.
+        await loadWeatherIfNeeded(wordWithAI: false)
+        if let report = weatherReport, let outlook = weatherOutlook() {
+            var lines: [String] = []
+            if let w = PortalWeather.make(from: report.summary(now: Date(), hours: 24), alerts: []) { lines.append(w.summary) }
+            lines.append("Outlook: \(outlook.text)")
+            if outlook.siteCount > 0 {
+                lines.append("Sites over their snow trigger: \(outlook.sitesOverTrigger24) of \(outlook.siteCount) in the next 24 hours, \(outlook.sitesOverTrigger48) in 48 hours.")
+            }
+            lines += report.alerts.prefix(3).map { "Alert: \($0.headline)" }
+            return .text(lines.joined(separator: "\n"))
+        }
         if forecast == nil { await refreshWeather(hours: 24) }
-        guard let w = PortalWeather.make(from: forecast, alerts: winterAlerts) else { return .text(weatherStatus ?? "No forecast is loaded. Set the yard location in the Storm planner first.") }
+        guard let w = PortalWeather.make(from: forecast, alerts: winterAlerts) else { return .text(weatherError ?? weatherStatus ?? "No forecast is loaded. Set the yard location in Settings first.") }
         return .text(([w.summary] + w.alerts.map { "Alert: \($0)" }).joined(separator: "\n"))
     }
 

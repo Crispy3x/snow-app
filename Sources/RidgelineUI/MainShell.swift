@@ -36,12 +36,12 @@ enum ShellTab: String, CaseIterable, Identifiable {
 
 /// Screens opened from the menu. They show on their own with a Home button to come back.
 enum ShellScreen: String, Identifiable {
-    case quotes, team, revenue, storm, visits, timeClock, proof, settings, profile, subscription, fieldWork, business, profit
+    case quotes, team, revenue, storm, visits, timeClock, proof, settings, profile, subscription, fieldWork, business, profit, weather
     var id: String { rawValue }
     /// Pages keep the Menu bar and the tab bar. The others open on their own with a round back button.
     var isPage: Bool {
         switch self {
-        case .quotes, .team, .revenue, .storm, .visits, .timeClock, .proof, .fieldWork, .business, .profit: return true
+        case .quotes, .team, .revenue, .storm, .visits, .timeClock, .proof, .fieldWork, .business, .profit, .weather: return true
         case .settings, .profile, .subscription: return false
         }
     }
@@ -60,6 +60,7 @@ enum ShellScreen: String, Identifiable {
         case .fieldWork: return "Field work"
         case .business: return "Business"
         case .profit: return "Profit"
+        case .weather: return "Weather"
         }
     }
     var icon: String {
@@ -77,6 +78,7 @@ enum ShellScreen: String, Identifiable {
         case .fieldWork: return "snowflake"
         case .business: return "briefcase"
         case .profit: return "chart.pie"
+        case .weather: return "cloud.sun"
         }
     }
 }
@@ -131,6 +133,7 @@ struct MainShell: View {
         if d.can(.viewQuotes) || d.can(.viewRevenue) || d.can(.viewTeam) {
             out.append(MenuEntry(target: .screen(.business), title: "Business", icon: "briefcase"))
         }
+        out.append(MenuEntry(target: .screen(.weather), title: "Weather", icon: "cloud.sun"))   // everyone: crews check it too
         if d.can(.manageSettings) || d.isOwnerSession { out.append(MenuEntry(target: .screen(.settings), title: "Settings", icon: "gearshape")) }
         return out
     }
@@ -146,7 +149,7 @@ struct MainShell: View {
                     SecondaryScreen(screen: screen) { self.screen = nil }
                 } else {
                     topBar
-                    if let screen { PageScreen(screen: screen) } else { content }
+                    if let screen { PageScreen(screen: screen) { self.screen = $0 } } else { content }
                 }
             }
             VStack {
@@ -465,6 +468,8 @@ private struct SecondaryScreen: View {
 /// A page from the menu. It keeps the Menu bar and the tab bar, and starts with the same big title the tabs have.
 private struct PageScreen: View {
     let screen: ShellScreen
+    /// Opens another screen from this one (the Weather screen's "Set it in Settings").
+    var open: (ShellScreen) -> Void = { _ in }
 
     var body: some View {
         NavigationStack {
@@ -520,6 +525,7 @@ private struct PageScreen: View {
         case .visits: TodayView()
         case .timeClock: TimeClockView()
         case .proof: ProofView()
+        case .weather: WeatherView(openSettings: { open(.settings) })   // WeatherView.swift
         default: EmptyView()
         }
     }
