@@ -287,6 +287,9 @@ struct InvoicesView: View {
                         Spacer(minLength: 8)
                         dueText(row, now: now)
                     }
+                    if let breakdown = Self.breakdown(inv) {
+                        Text(breakdown).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                    }
                     if row.status == .partiallyPaid || (row.status == .overdue && inv.paid.cents > 0) {
                         HStack {
                             Text("Paid \(inv.paid.formatted)").font(.footnote).foregroundStyle(.secondary)
@@ -317,6 +320,16 @@ struct InvoicesView: View {
         default:
             Text("Due \(Self.shortDate(inv.dueDate))").font(.footnote).foregroundStyle(.secondary)
         }
+    }
+
+    /// "Subtotal $200.00 · Discount -$20.00 · Tax $14.40", only when the invoice has a discount or tax.
+    private static func breakdown(_ inv: Invoice) -> String? {
+        let t = inv.totals
+        guard t.discount.cents > 0 || t.tax.cents > 0 else { return nil }
+        var parts = ["Subtotal \(t.subtotal.formatted)"]
+        if t.discount.cents > 0 { parts.append("Discount -\(t.discount.formatted)") }
+        if t.tax.cents > 0 { parts.append("\(t.taxInfo?.label.isEmpty == false ? t.taxInfo!.label : "Tax") \(t.tax.formatted)") }
+        return parts.joined(separator: " · ")
     }
 
     private static func shortDate(_ date: Date) -> String {
