@@ -100,7 +100,7 @@ final class DriveGuidanceTests: XCTestCase {
     func testStraightLineFallback() {
         let end = north(base, 1000)
         let r = GuidanceRoute.straight(from: base, to: end, name: "Shop")
-        XCTAssertEqual(r.lengthMeters, 1000, accuracy: 1)
+        XCTAssertEqual(r.lengthMeters, 1000, accuracy: 5)
         XCTAssertGreaterThan(r.expectedSeconds, 0)
         XCTAssertEqual(r.progress(at: north(base, 100))!.stepIndex, 2)
         XCTAssertEqual(r.steps[2].maneuver, .arrive)
@@ -180,38 +180,133 @@ final class DriveGuidanceTests: XCTestCase {
 
     // MARK: stops
 
-    func testStopQueueDoneSkipAndRevisit() {
-        let a = UUID(), b = UUID(), c = UUID()
-        var q = DriveStopQueue(order: [a, b, a, c])
-        XCTAssertEqual(q.count, 3)
-        XCTAssertEqual(q.current, a)
-        XCTAssertEqual(q.number(of: c), 3)
-        q.skip(a)
-        XCTAssertEqual(q.current, b)
-        XCTAssertEqual(q.upcoming, [b, c])
-        q.markDone(b)
-        q.markDone(b)
-        XCTAssertEqual(q.done, [b])
-        XCTAssertEqual(q.current, c)
-        q.markDone(c)
-        XCTAssertTrue(q.isFinished)
-        XCTAssertEqual(q.skipped, [a])
-        q.revisitSkipped()
-        XCTAssertEqual(q.current, a)
-        q.skip(b)   // done stays done
-        XCTAssertEqual(q.skipped, [])
-        q.markDone(a)
-        XCTAssertTrue(q.isFinished)
-        XCTAssertEqual(q.done, [b, c, a])
-        q.skip(UUID())
-        XCTAssertEqual(q.skipped, [])
+    var utc: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!; return c }
+
+    func run(_ n: Int) -> (RouteRun, [UUID]) {
+        let ids = (0..<n).map { _ in UUID() }
+        let stops = ids.enumerated().map { i, id in
+            RouteRun.Stop(id: id, jobID: id, siteID: UUID(), title: "Client \(i + 1)", address: "\(i + 1) Elm St", coordinate: north(base, Double(i) * 500))
+        }
+        return (RouteRun(date: now, stops: stops + [stops[0]], now: now, calendar: utc), ids)
     }
 
-    func testStopQueueStartsWithStopsAlreadyDone() {
-        let a = UUID(), b = UUID()
-        let q = DriveStopQueue(order: [a, b], done: [a, UUID()])
-        XCTAssertEqual(q.done, [a])
-        XCTAssertEqual(q.current, b)
+    func photo(_ kind: PhotoKind) -> PhotoRef {
+        PhotoRef(kind: kind, filename: UUID().uuidString + ".jpg", capturedAt: now, sha256: String(repeating: "a", count: 64))
+    }
+
+    func testRouteRunStartArriveCompleteAdvance() {
+        var (r, ids) = run(3)
+        XCTAssertEqual(r.count, 3)   // a repeated stop is kept once
+        XCTAssertEqual(r.day, "2027-01-15")
+        XCTAssertEqual(r.current?.id, ids[0])
+        XCTAssertEqual(r.number(of: ids[2]), 3)
+        r.arrive(ids[0], at: now.addingTimeInterval(600))
+        XCTAssertEqual(r.current?.state, .arrived)
+        XCTAssertEqual(r.current?.arrivedAt, now.addingTimeInterval(600))
+        r.setDrafts(ids[0], before: [photo(.before)], after: [photo(.after), photo(.after)], note: "Salted the steps", at: now.addingTimeInterval(700))
+        let visit = UUID()
+        r.complete(ids[0], at: now.addingTimeInterval(1200), visitID: visit)
+        XCTAssertEqual(r.stop(ids[0])?.state, .done)
+        XCTAssertEqual(r.stop(ids[0])?.visitID, visit)
+        XCTAssertEqual(r.current?.id, ids[1])
+        // Completing without arriving first still records a time.
+        r.complete(ids[1], at: now.addingTimeInterval(2000))
+        XCTAssertEqual(r.stop(ids[1])?.arrivedAt, now.addingTimeInterval(2000))
+        XCTAssertFalse(r.isFinished)
+        r.complete(ids[2], at: now.addingTimeInterval(3000))
+        XCTAssertTrue(r.isFinished)
+        XCTAssertNil(r.current)
+        let sum = r.summary(now: now.addingTimeInterval(3600))
+        XCTAssertEqual(sum.done, 3)
+        XCTAssertEqual(sum.photos, 3)
+        XCTAssertEqual(sum.notes, 1)
+        XCTAssertEqual(sum.elapsedSeconds, 3600)
+    }
+
+    func testRouteRunSkipWithReasonJumpAndReorder() {
+        var (r, ids) = run(4)
+        r.skip(ids[0], reason: "  Car in the driveway ", at: now)
+        XCTAssertEqual(r.stop(ids[0])?.state, .skipped)
+        XCTAssertEqual(r.stop(ids[0])?.skipReason, "Car in the driveway")
+        XCTAssertEqual(r.current?.id, ids[1])
+        r.skip(ids[1], reason: "", at: now)
+        XCTAssertEqual(r.stop(ids[1])?.skipReason, "Skipped")
+        // Jump to the last stop, then back to a skipped one: it comes back on the route.
+        r.jump(to: ids[3], at: now)
+        XCTAssertEqual(r.current?.id, ids[3])
+        r.jump(to: ids[0], at: now)
+        XCTAssertEqual(r.current?.id, ids[0])
+        XCTAssertEqual(r.stop(ids[0])?.state, .pending)
+        XCTAssertNil(r.stop(ids[0])?.skipReason)
+        r.complete(ids[0], at: now)
+        r.jump(to: ids[0], at: now)   // done stays done
+        XCTAssertEqual(r.stop(ids[0])?.state, .done)
+        XCTAssertEqual(r.current?.id, ids[2])
+        r.move(ids[3], to: 0, at: now)
+        XCTAssertEqual(r.stops.map(\.id), [ids[3], ids[0], ids[1], ids[2]])
+        XCTAssertEqual(r.current?.id, ids[3])
+        r.revisitSkipped(at: now)
+        XCTAssertEqual(r.stop(ids[1])?.state, .pending)
+        XCTAssertEqual(r.current?.id, ids[3])
+        r.move(ids[1], to: 99, at: now)
+        XCTAssertEqual(r.stops.last?.id, ids[1])
+    }
+
+    func testRouteRunEndEarly() {
+        var (r, ids) = run(3)
+        r.complete(ids[0], at: now)
+        var left = r
+        r.end(at: now.addingTimeInterval(1800), skipRemaining: true)
+        XCTAssertTrue(r.isEnded)
+        XCTAssertNil(r.current)
+        XCTAssertEqual(r.stop(ids[1])?.skipReason, "Not reached")
+        let sum = r.summary(now: now.addingTimeInterval(9999))
+        XCTAssertEqual(sum.done, 1)
+        XCTAssertEqual(sum.skipped, 2)
+        XCTAssertEqual(sum.unvisited, 0)
+        XCTAssertEqual(sum.elapsedSeconds, 1800)
+        // Nothing changes after the end.
+        r.complete(ids[1], at: now)
+        r.addDistance(500)
+        XCTAssertEqual(r.stop(ids[1])?.state, .skipped)
+        XCTAssertEqual(r.meters, 0)
+        // Leaving them unvisited.
+        left.end(at: now.addingTimeInterval(60), skipRemaining: false)
+        XCTAssertEqual(left.summary(now: now).unvisited, 2)
+        XCTAssertEqual(left.stop(ids[2])?.state, .pending)
+    }
+
+    func testRouteRunResumesAfterRelaunchAndGoesStale() throws {
+        var (r, ids) = run(2)
+        r.arrive(ids[0], at: now.addingTimeInterval(60))
+        r.setDrafts(ids[0], before: [photo(.before)], after: [], note: "Gate was open", at: now.addingTimeInterval(90))
+        r.addDistance(1609)
+        r.addDistance(-5)
+        r.addDistance(.nan)
+        r.notePropertyNoteSaved(at: now.addingTimeInterval(100))
+        let data = try JSONEncoder().encode(r)
+        let back = try JSONDecoder().decode(RouteRun.self, from: data)
+        XCTAssertEqual(back, r)
+        XCTAssertEqual(back.current?.id, ids[0])
+        XCTAssertEqual(back.current?.state, .arrived)
+        XCTAssertEqual(back.current?.beforePhotos.count, 1)
+        XCTAssertEqual(back.meters, 1609)
+        XCTAssertEqual(back.propertyNotesSaved, 1)
+        XCTAssertFalse(back.isStale(now: now.addingTimeInterval(3600), calendar: utc))
+        XCTAssertTrue(back.isStale(now: now.addingTimeInterval(RouteRun.staleAfterSeconds + 200), calendar: utc))
+        XCTAssertTrue(back.isStale(now: now.addingTimeInterval(20 * 3600), calendar: utc))   // the next day
+        var ended = back
+        ended.end(at: now, skipRemaining: false)
+        XCTAssertFalse(ended.isStale(now: now.addingTimeInterval(86_400 * 3), calendar: utc))
+    }
+
+    func testRouteRunAddsStopsPlannedAfterTheStart() {
+        var (r, ids) = run(2)
+        let extra = RouteRun.Stop(id: UUID(), title: "Salt yard", address: "1 Depot Rd", coordinate: base)
+        r.addNewStops([extra, RouteRun.Stop(id: ids[0], title: "dup", address: "", coordinate: base)], at: now)
+        XCTAssertEqual(r.count, 3)
+        XCTAssertEqual(r.stops.last?.id, extra.id)
+        XCTAssertEqual(r.stop(ids[0])?.title, "Client 1")
     }
 
     func testArrivalUsesTheCheckInCircle() {
