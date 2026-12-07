@@ -19,7 +19,7 @@ public enum ToolID: String, CaseIterable, Sendable {
     // In the field
     case route, visits, proof, timeClock, storm, weather
     // Money
-    case invoices, quotes, expenses, revenue, jobCosts, prices
+    case invoices, transactions, quotes, expenses, revenue, jobCosts, prices
     // Clients
     case requests, seasonLinks, reviews, importClients
     // (Client message blasts go here once that screen lands: add a case, a ToolInfo row and the destination in ToolsView.)
@@ -79,6 +79,8 @@ public enum ToolCatalog {
 
         ToolInfo(.invoices, .money, "Invoices", "Bill clients and see what is paid and what is late",
                  permission: .viewRevenue, keywords: ["bill", "payment", "owe", "paid"]),
+        ToolInfo(.transactions, .money, "Transactions", "Every payment, expense and crew pay in one list",
+                 permission: .viewRevenue, keywords: ["payments", "ledger", "money in", "money out", "history", "cash", "check"]),
         ToolInfo(.quotes, .money, "Quotes", "Price a job and send it for a yes",
                  permission: .viewQuotes, keywords: ["estimate", "bid", "price"]),
         ToolInfo(.expenses, .money, "Expenses and profit", "Log fuel, salt and other costs, and see what you keep",

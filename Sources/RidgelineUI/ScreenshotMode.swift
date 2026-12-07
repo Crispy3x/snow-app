@@ -88,7 +88,7 @@ enum ScreenshotMode {
     }
 
     /// Screens shown on their own, outside the main shell.
-    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "memberPin"]
+    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "memberPin", "transactions"]
 
     @MainActor static func prepare(_ model: AppModel) {
         guard let shot else { return }
@@ -145,6 +145,7 @@ enum ScreenshotMode {
             }
         }
         if shot.hasPrefix("timeClock") || shot == "memberPin" { addClockTeam(&d) }
+        if shot == "transactions" { addLedgerSamples(&d, at: at) }   // TransactionsView.swift
         model.data = d
         if shot == "weather" { model.useSampleWeather() }   // AppModel+Weather.swift: a storm day, never fetched
         if shot == "notifications" || shot == "notificationSettings" { addNotificationSamples(model) }   // ActivityNotifier.swift
@@ -194,6 +195,25 @@ enum ScreenshotMode {
         try? d.clockIn(member: "Sam Ortiz", siteID: d.sites.first?.id, now: Date().addingTimeInterval(-95 * 60))
     }
 
+    /// A week of money in and out for the Transactions picture: part payments, expenses and two shifts of crew pay.
+    static func addLedgerSamples(_ d: inout AppData, at: (Int, Int, Int) -> Date) {
+        let methods: [PaymentMethod] = [.card, .cash, .bankTransfer]
+        for (i, inv) in d.invoices.enumerated() where i < 3 && inv.balance.cents > 0 {
+            try? d.invoices[i].record(ManualPayment(amount: inv.balance.percent(i == 1 ? 50 : 100), date: at(-i, 10 + i, 20),
+                                                    method: methods[i % methods.count], note: i == 1 ? "Half now, half after the next storm" : ""))
+        }
+        try? d.saveExpense(Expense(date: at(0, 7, 5), category: .fuel, amount: Money(cents: 8_642), vendor: "Shell"))
+        try? d.saveExpense(Expense(date: at(-1, 15, 40), category: .saltAndMaterials, amount: Money(cents: 41_250), vendor: "Northland Salt Supply",
+                                   note: "2 tons bulk rock salt"))
+        try? d.saveExpense(Expense(date: at(-2, 17, 0), mileage: MileageTrip(miles: 38, centsPerMile: 70), note: "Supply runs"))
+        try? d.saveExpense(Expense(date: at(-3, 12, 0), category: .repairs, amount: Money(cents: 18_900), vendor: "Mike's Small Engine",
+                                   note: "Blower carburetor"))
+        let dana = TeamMember(name: "Dana Reyes", role: .crewMember, status: .active, createdAt: Date(), joinedAt: Date(), hourlyRate: Money(dollars: 24))
+        d.team.append(dana)
+        d.timeEntries.append(TimeEntry(memberName: dana.name, start: at(-1, 4, 30), end: at(-1, 11, 0), siteID: d.sites.first?.id))
+        d.timeEntries.append(TimeEntry(memberName: dana.name, start: at(-3, 5, 0), end: at(-3, 9, 15)))
+    }
+
     @MainActor @ViewBuilder static func standaloneView(_ model: AppModel) -> some View {
         switch shot {
         case "timeClockPin": TimeClockView()
@@ -202,6 +222,7 @@ enum ScreenshotMode {
         case "clientDetail":
             if let c = model.data.customers.first { NavigationStack { ClientDetailView(customerID: c.id).pageBackground() } }
         case "invoices": NavigationStack { InvoicesView().environment(\.embeddedInStack, true) }
+        case "transactions": NavigationStack { TransactionsView().environment(\.embeddedInStack, true) }
         case "quickInvoice": QuickInvoiceSheet()
         case "jobEditor": JobEditorSheet()
         case "jobDetail":

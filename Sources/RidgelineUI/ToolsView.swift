@@ -15,6 +15,7 @@ extension ToolID {
         case .storm: return "cloud.snow.fill"
         case .weather: return "cloud.sun.fill"
         case .invoices: return "doc.text.fill"
+        case .transactions: return "arrow.left.arrow.right"
         case .quotes: return "list.bullet.clipboard.fill"
         case .expenses: return "chart.pie.fill"
         case .revenue: return "dollarsign"
@@ -43,6 +44,7 @@ extension ToolID {
         case .storm: return .indigo
         case .weather: return .cyan
         case .invoices: return .blue
+        case .transactions: return .green
         case .quotes: return .indigo
         case .expenses: return .orange
         case .revenue: return .green
@@ -213,6 +215,7 @@ struct ToolsView: View {
         case .weather: titled(id) { WeatherView(openSettings: { openScreen(.settings) }) }
         case .quotes: titled(id) { QuotesView() }
         case .invoices: pushed(InvoicesView())
+        case .transactions: pushed(TransactionsView())          // TransactionsView.swift
         case .expenses: pushed(ProfitView())
         case .revenue: pushed(RevenueView())
         case .jobCosts: pushed(ReportsView())

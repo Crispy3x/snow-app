@@ -83,6 +83,7 @@ struct ProfitView: View {
             chartCard(report)
             spendingCard(report)
             expensesCard(report)
+            if model.data.isOwnerSession { allTransactionsLink }   // TransactionsView.swift
             exportCard(report, now: now)
         }
         .sheet(isPresented: $adding) { ExpenseSheet() }
@@ -227,6 +228,18 @@ struct ProfitView: View {
         if let trip = e.mileage { parts.append(trip.summary) }
         if e.receiptPhoto != nil { parts.append("receipt saved") }
         return parts.joined(separator: " \u{B7} ")
+    }
+
+    private var allTransactionsLink: some View {
+        NavigationLink {
+            TransactionsView().environment(\.embeddedInStack, true).circleBack().pageBackground()
+        } label: {
+            Card(padding: 12) {
+                CardLinkRow(icon: "arrow.left.arrow.right", tint: .green, title: "See all transactions",
+                            detail: "Every payment, expense and crew pay, day by day")
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: for the accountant
