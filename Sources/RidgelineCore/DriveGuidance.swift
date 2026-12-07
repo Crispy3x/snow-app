@@ -374,6 +374,9 @@ public struct RouteRun: Codable, Equatable, Sendable {
     public var savedRouteName: String?
     /// Breaks the crew actually took (Start break / End break in Drive mode). Optional for routes saved before.
     public private(set) var breaksTaken: [RouteRunBreak]?
+    /// A storm route (StormDispatch.swift): the office's stop order revision this run was last lined up with, so a
+    /// new order from the office is picked up once and the driver's own moves after that are kept. Nil otherwise.
+    public var stormOrderRevision: Int?
 
     /// A route hidden this long is offered to resume or end instead of opening by itself.
     public static let staleAfterSeconds: Double = 12 * 3600
@@ -535,6 +538,16 @@ public struct RouteRun: Codable, Equatable, Sendable {
         }
         focusID = id
         lastActiveAt = max(lastActiveAt, now)
+    }
+
+    /// Puts a skipped stop back on the route as still to do, without making it the next stop (the office released it).
+    public mutating func reopen(_ id: UUID, at now: Date) {
+        guard let s = stop(id), s.state == .skipped else { return }
+        change(id, at: now) { s in
+            s.state = .pending
+            s.skipReason = nil
+            s.finishedAt = nil
+        }
     }
 
     /// Moves a stop to another place in the drive order.

@@ -90,12 +90,17 @@ public enum SyncKind: String, CaseIterable, Codable, Sendable {
     case customer, site, member, memberPay, job, visit, timeEntry
     // Ridgeline Ops Pro, phase 1 (server migration 0004).
     case invoice, quote, storm, stormRun, routeRun, auditEntry, sitePrivate
+    // Phase 3 (server migration 0006): who took which stop of a storm (StormDispatch.swift).
+    case stopClaim
 
     /// The kinds synced since team sync first shipped (migration 0001).
     public static let roundOne: Set<SyncKind> = [.customer, .site, .member, .memberPay, .job, .visit, .timeEntry]
 
     /// The server migration level a kind needs before it is pushed.
-    public var requiredServerLevel: Int { SyncKind.roundOne.contains(self) ? 0 : TeamSync.proFoundationLevel }
+    public var requiredServerLevel: Int {
+        if SyncKind.roundOne.contains(self) { return 0 }
+        return self == .stopClaim ? TeamSync.stormDispatchLevel : TeamSync.proFoundationLevel
+    }
 
     /// Append-only kinds: pushed once, never deleted, never overwritten by a pull.
     public var isAppendOnly: Bool { self == .visit || self == .auditEntry }
@@ -261,6 +266,11 @@ public struct SyncWriter: Equatable, Sendable {
         case .quote: return p.contains(.editQuotes)
         case .sitePrivate: return p.contains(.viewRevenue) || p.contains(.editQuotes)
         case .storm, .stormRun: return p.contains(.editJobs)
+        case .stopClaim:
+            // A driver claims stops for themselves only (the server checks the claim names them too).
+            if p.contains(.editJobs) { return true }
+            guard p.contains(.logVisits), let me = memberID else { return false }
+            return assignees == [me]
         case .routeRun:
             if p.contains(.editJobs) { return true }
             guard p.contains(.logVisits), let me = memberID else { return false }
@@ -301,9 +311,11 @@ public struct SyncWriter: Equatable, Sendable {
 
 public enum TeamSync {
     /// Bump when the app starts syncing more kinds, so devices pull everything again.
-    public static let kindsVersion = 2
+    public static let kindsVersion = 3
     /// The server level of supabase/migrations/0004_pro_foundation.sql.
     public static let proFoundationLevel = 4
+    /// The server level of supabase/migrations/0006_storms_dispatch.sql (stop claims and crew locations).
+    public static let stormDispatchLevel = 6
 
     /// Postgres timestamps as PostgREST sends them ("2026-12-07T19:30:54.123456+00:00"); nil when unreadable.
     public static func parseServerTime(_ text: String) -> Date? {
@@ -477,6 +489,13 @@ public enum TeamSync {
                 }
             }
         }
+        if kinds.contains(.stopClaim) {
+            for c in data.stormStopClaims where wanted(c.id) {
+                if let i = item(.stopClaim, c.id, c, assignees: c.memberID.map { [$0] } ?? [], siteID: c.siteID, customerID: siteOwner[c.siteID]) {
+                    out.append(i)
+                }
+            }
+        }
         if kinds.contains(.sitePrivate) {
             for s in data.sites where wanted(s.id) {
                 if let i = item(.sitePrivate, s.id, s.privateDetails, siteID: s.id, customerID: s.customerID) { out.append(i) }
@@ -606,7 +625,12 @@ public enum TeamSync {
             let emptyNewPay = kind == .memberPay && synced == nil && (data.team.first(where: { $0.id == row.id }).map { MemberPay($0).isEmpty } ?? true)
             // Likewise a property that just arrived has no prices here yet.
             let emptyNewPrivate = kind == .sitePrivate && synced == nil && (data.sites.first(where: { $0.id == row.id }).map { $0.privateDetails.isEmpty } ?? true)
-            let unpushedEdit = local != nil && local != synced && !emptyNewPay && !emptyNewPrivate
+            var unpushedEdit = local != nil && local != synced && !emptyNewPay && !emptyNewPrivate
+            // Two drivers claimed the same stop: the same rule as the server decides, so every phone ends up agreeing.
+            if unpushedEdit, kind == .stopClaim, !row.deleted, let mine = data.stormStopClaims.first(where: { $0.id == row.id }),
+               let theirs = decode(StormStopClaim.self, from: row.data), StormStopClaims.winner(mine, theirs) == theirs {
+                unpushedEdit = false
+            }
             let unpushedDelete = local == nil && state.tombstones[key] != nil
             if (unpushedEdit || unpushedDelete) && !kind.isAppendOnly
                 && writer.mayWrite(kind, assignees: localItem?.assignees ?? [], existing: synced != nil, deleting: unpushedDelete, entity: localItem?.entity) {
@@ -695,6 +719,9 @@ public enum TeamSync {
                 if v.serverAt == nil { v.serverAt = row.updatedAt }
                 data.auditLog.append(v)
             }
+        case .stopClaim:
+            guard let v = decode(StormStopClaim.self, from: row.data), v.id == row.id else { return false }
+            put(v, &data.stormStopClaims)
         case .sitePrivate:
             guard let v = decode(SitePrivateDetails.self, from: row.data), v.siteID == row.id else { return false }
             guard let i = data.sites.firstIndex(where: { $0.id == v.siteID }) else { return true }   // property not visible here
@@ -730,6 +757,7 @@ public enum TeamSync {
         case .stormRun: data.stormRuns.removeAll { $0.id == id }
         case .routeRun: data.routeRunRecords.removeAll { $0.id == id }
         case .auditEntry: break
+        case .stopClaim: data.stormStopClaims.removeAll { $0.id == id }
         case .sitePrivate:
             if let i = data.sites.firstIndex(where: { $0.id == id }) { data.sites[i].applyPrivate(SitePrivateDetails(siteID: id)) }
         }

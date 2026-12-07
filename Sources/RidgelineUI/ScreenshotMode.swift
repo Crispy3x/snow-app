@@ -101,7 +101,7 @@ enum ScreenshotMode {
     }
 
     /// Screens shown on their own, outside the main shell.
-    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "crewClockIn", "memberPin", "timesheetEdit", "reports", "transactions", "customers", "broadcast", "taxCurrency", "propertyDetails"]
+    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "crewClockIn", "memberPin", "timesheetEdit", "reports", "transactions", "customers", "broadcast", "taxCurrency", "propertyDetails", "stormFromRoutes", "stormBoard", "stormRouteStops", "crewMap"]
 
     @MainActor static func prepare(_ model: AppModel) {
         guard let shot else { return }
@@ -137,6 +137,7 @@ enum ScreenshotMode {
         if shot.hasPrefix("drive") { addDriveNotes(&d, today: today) }
         if shot == "savedRoutes" || shot == "aiRoute" { addRouteDay(&d, today: today, at: at) }   // SavedRoutesViews.swift
         if shot == "savedRoutes" { addSavedRouteSamples(&d) }
+        if Self.stormDispatchShots.contains(shot) { addStormDispatchSamples(&d, today: today) }   // StormDispatchViews.swift
         _ = try? d.addJob(title: "Order more salt", start: at(0, 15), isTask: true, now: Date())
         let prices = d.priceList
         for (i, c) in d.customers.prefix(3).enumerated() where !prices.isEmpty {
@@ -174,7 +175,7 @@ enum ScreenshotMode {
             d.profile.currencySettings = CurrencySettings(code: "USD", source: .suggested)
         }
         model.data = d
-        if shot == "weather" { model.useSampleWeather() }   // AppModel+Weather.swift: a storm day, never fetched
+        if shot == "weather" || shot == "stormFromRoutes" { model.useSampleWeather() }   // AppModel+Weather.swift: a storm day, never fetched
         if shot == "notifications" || shot == "notificationSettings" { addNotificationSamples(model) }   // ActivityNotifier.swift
         if shot == "aiRoute" { addAssistantRouteSample(model) }   // SavedRoutesViews.swift
         if shot == "assistant" {
@@ -185,6 +186,45 @@ enum ScreenshotMode {
                 AssistantLine(kind: .user, text: "Invoice Pat Miller for a driveway push"),
                 AssistantLine(kind: .assistant, text: "Done. I made a draft invoice for Pat Miller: Driveway push, $45.00. Tap it in Invoices to send.", actions: ["Created invoice INV-0004 for Pat Miller"]),
             ]
+        }
+    }
+
+    static let stormDispatchShots: Set<String> = ["stormFromRoutes", "stormBoard", "stormRouteStops", "crewMap"]
+
+    /// Storm dispatch pictures (StormDispatchViews.swift, CrewMapView.swift): the saved routes with their crews, and for
+    /// the board a storm made from them an hour and a half ago, sent to the crews, with stops done, one skipped and one
+    /// being worked on.
+    static func addStormDispatchSamples(_ d: inout AppData, today: Date) {
+        addRouteDay(&d, today: today, at: { day, hour, minute in
+            Calendar.current.date(byAdding: .minute, value: hour * 60 + minute, to: Calendar.current.date(byAdding: .day, value: day, to: today) ?? today) ?? today
+        })
+        addSavedRouteSamples(&d)
+        d.team.append(TeamMember(name: "Lee Park", role: .crewLead, status: .active, createdAt: Date(), joinedAt: Date()))
+        guard shot == "stormBoard" || shot == "stormRouteStops" else { return }
+        let started = Date().addingTimeInterval(-95 * 60)
+        let routes = d.savedRoutes.filter { $0.serviceFilter == .snow }.map(StormRouteDraft.init)
+        let forecast = StormDispatchForecast.make(report: WeatherReport.sampleWinterStorm(now: started), now: started)
+        guard let run = try? d.startStormFromRoutes(baseName: "Jan 3", expectedInches: 5, routes: routes, forecast: forecast, dispatch: true,
+                                                    dispatcherName: "Jordan Lee", now: started),
+              let plans = run.routes, let crew1 = plans.first else { return }
+        // Crew 1: seven done, one skipped, Dana at the next one.
+        for (i, site) in crew1.siteIDs.prefix(8).enumerated() {
+            let left = started.addingTimeInterval(Double(i + 1) * 10 * 60)
+            let status: VisitStatus = i == 5 ? .skipped(reason: "Car blocking the driveway") : .completed
+            d.visitLog.append(VisitRecord(siteID: site, crewMemberName: "Dana Reyes", stormID: run.stormName, arrival: left.addingTimeInterval(-6 * 60),
+                                          departure: left, status: status, snowDepthInches: 5))
+        }
+        if crew1.siteIDs.count > 8, let dana = d.team.first(where: { $0.name == "Dana Reyes" }) {
+            d.claimStormStop(runID: run.id, routeID: crew1.id, siteID: crew1.siteIDs[8], memberID: dana.id, name: dana.name,
+                             status: .claimed, now: Date().addingTimeInterval(-4 * 60))
+        }
+        // The commercial route: Sam has done two.
+        if plans.count > 1 {
+            for (i, site) in plans[1].siteIDs.prefix(2).enumerated() {
+                let left = started.addingTimeInterval(Double(i + 1) * 25 * 60)
+                d.visitLog.append(VisitRecord(siteID: site, crewMemberName: "Sam Ortiz", stormID: run.stormName, arrival: left.addingTimeInterval(-15 * 60),
+                                              departure: left, snowDepthInches: 5))
+            }
         }
     }
 
@@ -291,6 +331,11 @@ enum ScreenshotMode {
         case "reports": NavigationStack { ReportsView().environment(\.embeddedInStack, true) }
         case "customers": ClientsTabView()
         case "broadcast": blastSheet(model)
+        case "stormFromRoutes": StormFromRoutesSheet()
+        case "stormBoard": StormBoardView()
+        case "stormRouteStops":
+            if let route = model.data.activeStormRoutes.first { StormRouteStopsSheet(routeID: route.id) }
+        case "crewMap": CrewMapView()
         case "propertyDetails":
             if let c = model.data.customers.first, let site = model.data.sites.first(where: { $0.customerID == c.id }) {
                 PropertyDetailsSheet(siteID: site.id, showMoney: true)

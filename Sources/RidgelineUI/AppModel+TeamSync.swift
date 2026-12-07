@@ -164,6 +164,7 @@ extension AppModel {
         // Then pull.
         guard let current = data.teamSync, current.businessID == businessID else { return }
         let rows = try await cloud.pull(businessID: businessID, after: TeamSync.cursor(for: current))
+        let beforePull = data
         mutateQuietly { d in
             guard d.teamSync?.businessID == businessID else { return }
             TeamSync.apply(rows, to: &d)
@@ -171,6 +172,8 @@ extension AppModel {
             d.teamSync?.lastError = pushProblem ?? accessProblem
         }
         teamSyncRuntime.signedIn = true
+        // Storm routes sent to this person, new stop orders and other drivers' stops (AppModel+StormDispatch.swift).
+        stormDispatchAfterPull(before: beforePull)
         // Saved routes, so a route's crew gets it on their phone. Skipped quietly when the server has no table for them yet.
         await syncSavedRoutesWithTeam(cloud, businessID: businessID)
         // The client tracker keys for the owner's other devices and the crew (AppModel+PortalHosting.swift).
@@ -517,6 +520,20 @@ struct TeamSyncModifier: ViewModifier {
             .task { await model.syncTeamNow() }
             .onChange(of: scenePhase) {
                 if scenePhase == .active { Task { await model.syncTeamNow() } }
+            }
+            // While the app is open: the crew map position (CrewMapView.swift) and, during a storm, a sync every
+            // 45 seconds so dispatches, claims and the live board keep moving. Nothing runs in the background.
+            .task(id: scenePhase) {
+                guard scenePhase == .active else {
+                    model.pauseCrewLocation()
+                    return
+                }
+                while !Task.isCancelled {
+                    await model.crewLocationTick()
+                    try? await Task.sleep(nanoseconds: UInt64(CrewLocations.sendEverySeconds * 1_000_000_000))
+                    if Task.isCancelled { return }
+                    if model.stormNeedsLiveSync { await model.syncTeamNow() }
+                }
             }
     }
 }

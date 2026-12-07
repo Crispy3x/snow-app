@@ -60,6 +60,8 @@ public final class AppModel {
     public var sharingLabel = "Truck 1"
     #if canImport(CoreLocation)
     public let truckSharer = LiveLocationSharer()
+    /// This phone's position for the owner's crew map while clocked in or on a route (CrewMapView.swift).
+    let crewLocator = CrewLocationReporter()
     #if canImport(StoreKit)
     let purchases = PurchaseStore()
     #endif

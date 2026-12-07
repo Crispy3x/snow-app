@@ -476,6 +476,43 @@ public actor TeamCloud: TeamSyncRemote, SavedRouteRemote {
         return true
     }
 
+    // MARK: crew map (table crew_locations, CrewLocations.swift, migration 0006)
+
+    /// Writes this phone's row (one per login). False when the server has no crew_locations table yet.
+    public func putCrewLocation(_ row: CrewLocationRow) async throws -> Bool {
+        let body = try JSONEncoder().encode([row])
+        let (data, status) = try await authorized { token -> URLRequest in
+            var req = self.request("POST", "/rest/v1/crew_locations", query: [URLQueryItem(name: "on_conflict", value: "business_id,user_id")],
+                                   body: body, bearer: token)
+            req.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
+            return req
+        }
+        if Self.isMissingTable(status: status, data: data) { return false }
+        guard (200..<300).contains(status) else { throw Self.dataError(status: status, data: data) }
+        return true
+    }
+
+    /// Removes this login's row (at clock-out). Harmless when there is none.
+    public func deleteCrewLocation(businessID: UUID) async throws {
+        guard let user = session?.userID else { return }
+        let query = [URLQueryItem(name: "business_id", value: "eq.\(businessID.uuidString.lowercased())"),
+                     URLQueryItem(name: "user_id", value: "eq.\(user)")]
+        let (data, status) = try await authorized { self.request("DELETE", "/rest/v1/crew_locations", query: query, bearer: $0) }
+        if Self.isMissingTable(status: status, data: data) { return }
+        guard (200..<300).contains(status) else { throw Self.dataError(status: status, data: data) }
+    }
+
+    /// Every fresh row this login may read; nil when the server has no crew_locations table yet.
+    public func crewLocations(businessID: UUID) async throws -> [CrewLocationRow]? {
+        let query = [URLQueryItem(name: "business_id", value: "eq.\(businessID.uuidString.lowercased())"),
+                     URLQueryItem(name: "select", value: "business_id,user_id,member_id,name,latitude,longitude,accuracy_m,clocked_in,route_name,trail,fix_at,updated_at")]
+        let (data, status) = try await authorized { self.request("GET", "/rest/v1/crew_locations", query: query, bearer: $0) }
+        if Self.isMissingTable(status: status, data: data) { return nil }
+        guard status == 200 else { throw Self.dataError(status: status, data: data) }
+        guard let rows = try? JSONDecoder().decode([CrewLocationRow].self, from: data) else { throw TeamCloudError.unreadable }
+        return rows
+    }
+
     /// PostgREST's answer for a table that is not there (migration not run yet): 404 with PGRST205 (or the older
     /// PGRST202/42P01 codes).
     static func isMissingTable(status: Int, data: Data) -> Bool {

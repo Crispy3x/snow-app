@@ -13,9 +13,15 @@ public struct StormRun: Identifiable, Equatable, Codable, Sendable {
     public var finishedAt: Date?
     /// Draft invoices made when the storm was finished.
     public var invoiceNumbers: [String]
+    /// Ridgeline Ops Pro, phase 3 (StormDispatch.swift): the routes the storm was made from, each with its stop order,
+    /// crew and dispatch time. Nil for a storm started from ticked sites (left out of the JSON, so older rows are unchanged).
+    public var routes: [StormRoutePlan]?
+    /// The National Weather Service forecast in effect when the storm was started. Set once, never edited.
+    public var dispatchForecast: StormDispatchForecast?
 
     public init(id: UUID = UUID(), stormID: UUID, stormName: String, startedAt: Date, expectedInches: Double,
-                siteIDs: [UUID], jobIDs: [UUID], finishedAt: Date? = nil, invoiceNumbers: [String] = []) {
+                siteIDs: [UUID], jobIDs: [UUID], finishedAt: Date? = nil, invoiceNumbers: [String] = [],
+                routes: [StormRoutePlan]? = nil, dispatchForecast: StormDispatchForecast? = nil) {
         self.id = id
         self.stormID = stormID
         self.stormName = stormName
@@ -25,6 +31,8 @@ public struct StormRun: Identifiable, Equatable, Codable, Sendable {
         self.jobIDs = jobIDs
         self.finishedAt = finishedAt
         self.invoiceNumbers = invoiceNumbers
+        self.routes = routes
+        self.dispatchForecast = dispatchForecast
     }
 
     public var isActive: Bool { finishedAt == nil }
@@ -183,17 +191,7 @@ extension AppData {
 
         var next = self
         let inches = max(0, expectedInches)
-        let base = baseName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let usedByRuns = Set(next.stormRuns.map(\.stormName))
-        let storm: StormEvent
-        if !base.isEmpty, !usedByRuns.contains(base), let i = next.storms.firstIndex(where: { $0.name == base }) {
-            // The storm was already set up (for example clients were messaged about it), so keep it and its message log.
-            next.storms[i].forecastInches = inches
-            storm = next.storms[i]
-        } else {
-            storm = StormEvent(name: StormNaming.uniqueName(base: base, existing: next.storms.map(\.name)), start: now, forecastInches: inches)
-            next.storms.append(storm)
-        }
+        let storm = next.stormEventForStart(baseName: baseName, inches: inches, now: now)
 
         var jobIDs: [UUID] = []
         for site in chosen {
@@ -208,6 +206,20 @@ extension AppData {
         next.stormRuns.append(run)
         self = next
         return run
+    }
+
+    /// The storm a new storm run goes under: the one already set up under that name (for example clients were messaged
+    /// about it) when no run used it yet, with its message log kept, otherwise a new one with a unique name.
+    mutating func stormEventForStart(baseName: String, inches: Double, now: Date) -> StormEvent {
+        let base = baseName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let usedByRuns = Set(stormRuns.map(\.stormName))
+        if !base.isEmpty, !usedByRuns.contains(base), let i = storms.firstIndex(where: { $0.name == base }) {
+            storms[i].forecastInches = inches
+            return storms[i]
+        }
+        let storm = StormEvent(name: StormNaming.uniqueName(base: base, existing: storms.map(\.name)), start: now, forecastInches: inches)
+        storms.append(storm)
+        return storm
     }
 
     /// Call after a visit is saved: a completed visit during the storm marks that site's storm job done, so it leaves the route.

@@ -31,6 +31,7 @@ extension AppModel {
         let drivers = routeRunDrivers()
         var copy = data
         recorder.save(run: run, drivers: drivers, into: &copy, now: Date())
+        noteStormClaims(from: run, into: &copy)   // a storm route's check-ins claim the stop (AppModel+StormDispatch.swift)
         data = copy
         save()
     }

@@ -84,6 +84,8 @@ public struct AppData: Equatable, Codable, Sendable {
     public var routeRunRecords: [RouteRunRecord] = []
     /// Photos and documents waiting to upload to team storage (MediaUploads.swift). Empty while team sync is off.
     public var uploadQueue = MediaUploadQueue()
+    /// Who took which stop of a storm (StormDispatch.swift), so two drivers on one route never do the same stop.
+    public var stormStopClaims: [StormStopClaim] = []
 
     public init() {}
 
@@ -142,6 +144,7 @@ public struct AppData: Equatable, Codable, Sendable {
         auditLog = (try? c.decodeIfPresent([AuditEntry].self, forKey: .auditLog)) ?? []
         routeRunRecords = (try? c.decodeIfPresent([RouteRunRecord].self, forKey: .routeRunRecords)) ?? []
         uploadQueue = (try? c.decodeIfPresent(MediaUploadQueue.self, forKey: .uploadQueue)) ?? MediaUploadQueue()
+        stormStopClaims = (try? c.decodeIfPresent([StormStopClaim].self, forKey: .stormStopClaims)) ?? []
     }
 }
 
