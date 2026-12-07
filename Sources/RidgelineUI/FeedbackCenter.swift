@@ -62,6 +62,7 @@ final class FeedbackCenter {
         guard !name.isEmpty else { return }
         currentScreen = name
         record(.screenShown(name))
+        CrashReporter.shared.noteScreen(name)          // CrashReporter.swift: the screen name only, for a close-while-open report
     }
 
     /// One small thing noticed on this device. Kept in memory only.

@@ -40,6 +40,7 @@ struct SettingsView: View {
             AppPage(title: "Settings", icon: "gearshape.fill") {
                 accountAndAbout
                 FeedbackSettingsCard()   // FeedbackViews.swift: Suggest a feature, Report a problem, Feedback prompts
+                CrashReportSettingsCard()   // CrashReporter.swift: Send crash reports to the developer
                 TeamSyncCard()        // TeamSyncViews.swift: hidden when team sync is off
                 RemindersSettingsCard()
                 tippingAndBusiness

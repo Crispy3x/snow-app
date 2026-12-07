@@ -1,10 +1,12 @@
-import { createFullServer, loadConfig, loadPortalConfig, loadAiConfig, loadFeedbackConfig } from './app.mjs';
+import { createFullServer, loadConfig, loadPortalConfig, loadAiConfig, loadFeedbackConfig, loadCrashConfig } from './app.mjs';
 import { feedbackSetupProblem } from './feedback.mjs';
+import { crashEmailProblem } from './crash.mjs';
 
 const config = loadConfig();
 const portalConfig = loadPortalConfig();
 const aiConfig = loadAiConfig();
 const feedbackConfig = loadFeedbackConfig();
+const crashConfig = loadCrashConfig();
 if (config.tokens.length === 0) {
   console.error('API_TOKENS is empty: set at least one token, or nobody can call this server.');
   process.exit(1);
@@ -18,4 +20,6 @@ if (portalConfig.embedOrigins === null) console.warn('EMBED_ORIGINS is not set: 
 if (!aiConfig.apiKey) console.warn('ANTHROPIC_API_KEY is not set: the in-app assistant is off (the app shows it as not set up).');
 else if (aiConfig.maxTokens < 8000) console.warn(`AI_MAX_TOKENS is ${aiConfig.maxTokens}: answers that need thinking plus a tool call are often cut off below 8000. Remove the setting or use 16000.`);
 if (feedbackSetupProblem(feedbackConfig)) console.warn(`${feedbackSetupProblem(feedbackConfig)} In-app feedback returns 503 and the app keeps it to try again later.`);
-createFullServer(config, portalConfig, {}, aiConfig, feedbackConfig).listen(config.port, () => console.log(`Ridgeline server listening on ${config.port}`));
+if (crashEmailProblem(crashConfig)) console.warn(crashEmailProblem(crashConfig));
+if (!crashConfig.dataFile) console.warn('CRASH_DATA_FILE is not set: crash reports are kept in memory only and lost on restart (they are still emailed).');
+createFullServer(config, portalConfig, {}, aiConfig, feedbackConfig, crashConfig).listen(config.port, () => console.log(`Ridgeline server listening on ${config.port}`));

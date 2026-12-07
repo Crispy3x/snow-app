@@ -150,6 +150,27 @@ The same server also serves each client's private page (`/c/<token>`), sends ema
 | `FEEDBACK_DAILY_CAP` | 300 | Messages a day for the whole server. |
 | `FEEDBACK_MAX_BODY_BYTES` | 3000000 | The largest request (a screenshot included). |
 
+### Crash and freeze reports (`crash.mjs`)
+`POST /v1/crash` takes crash, hang, CPU and disk-write reports from the app (Apple's MetricKit, collected by `RidgelineUI/CrashReporter.swift`) plus "closed while open" notices, and emails a short summary to `SUPPORT_EMAIL` through the same Resend account. The person can turn it off in Settings, "Send crash reports to the developer" (on by default; the privacy policy says so).
+- **No business data:** the phone cleans MetricKit's JSON to a list of allowed keys first (call stacks, the kind of failure, versions, device model; `CrashReportRedactor` in `Sources/RidgelineCore/CrashReports.swift`). Exception messages that could quote app values, the region setting and memory maps are dropped there.
+- **Who may call:** the same as feedback (app tokens, owner token, business key). Anything else gets 401.
+- **Body:** `{ deviceId, kind: "crash" | "hang" | "cpuException" | "diskWriteException" | "uncleanExit", summary, appVersion, osVersion, deviceModel, occurredAt, topFrames: [up to 12 strings], screen?, diagnostic?: { cleaned MetricKit JSON } }`. The device id is only for the per-device limit; it is never stored, logged or emailed.
+- **Email:** subject `[Crash] Crash in 1.5 (110): EXC_BAD_ACCESS (SIGSEGV)`, the top frames, and the cleaned JSON attached. One email per signature (kind, failure, top five frames and app version) per `CRASH_DEDUPE_HOURS`; repeats are counted and the next email says "Also seen N more times". At most `CRASH_EMAIL_DAILY_CAP` emails a day for the whole server.
+- **Kept:** the latest `CRASH_KEEP` reports for up to 30 days, in `CRASH_DATA_FILE` (put it on the persistent disk) or in memory when unset. Without email settings reports are still accepted and kept.
+- **Answers:** 202 `{ ok, signature }` (also when the email failed: the report is kept); 400 bad input; 413 too large; 429 a limit is reached. The app keeps reports on the phone and retries after 429, 5xx or no connection.
+- TestFlight and App Store builds also send crash logs to App Store Connect (TestFlight, Crashes) and the Xcode Organizer, symbolicated, but a day or so later; this endpoint adds an immediate email.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `CRASH_EMAIL_DAILY_CAP` | 50 | Crash emails a day for the whole server. |
+| `CRASH_DEDUPE_HOURS` | 24 | How long the same crash signature stays quiet after an email. |
+| `CRASH_DATA_FILE` | none | Where the latest reports are kept (JSON). In memory when unset. |
+| `CRASH_KEEP` | 200 | How many reports are kept. |
+| `CRASH_PER_DEVICE_DAY` | 20 | Reports a day from one phone, and from one business key. |
+| `CRASH_PER_IP_DAY` | 60 | Reports a day from one connection (set `TRUST_PROXY=1` behind a proxy). |
+| `CRASH_DAILY_CAP` | 2000 | Reports accepted a day for the whole server. |
+| `CRASH_MAX_BODY_BYTES` | 262144 | The largest report (256 KB). |
+
 ### Public pages for the App Store listing
 Three pages need no token and hold no client data. They use the same dark card style as the client page, and search engines may index them (client pages stay `noindex`).
 

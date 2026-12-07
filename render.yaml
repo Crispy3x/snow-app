@@ -53,5 +53,9 @@ services:
         value: https://ridgelineops.app
       - key: SUPPORT_EMAIL
         sync: false          # the address shown on /support and /privacy, where Fleet quote requests and in-app feedback go
+      - key: CRASH_DATA_FILE
+        value: /data/crashes.json   # the latest crash reports from the app (crash.mjs), kept 30 days
+      - key: CRASH_EMAIL_DAILY_CAP
+        value: "50"          # crash emails a day to SUPPORT_EMAIL; the same crash is emailed once a day
       - key: APP_STORE_URL
         sync: false          # leave empty until the app is live; then paste its App Store link
