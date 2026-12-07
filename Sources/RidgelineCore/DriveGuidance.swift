@@ -324,6 +324,21 @@ public struct RouteRun: Codable, Equatable, Sendable {
         public var visitNote: String = ""
         /// The visit logged when the stop was completed (or skipped with a record).
         public var visitID: UUID?
+        // Field flow (FieldVisit.swift). Optional, so a route saved on the phone by an older version still opens.
+        /// How the crew checked in: the phone's GPS, or by hand.
+        public var checkInMethod: VisitCheckMethod?
+        /// Where the phone was at check-in.
+        public var arrivalPoint: VisitGPSPoint?
+        /// When the GPS saw the truck leave the stop before Done or Failed was tapped (automatic check-out).
+        public var leftAt: Date?
+        /// Services checked so far; nil means the property's list as it is (all checked).
+        public var servicesDone: [String]?
+        /// Materials entered so far; nil means none entered.
+        public var materials: [VisitMaterialEntry]?
+        /// The crew at this stop; nil means the lead and whoever rides with them.
+        public var crew: [String]?
+        /// Snow depth entered at this stop.
+        public var depthInches: Double?
 
         public init(id: UUID, jobID: UUID? = nil, siteID: UUID? = nil, customerID: UUID? = nil, title: String, address: String,
                     coordinate: Coordinate) {
@@ -357,6 +372,8 @@ public struct RouteRun: Codable, Equatable, Sendable {
     /// keeps its own stops and never adds the day's other jobs.
     public var savedRouteID: UUID?
     public var savedRouteName: String?
+    /// Breaks the crew actually took (Start break / End break in Drive mode). Optional for routes saved before.
+    public private(set) var breaksTaken: [RouteRunBreak]?
 
     /// A route hidden this long is offered to resume or end instead of opening by itself.
     public static let staleAfterSeconds: Double = 12 * 3600
@@ -400,13 +417,86 @@ public struct RouteRun: Codable, Equatable, Sendable {
         lastActiveAt = max(lastActiveAt, now)
     }
 
-    public mutating func arrive(_ id: UUID, at now: Date) {
+    /// Checks in at the stop. `method` says how (GPS or by hand) and `point` is where the phone was.
+    public mutating func arrive(_ id: UUID, at now: Date, method: VisitCheckMethod? = nil, point: VisitGPSPoint? = nil) {
         guard stop(id)?.state == .pending else { return }
         change(id, at: now) { s in
             s.state = .arrived
             s.arrivedAt = now
+            s.checkInMethod = method
+            s.arrivalPoint = point
+            s.leftAt = nil
         }
         if !isEnded { focusID = id }
+    }
+
+    /// The GPS saw the truck leave a stop it checked in at, before Done or Failed: that is when the crew left.
+    public mutating func markLeft(_ id: UUID, at time: Date) {
+        guard let s = stop(id), s.state == .arrived, s.leftAt == nil else { return }
+        change(id, at: time) { s in s.leftAt = max(time, s.arrivedAt ?? time) }
+    }
+
+    /// Saves what the crew entered at the stop so far (services, materials, crew, snow depth). Nil leaves a field as it is.
+    public mutating func setFieldDrafts(_ id: UUID, services: [String]? = nil, materials: [VisitMaterialEntry]? = nil,
+                                        crew: [String]? = nil, depthInches: Double? = nil, at now: Date) {
+        change(id, at: now) { s in
+            if let services { s.servicesDone = services }
+            if let materials { s.materials = materials }
+            if let crew { s.crew = crew }
+            if let depthInches { s.depthInches = max(depthInches.isFinite ? depthInches : 0, 0) }
+        }
+    }
+
+    /// The snow depth entered at the most recent stop that has one: the next stop starts from it.
+    public var lastDepthInches: Double? {
+        stops.filter { $0.depthInches != nil }
+            .max { ($0.finishedAt ?? $0.arrivedAt ?? .distantPast) < ($1.finishedAt ?? $1.arrivedAt ?? .distantPast) }?.depthInches
+    }
+
+    // MARK: breaks
+
+    /// When the break in progress started, or nil.
+    public var onBreakSince: Date? { breaksTaken?.last.flatMap { $0.end == nil ? $0.start : nil } }
+
+    /// Starts a break. False when the route ended or a break is already going.
+    @discardableResult
+    public mutating func startBreak(at now: Date) -> Bool {
+        guard !isEnded, onBreakSince == nil else { return false }
+        breaksTaken = (breaksTaken ?? []) + [RouteRunBreak(start: now)]
+        lastActiveAt = max(lastActiveAt, now)
+        return true
+    }
+
+    /// Ends the break in progress. False when there is none.
+    @discardableResult
+    public mutating func endBreak(at now: Date) -> Bool {
+        guard var all = breaksTaken, let last = all.last, last.end == nil else { return false }
+        all[all.count - 1].end = max(now, last.start)
+        breaksTaken = all
+        lastActiveAt = max(lastActiveAt, now)
+        return true
+    }
+
+    /// Time spent on breaks so far, counting the one going on now.
+    public func breakSecondsTaken(now: Date) -> Double {
+        (breaksTaken ?? []).reduce(0) { $0 + max(($1.end ?? now).timeIntervalSince($1.start), 0) }
+    }
+
+    /// Break minutes still ahead, for the finish time. On a break now: what is left of the planned length. After a
+    /// break was taken: none. Before any: the planned break while its window has not passed (or before the hours it
+    /// comes after), as the planner counts it.
+    public func breakMinutesLeft(rule: RouteBreak?, now: Date, calendar: Calendar = .current) -> Int {
+        guard let rule, rule.minutes > 0, !isEnded else { return 0 }
+        if let since = onBreakSince {
+            let left = Double(rule.minutes) * 60 - now.timeIntervalSince(since)
+            return max(Int((left / 60).rounded(.up)), 0)
+        }
+        if !(breaksTaken ?? []).isEmpty { return 0 }
+        if let w = rule.window {
+            let p = calendar.dateComponents([.hour, .minute], from: now)
+            return (p.hour ?? 0) * 60 + (p.minute ?? 0) < w.upperBound ? rule.minutes : 0
+        }
+        return now.timeIntervalSince(startedAt) < rule.afterHours * 3600 ? rule.minutes : 0
     }
 
     public mutating func complete(_ id: UUID, at now: Date, visitID: UUID? = nil) {
@@ -503,6 +593,7 @@ public struct RouteRun: Codable, Equatable, Sendable {
                 stops[i].finishedAt = now
             }
         }
+        if onBreakSince != nil { endBreak(at: now) }
         focusID = nil
         endedAt = now
         lastActiveAt = max(lastActiveAt, now)
@@ -518,6 +609,17 @@ public struct RouteRun: Codable, Equatable, Sendable {
                         notes: stops.filter { $0.state == .done && !$0.visitNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count
                             + propertyNotesSaved)
     }
+}
+
+/// A break taken during a route run.
+public struct RouteRunBreak: Equatable, Codable, Sendable {
+    public var start: Date
+    public var end: Date?
+    public init(start: Date, end: Date? = nil) {
+        self.start = start
+        self.end = end
+    }
+    public func seconds(now: Date) -> Double { max((end ?? now).timeIntervalSince(start), 0) }
 }
 
 /// What the end-of-route card shows.

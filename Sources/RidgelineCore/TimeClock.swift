@@ -48,15 +48,27 @@ public struct TimeEntry: Identifiable, Equatable, Codable, Sendable {
     /// Set for per-job timers.
     public var siteID: UUID?
     public var adjustments: [TimeAdjustment]
+    // Crewmate clock-in (CrewClock.swift). Optional and left out of the saved JSON when nil, so older entries keep
+    // their sync fingerprint.
+    /// The team member this shift belongs to, when known. Lets their own phone read the row (0005_crew_clock.sql).
+    public var memberID: UUID?
+    /// Set when a crew lead clocked this person in as a ride-along: the lead's name.
+    public var crewLead: String?
+    /// The crew lead's team member id (nil for the owner).
+    public var crewLeadID: UUID?
 
     public init(id: UUID = UUID(), memberName: String, start: Date, end: Date? = nil,
-                siteID: UUID? = nil, adjustments: [TimeAdjustment] = []) {
+                siteID: UUID? = nil, adjustments: [TimeAdjustment] = [], memberID: UUID? = nil, crewLead: String? = nil,
+                crewLeadID: UUID? = nil) {
         self.id = id
         self.memberName = memberName
         self.start = start
         self.end = end
         self.siteID = siteID
         self.adjustments = adjustments
+        self.memberID = memberID
+        self.crewLead = crewLead
+        self.crewLeadID = crewLeadID
     }
 
     public func hours(now: Date) -> Double {

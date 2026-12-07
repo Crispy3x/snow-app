@@ -59,10 +59,30 @@ public struct VisitRecord: Identifiable, Equatable, Codable, Sendable {
     /// Amount of `material`, in its unit (pounds, or gallons for liquid brine).
     public var materialAmount: Double?
 
+    // Field flow (Ridgeline Ops Pro phase 2, FieldVisit.swift). Every one is optional and left out of the saved JSON when
+    // nil, so a visit saved before these existed encodes to the same bytes and keeps its hash in the log.
+    /// How the arrival was recorded: the phone's GPS, or tapped by hand.
+    public var checkInMethod: VisitCheckMethod?
+    /// How the departure was recorded.
+    public var checkOutMethod: VisitCheckMethod?
+    /// Everyone on the crew at this stop, the person who logged it first. Nil on older visits (`crewMemberName` only).
+    public var crewNames: [String]?
+    /// The property's services the crew did, in the property's order. Nil on older visits.
+    public var servicesDone: [String]?
+    /// Where the phone was when the crew checked in, set by the device. Never typed or edited.
+    public var gpsPoint: VisitGPSPoint?
+    /// Each material spread, with its unit, the area and the spread rate. Nil on older visits (see `material`).
+    public var materials: [VisitMaterialEntry]?
+    /// The route run the visit was logged from, when it came from Drive mode.
+    public var routeRunID: UUID?
+
     public init(id: UUID = UUID(), siteID: UUID, crewMemberName: String, stormID: String, arrival: Date,
                 departure: Date? = nil, geofence: GeofenceStatus = .unknown, status: VisitStatus = .completed,
                 snowDepthInches: Double = 0, weatherNote: String = "", saltPounds: Double = 0,
-                photos: [PhotoRef] = [], note: String = "", material: MaterialType? = nil, materialAmount: Double? = nil) {
+                photos: [PhotoRef] = [], note: String = "", material: MaterialType? = nil, materialAmount: Double? = nil,
+                checkInMethod: VisitCheckMethod? = nil, checkOutMethod: VisitCheckMethod? = nil, crewNames: [String]? = nil,
+                servicesDone: [String]? = nil, gpsPoint: VisitGPSPoint? = nil, materials: [VisitMaterialEntry]? = nil,
+                routeRunID: UUID? = nil) {
         self.id = id
         self.siteID = siteID
         self.crewMemberName = crewMemberName
@@ -78,6 +98,13 @@ public struct VisitRecord: Identifiable, Equatable, Codable, Sendable {
         self.note = note
         self.material = material
         self.materialAmount = materialAmount
+        self.checkInMethod = checkInMethod
+        self.checkOutMethod = checkOutMethod
+        self.crewNames = crewNames
+        self.servicesDone = servicesDone
+        self.gpsPoint = gpsPoint
+        self.materials = materials
+        self.routeRunID = routeRunID
     }
 
     public var hasBeforePhoto: Bool { photos.contains { $0.kind == .before } }
@@ -86,6 +113,25 @@ public struct VisitRecord: Identifiable, Equatable, Codable, Sendable {
     public var durationHours: Double {
         guard let departure else { return 0 }
         return max(departure.timeIntervalSince(arrival), 0) / 3600
+    }
+
+    /// Time on site from check-in to check-out, nil without a check-out.
+    public var secondsOnSite: Double? {
+        guard let departure else { return nil }
+        return max(departure.timeIntervalSince(arrival), 0)
+    }
+
+    /// Everyone on the crew: the names saved with the visit, or the one name older visits have.
+    public var allCrewNames: [String] {
+        if let crewNames, !crewNames.isEmpty { return crewNames }
+        return [crewMemberName]
+    }
+
+    /// What salt cost at `saltCostPerPound`, for billing time-and-materials contracts. `saltPounds` holds the salt of
+    /// every entry, so older and newer visits are priced the same way.
+    public func materialsCost(saltCostPerPound: Money) -> Money {
+        guard saltPounds > 0, saltCostPerPound.cents > 0 else { return .zero }
+        return Money(cents: Int((Double(saltCostPerPound.cents) * saltPounds).rounded()))
     }
 
     /// Billing view of this record.
@@ -185,8 +231,10 @@ public enum DisputePacket {
             var status = "completed"
             if case .skipped(let reason) = r.status { status = "skipped (\(reason))" }
             lines.append("\(f.string(from: r.arrival)) to \(out) | storm \(r.stormID) | \(status)")
-            lines.append("  crew: \(r.crewMemberName) | at site (location check): \(r.geofence.rawValue) | depth: \(r.snowDepthInches) in | salt: \(r.saltPounds) lb")
-            if r.material != nil { lines.append("  material: \(r.materialSummary)") }
+            lines.append("  crew: \(r.allCrewNames.joined(separator: ", ")) | at site (location check): \(r.geofence.rawValue) | depth: \(r.snowDepthInches) in | salt: \(r.saltPounds) lb")
+            if r.material != nil || r.materials != nil { lines.append("  material: \(r.materialSummary)") }
+            if let services = r.servicesDone, !services.isEmpty { lines.append("  services: \(services.joined(separator: ", "))") }
+            if let point = r.gpsPoint { lines.append("  GPS: \(point.text)") }
             if !r.weatherNote.isEmpty { lines.append("  weather: \(r.weatherNote)") }
             lines.append("  photos: \(r.photos.count) (before: \(r.hasBeforePhoto ? "yes" : "no"), after: \(r.hasAfterPhoto ? "yes" : "no"))")
             if !r.note.isEmpty { lines.append("  note: \(r.note)") }

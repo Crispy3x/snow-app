@@ -32,7 +32,8 @@ struct ProofView: View {
                     if proofs.isEmpty {
                         EmptyCard(icon: "doc.text.magnifyingglass", title: "No visits yet", message: "Visits logged under Field work, Log visits show up here as proof packets.")
                     } else {
-                        ForEach(Array(proofs.reversed())) { proof in VisitProofCard(proof: proof) }
+                        let waiting = TeamSync.pendingIDs(.visit, in: model.data)   // empty when team sync is off
+                        ForEach(Array(proofs.reversed())) { proof in VisitProofCard(proof: proof, waitingToSync: waiting.contains(proof.id)) }
                     }
                     ShareLink(item: text) {
                         HStack(spacing: 8) {
@@ -72,6 +73,8 @@ struct ProofView: View {
 /// One visit's proof packet: times, work, location check, photos and whether the record is untouched.
 private struct VisitProofCard: View {
     let proof: VisitProof
+    /// Saved on this phone, not sent to the team yet (no signal): it goes up on its own.
+    var waitingToSync = false
 
     var body: some View {
         CardGroup(title: proof.heading) {
@@ -83,6 +86,10 @@ private struct VisitProofCard: View {
             Label(proof.custody.text, systemImage: proof.custody.isGood ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(proof.custody.isGood ? Color.green : Color.red)
+            if waitingToSync {
+                Label("Saved on this phone. Syncs to the team when there's signal.", systemImage: "icloud.and.arrow.up")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
+            }
             Text("Record code " + String(proof.fingerprint.prefix(16)))
                 .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
                 .textSelection(.enabled)

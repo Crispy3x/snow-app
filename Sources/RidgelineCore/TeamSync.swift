@@ -445,7 +445,10 @@ public enum TeamSync {
         }
         if kinds.contains(.timeEntry) {
             for t in data.timeEntries where wanted(t.id) {
-                if let i = item(.timeEntry, t.id, t, siteID: t.siteID, customerID: t.siteID.flatMap { siteOwner[$0] }) { out.append(i) }
+                // The person and the lead who clocked them in can both read and close the shift (0005_crew_clock.sql).
+                var people: [UUID] = []
+                for p in [t.memberID, t.crewLeadID].compactMap({ $0 }) where !people.contains(p) { people.append(p) }
+                if let i = item(.timeEntry, t.id, t, assignees: people, siteID: t.siteID, customerID: t.siteID.flatMap { siteOwner[$0] }) { out.append(i) }
             }
         }
         if kinds.contains(.invoice) {
@@ -834,5 +837,23 @@ public enum TeamSync {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "MMM d"
         return "Synced \(f.string(from: at))"
+    }
+}
+
+// MARK: - Waiting to sync
+
+extension TeamSync {
+    /// Nil when team sync is off on this phone. Otherwise true when this item changed here and has not reached the team
+    /// yet (no signal, or the server is not ready for its kind), false when it is up to date.
+    public static func isPending(_ kind: SyncKind, id: UUID, in data: AppData) -> Bool? {
+        guard let state = data.teamSync else { return nil }
+        guard let item = localItems(data, only: [kind], id: id).first else { return false }
+        return state.fingerprints[item.key] != item.fingerprint
+    }
+
+    /// The ids of every item of `kind` waiting to sync. Empty when team sync is off.
+    public static func pendingIDs(_ kind: SyncKind, in data: AppData) -> Set<UUID> {
+        guard let state = data.teamSync else { return [] }
+        return Set(localItems(data, only: [kind]).filter { state.fingerprints[$0.key] != $0.fingerprint }.map(\.id))
     }
 }

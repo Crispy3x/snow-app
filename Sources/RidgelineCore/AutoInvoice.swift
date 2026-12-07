@@ -53,7 +53,7 @@ extension AppData {
               let customer = customers.first(where: { $0.id == site.customerID }) else {
             return AutoInvoiceOutcome(invoice: nil, message: nil, note: "This site has no contract, so nothing was invoiced.")
         }
-        let visits = visitLog.records(forSite: site.id).map { $0.asBillingVisit() }
+        let visits = billingVisits(forSite: site.id)
         // A return trip in a storm whose invoice is still an unsent draft: the draft is brought up to date, so the
         // visit is billed (every visit a push, more hours, deeper snow) instead of being silently left out.
         if let updated = refreshDraft(forStorm: record.stormID, siteID: site.id, terms: contract.terms, visits: visits) {

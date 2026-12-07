@@ -467,7 +467,7 @@ struct InvoicesView: View {
     }
 
     @ViewBuilder private func contractCard(_ contract: SnowContract, site: Site) -> some View {
-        let visits = model.data.visitLog.records(forSite: site.id).map { $0.asBillingVisit() }
+        let visits = model.data.billingVisits(forSite: site.id)
         let result = SnowBilling.bill(terms: contract.terms, visits: visits)
         CardGroup(title: "\(model.customerName(for: site)), \(site.address)") {
             if result.lines.isEmpty { Text("No storms logged yet.").foregroundStyle(.secondary) }

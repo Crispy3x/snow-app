@@ -3,7 +3,8 @@ import Foundation
 // The record of one route run (Ridgeline Ops Pro, phase 1): which route, who drove it, when it started and ended,
 // each stop with its arrive / finish times, and a compact breadcrumb trail. It is built from the live `RouteRun`
 // (DriveGuidance.swift) by a pure function, saved in AppData and synced as kind `routeRun` (TeamSync.swift).
-// Phase 2 wires it into the drive screens; nothing on screen uses it yet.
+// Drive mode feeds it through `RouteRunRecorder` (below): GPS points while the route runs, a save every two minutes and
+// at every stop, and a last one when the route ends.
 
 /// One point of the trail: when, and where. Stored as `[seconds since 1970, latitude, longitude]` to keep rows small.
 public struct RouteBreadcrumb: Equatable, Sendable, Codable {
@@ -154,10 +155,12 @@ public struct RouteRunRecord: Identifiable, Equatable, Codable, Sendable {
     public var stops: [RouteRunStopRecord]
     public var trail: [RouteBreadcrumb]
     public var meters: Double
+    /// Breaks taken on the run.
+    public var breaks: [RouteRunBreak]
 
     public init(id: UUID, routeID: UUID? = nil, routeName: String = "", day: String, driverIDs: [UUID] = [], driverNames: [String] = [],
                 startedAt: Date, endedAt: Date? = nil, updatedAt: Date, stops: [RouteRunStopRecord] = [], trail: [RouteBreadcrumb] = [],
-                meters: Double = 0) {
+                meters: Double = 0, breaks: [RouteRunBreak] = []) {
         self.id = id
         self.routeID = routeID
         self.routeName = routeName
@@ -170,6 +173,7 @@ public struct RouteRunRecord: Identifiable, Equatable, Codable, Sendable {
         self.stops = stops
         self.trail = trail
         self.meters = meters
+        self.breaks = breaks
     }
 
     public var isOngoing: Bool { endedAt == nil }
@@ -177,7 +181,7 @@ public struct RouteRunRecord: Identifiable, Equatable, Codable, Sendable {
     public var skippedCount: Int { stops.filter { $0.state == .skipped }.count }
 
     private enum CodingKeys: String, CodingKey {
-        case id, routeID, routeName, day, driverIDs, driverNames, startedAt, endedAt, updatedAt, stops, trail, meters
+        case id, routeID, routeName, day, driverIDs, driverNames, startedAt, endedAt, updatedAt, stops, trail, meters, breaks
     }
 
     public init(from decoder: Decoder) throws {
@@ -194,6 +198,25 @@ public struct RouteRunRecord: Identifiable, Equatable, Codable, Sendable {
         stops = (try? c.decodeIfPresent([RouteRunStopRecord].self, forKey: .stops)) ?? []
         trail = (try? c.decodeIfPresent([RouteBreadcrumb].self, forKey: .trail)) ?? []
         meters = try c.decodeIfPresent(Double.self, forKey: .meters) ?? 0
+        breaks = (try? c.decodeIfPresent([RouteRunBreak].self, forKey: .breaks)) ?? []
+    }
+
+    // Breaks are left out when there are none, so a record without any is written as before.
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encodeIfPresent(routeID, forKey: .routeID)
+        try c.encode(routeName, forKey: .routeName)
+        try c.encode(day, forKey: .day)
+        try c.encode(driverIDs, forKey: .driverIDs)
+        try c.encode(driverNames, forKey: .driverNames)
+        try c.encode(startedAt, forKey: .startedAt)
+        try c.encodeIfPresent(endedAt, forKey: .endedAt)
+        try c.encode(updatedAt, forKey: .updatedAt)
+        try c.encode(stops, forKey: .stops)
+        try c.encode(trail, forKey: .trail)
+        try c.encode(meters, forKey: .meters)
+        if !breaks.isEmpty { try c.encode(breaks, forKey: .breaks) }
     }
 }
 
@@ -232,7 +255,52 @@ extension RouteRunRecord {
                               routeName: run.savedRouteName ?? previous?.routeName ?? "", day: run.day,
                               driverIDs: ids, driverNames: names, startedAt: run.startedAt, endedAt: run.endedAt,
                               updatedAt: max(now, previous?.updatedAt ?? now), stops: stops, trail: trail,
-                              meters: max(run.meters, previous?.meters ?? 0))
+                              meters: max(run.meters, previous?.meters ?? 0), breaks: run.breaksTaken ?? previous?.breaks ?? [])
+    }
+}
+
+/// Feeds a running route's record: keeps the GPS points that pass `RouteBreadcrumbs.accepts` since the last save, and
+/// saves the record (merged with the one already saved, so a restart or crash loses at most the last couple of
+/// minutes) when it is due, at a stop change and at the end.
+public struct RouteRunRecorder: Equatable, Sendable {
+    /// A save at least this often while the route runs.
+    public static let saveEverySeconds: Double = 120
+    /// Points held between saves before they are thinned (a phone left running for hours without a save).
+    public static let maxPending = 2_000
+
+    public private(set) var pending: [RouteBreadcrumb] = []
+    public private(set) var lastSavedAt: Date?
+
+    public init() {}
+
+    /// Takes one GPS fix. Returns true when it was kept for the trail.
+    @discardableResult
+    public mutating func add(_ fix: LocationFix) -> Bool {
+        guard RouteBreadcrumbs.accepts(accuracyMeters: fix.accuracyMeters) else { return false }
+        let point = RouteBreadcrumb(at: fix.timestamp, latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude)
+        guard point.isValid else { return false }
+        if let last = pending.last, point.at <= last.at { return false }
+        pending.append(point)
+        if pending.count > Self.maxPending { pending = RouteBreadcrumbs.downsample(pending) }
+        return true
+    }
+
+    /// True when the last save is older than `saveEverySeconds` (or there was none).
+    public func isDue(now: Date) -> Bool {
+        guard let lastSavedAt else { return true }
+        return now.timeIntervalSince(lastSavedAt) >= Self.saveEverySeconds
+    }
+
+    /// Builds the record from the run as it stands, merges it with the saved one, saves it in `data` and clears the
+    /// points it used.
+    @discardableResult
+    public mutating func save(run: RouteRun, drivers: [RouteRunDriver], into data: inout AppData, now: Date) -> RouteRunRecord {
+        let previous = data.routeRunRecords.first { $0.id == run.id }
+        let record = RouteRunRecord.build(from: run, drivers: drivers, breadcrumbs: pending, previous: previous, now: now)
+        data.saveRouteRunRecord(record)
+        pending = []
+        lastSavedAt = now
+        return record
     }
 }
 

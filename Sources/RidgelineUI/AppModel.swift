@@ -316,7 +316,7 @@ public final class AppModel {
     @discardableResult
     public func createInvoice(for contract: SnowContract) -> String {
         guard let site = data.sites.first(where: { $0.id == contract.siteID }) else { return "Site not found." }
-        let visits = data.visitLog.records(forSite: site.id).map { $0.asBillingVisit() }
+        let visits = data.billingVisits(forSite: site.id)
         let existing = data.invoices.filter { $0.siteID == site.id }
         let next = InvoicePlanner.nextBilling(terms: contract.terms, visits: visits, existing: existing)
         let number = InvoiceNumbering.next(existing: data.invoices.map(\.number))

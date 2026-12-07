@@ -3,9 +3,10 @@ import XCTest
 
 final class MaterialFormatTests: XCTestCase {
     func testUnitsAndSalt() {
-        XCTAssertEqual(MaterialType.allCases.count, 5)
+        XCTAssertEqual(MaterialType.allCases.count, 9)   // phase 2 added mix, ice melt and two chlorides; saved raw values never change
+        XCTAssertEqual(MaterialType.allCases.last, MaterialType.none)
         XCTAssertEqual(MaterialType.liquidBrine.unit, .gallons)
-        for m in [MaterialType.rockSalt, .treatedSalt, .sand, .none] { XCTAssertEqual(m.unit, .pounds) }
+        for m in [MaterialType.rockSalt, .treatedSalt, .sand, .saltSandMix, .iceMelt, .calciumChloride, .none] { XCTAssertEqual(m.unit, .pounds) }
         XCTAssertTrue(MaterialType.rockSalt.isSalt)
         XCTAssertTrue(MaterialType.treatedSalt.isSalt)
         XCTAssertFalse(MaterialType.sand.isSalt)

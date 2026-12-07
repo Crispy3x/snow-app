@@ -76,6 +76,10 @@ enum ScreenshotMode {
         guard let first = d.orderedPlannerStops(on: today).first,
               let siteID = d.jobs.first(where: { $0.id == first.id })?.siteID else { return }
         try? d.setSiteInstructions(siteID: siteID, instructions: "Gate code 4411. Pile snow left of the garage, not on the lawn.")
+        if let i = d.sites.firstIndex(where: { $0.id == siteID }) {   // the field log's services and spread rate (FieldFlowViews.swift)
+            d.sites[i].services = ["Plow driveway", "Shovel walks", "Salt walks and steps"].map { PropertyServiceItem(name: $0) }
+            d.sites[i].saltAreaSqFt = 2_500
+        }
         d.visitLog.append(VisitRecord(siteID: siteID, crewMemberName: "Sam", stormID: "Sample storm", arrival: today.addingTimeInterval(-3 * 86_400),
                                       note: "Dog in the back yard. Close the side gate."))
     }
@@ -97,7 +101,7 @@ enum ScreenshotMode {
     }
 
     /// Screens shown on their own, outside the main shell.
-    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "memberPin", "timesheetEdit", "reports", "transactions", "customers", "broadcast", "taxCurrency", "propertyDetails"]
+    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "crewClockIn", "memberPin", "timesheetEdit", "reports", "transactions", "customers", "broadcast", "taxCurrency", "propertyDetails"]
 
     @MainActor static func prepare(_ model: AppModel) {
         guard let shot else { return }
@@ -155,7 +159,8 @@ enum ScreenshotMode {
                                     longitude: AppData.sampleYard.longitude + 0.05, priority: 2, triggerInches: 6))
             }
         }
-        if shot.hasPrefix("timeClock") || shot == "memberPin" || shot == "timesheetEdit" { addClockTeam(&d) }
+        if shot.hasPrefix("timeClock") || shot == "memberPin" || shot == "timesheetEdit" || shot == "crewClockIn" { addClockTeam(&d) }
+        if shot == "crewClockIn" { addCrewLead(&d) }
         if shot == "timesheetEdit" { addEditedShift(&d, today: today) }
         if shot == "reports" { ReportsSample.add(to: &d, now: Date()) }   // ReportsSnapshot.swift: fifteen months of made-up numbers
         if shot == "customers" || shot == "broadcast" || shot == "clients" { addBlastSamples(&d) }   // ClientsPage.swift
@@ -220,6 +225,18 @@ enum ScreenshotMode {
         try? d.clockIn(member: "Sam Ortiz", siteID: d.sites.first?.id, now: Date().addingTimeInterval(-95 * 60))
     }
 
+    /// Crewmate clock-in (CrewClock.swift): the owner on the clock with Lee riding along, Dana ready to add.
+    static func addCrewLead(_ d: inout AppData) {
+        let owner = d.account?.displayName.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let lead = owner.isEmpty ? "Jordan Lee" : owner
+        UserDefaults.standard.set(lead, forKey: "crewMemberName")
+        let start = Date().addingTimeInterval(-70 * 60)
+        try? d.clockIn(member: lead, siteID: d.sites.first?.id, now: start)
+        if let lee = d.team.first(where: { $0.name == "Lee Park" }) {
+            try? d.clockInCrewmate(lee.id, lead: lead, leadMemberID: nil, siteID: d.sites.first?.id, now: start)
+        }
+    }
+
     /// A week of money in and out for the Transactions picture: part payments, expenses and two shifts of crew pay.
     static func addLedgerSamples(_ d: inout AppData, at: (Int, Int, Int) -> Date) {
         let methods: [PaymentMethod] = [.card, .cash, .bankTransfer]
@@ -254,7 +271,7 @@ enum ScreenshotMode {
         switch shot {
         case "timesheetEdit":
             if let e = model.data.timeEntries.first(where: { $0.isEdited }) { TimeEntryEditSheet(target: .edit(e.id)) }
-        case "timeClockPin": TimeClockView()
+        case "timeClockPin", "crewClockIn": TimeClockView()
         case "memberPin":
             if let m = model.data.team.first { NavigationStack { MemberDetailView(memberID: m.id).pageBackground() } }
         case "clientDetail":

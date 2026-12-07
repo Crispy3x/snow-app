@@ -188,7 +188,7 @@ extension AppData {
         var result = BillingRunResult()
         for contract in currentContracts {
             guard let site = sites.first(where: { $0.id == contract.siteID }) else { continue }
-            let visits = visitLog.records(forSite: site.id).map { $0.asBillingVisit() }
+            let visits = billingVisits(forSite: site.id)
             let next = InvoicePlanner.nextBilling(terms: contract.terms, visits: visits, existing: invoices.filter { $0.siteID == site.id })
             result.heldBackVisits += next.heldBack.count
             let number = InvoiceNumbering.next(existing: invoices.map(\.number))

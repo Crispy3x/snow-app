@@ -2,37 +2,88 @@ import Foundation
 
 // MARK: - Material spread on a visit
 
-public enum MaterialUnit: String, Codable, Sendable {
-    case pounds, gallons
+/// The unit a material amount was entered in. Solids convert to pounds (a ton is 2,000 lb, a bag weighs what the
+/// entry says, 50 lb unless set), liquids stay in gallons.
+public enum MaterialUnit: String, Codable, Sendable, CaseIterable {
+    case pounds, gallons, bags, tons
 
-    public var short: String { self == .pounds ? "lb" : "gal" }
+    /// Short label after a number: "lb", "gal", "bags", "tons".
+    public var short: String {
+        switch self {
+        case .pounds: return "lb"
+        case .gallons: return "gal"
+        case .bags: return "bags"
+        case .tons: return "tons"
+        }
+    }
+
+    /// The label for one: "lb", "gal", "bag", "ton".
+    public var singular: String {
+        switch self {
+        case .bags: return "bag"
+        case .tons: return "ton"
+        default: return short
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .pounds: return "Pounds"
+        case .gallons: return "Gallons"
+        case .bags: return "Bags"
+        case .tons: return "Tons"
+        }
+    }
 }
 
-/// What the crew spread at a site.
+/// What the crew spread at a site. New cases go before `none`; the raw values are what is saved, so they never change.
 public enum MaterialType: String, Codable, Sendable, CaseIterable {
-    case rockSalt, treatedSalt, sand, liquidBrine, none
+    case rockSalt, treatedSalt, saltSandMix, sand, iceMelt, calciumChloride, magnesiumChloride, liquidBrine, none
 
     public var title: String {
         switch self {
         case .rockSalt: return "Rock salt"
         case .treatedSalt: return "Treated salt"
+        case .saltSandMix: return "Salt and sand mix"
         case .sand: return "Sand"
+        case .iceMelt: return "Ice melt"
+        case .calciumChloride: return "Calcium chloride"
+        case .magnesiumChloride: return "Magnesium chloride"
         case .liquidBrine: return "Liquid brine"
         case .none: return "None"
         }
     }
 
-    /// Liquid brine is measured in gallons, everything else in pounds.
-    public var unit: MaterialUnit { self == .liquidBrine ? .gallons : .pounds }
+    public var isLiquid: Bool { self == .liquidBrine }
+
+    /// The unit totals are kept in: gallons for liquid brine, pounds for everything else.
+    public var unit: MaterialUnit { isLiquid ? .gallons : .pounds }
+
+    /// Units the crew may enter this material in.
+    public var units: [MaterialUnit] {
+        switch self {
+        case .liquidBrine: return [.gallons]
+        case .none: return []
+        case .iceMelt, .calciumChloride, .magnesiumChloride: return [.bags, .pounds]
+        default: return [.pounds, .bags, .tons]
+        }
+    }
+
+    /// The unit a new entry starts in: bags for bagged products, gallons for brine, pounds otherwise.
+    public var entryUnit: MaterialUnit { units.first ?? .pounds }
 
     /// Salt counts toward the salt pounds used for job costing.
     public var isSalt: Bool { self == .rockSalt || self == .treatedSalt }
+
+    /// The materials offered in the field, most used first (everything but None).
+    public static var fieldChoices: [MaterialType] { allCases.filter { $0 != .none } }
 }
 
 public enum MaterialFormat {
-    /// "200 lb", "12.5 gal". Whole numbers drop the decimal.
+    /// "200 lb", "12.5 gal", "1 bag", "3 bags". Whole numbers drop the decimal.
     public static func amount(_ value: Double, unit: MaterialUnit) -> String {
-        "\(number(value)) \(unit.short)"
+        let n = unit == .tons ? hundredths(value) : number(value)   // a quarter ton is a usual load
+        return "\(n) \(n == "1" ? unit.singular : unit.short)"
     }
 
     /// One line for the proof packet. Older visits without a material fall back to their salt pounds.
@@ -45,16 +96,36 @@ public enum MaterialFormat {
         return "\(material.title), \(Self.amount(amount, unit: material.unit))"
     }
 
+    static func hundredths(_ value: Double) -> String {
+        let h = (value * 100).rounded() / 100
+        if h == h.rounded() { return String(format: "%.0f", h) }
+        let text = String(format: "%.2f", h)
+        return text.hasSuffix("0") ? String(text.dropLast()) : text
+    }
+
     static func number(_ value: Double) -> String {
         let tenth = (value * 10).rounded() / 10
         return tenth == tenth.rounded() ? String(format: "%.0f", tenth) : String(format: "%.1f", tenth)
     }
+
+    /// "1,200" for areas.
+    public static func grouped(_ value: Double) -> String {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.maximumFractionDigits = 0
+        f.locale = Locale(identifier: "en_US")
+        return f.string(from: NSNumber(value: value.rounded())) ?? String(Int(value.rounded()))
+    }
 }
 
 extension VisitRecord {
-    /// "Rock salt, 200 lb", "None", or "Not recorded".
+    /// "Rock salt, 200 lb (10 lb per 1,000 sq ft)", several joined with "; ", "None", or "Not recorded".
     public var materialSummary: String {
-        MaterialFormat.describe(material: material, amount: materialAmount, legacySaltPounds: saltPounds)
+        if let materials {
+            let used = materials.filter { $0.type != .none && $0.quantity > 0 }
+            return used.isEmpty ? "None" : used.map(\.summary).joined(separator: "; ")
+        }
+        return MaterialFormat.describe(material: material, amount: materialAmount, legacySaltPounds: saltPounds)
     }
 }
 
@@ -184,17 +255,22 @@ public enum ProofPacket {
         let day = dateFormatter("MMM d, yyyy", timeZone)
 
         var facts: [ProofFact] = []
-        facts.append(ProofFact("Arrived", full.string(from: r.arrival)))
-        facts.append(ProofFact("Left", r.departure.map { full.string(from: $0) } ?? "Not recorded",
+        func how(_ m: VisitCheckMethod?) -> String { m.map { ", \($0.proofText)" } ?? "" }
+        facts.append(ProofFact("Arrived", full.string(from: r.arrival) + how(r.checkInMethod)))
+        facts.append(ProofFact("Left", r.departure.map { full.string(from: $0) + how(r.checkOutMethod) } ?? "Not recorded",
                                tone: r.departure == nil ? .warning : .normal))
         facts.append(ProofFact("Time on site", r.departure == nil ? "Not recorded" : duration(r.durationHours * 3600)))
         switch r.status {
         case .completed: facts.append(ProofFact("Status", "Done", tone: .good))
         case .skipped(let reason): facts.append(ProofFact("Status", reason.isEmpty ? "Skipped" : "Skipped: \(reason)", tone: .warning))
         }
-        facts.append(ProofFact("Crew", r.crewMemberName))
+        facts.append(ProofFact("Crew", r.allCrewNames.joined(separator: ", ")))
         if r.status == .completed {
-            facts.append(ProofFact("Snow depth", "\(MaterialFormat.number(r.snowDepthInches)) in"))
+            if let services = r.servicesDone {
+                facts.append(ProofFact("Services", services.isEmpty ? "None checked" : services.joined(separator: ", "),
+                                       tone: services.isEmpty ? .warning : .normal))
+            }
+            facts.append(ProofFact("Snow depth", r.snowDepthInches > 0 ? "\(MaterialFormat.number(r.snowDepthInches)) in" : "Not entered"))
             facts.append(ProofFact("Material", r.materialSummary))
         }
         if !r.weatherNote.isEmpty { facts.append(ProofFact("Weather", r.weatherNote)) }
@@ -203,6 +279,7 @@ public enum ProofPacket {
         case .outside: facts.append(ProofFact("At the site", "No, phone was away from the site", tone: .bad))
         case .unknown: facts.append(ProofFact("At the site", "Not checked", tone: .warning))
         }
+        if let point = r.gpsPoint { facts.append(ProofFact("GPS", point.text)) }
         facts.append(ProofFact("Photos", photoText(r.photos), tone: r.photos.isEmpty ? .warning : .normal))
 
         let intact = entry.hash == VisitLog.hash(r, previous: entry.previousHash)

@@ -45,11 +45,11 @@ extension AppData {
 
     // MARK: time clock
 
-    public mutating func clockIn(member: String, siteID: UUID? = nil, now: Date) throws {
+    public mutating func clockIn(member: String, siteID: UUID? = nil, memberID: UUID? = nil, now: Date) throws {
         let name = member.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw OperationError.emptyName }
         guard !timeEntries.contains(where: { $0.memberName == name && $0.end == nil }) else { throw OperationError.alreadyClockedIn }
-        timeEntries.append(TimeEntry(memberName: name, start: now, siteID: siteID))
+        timeEntries.append(TimeEntry(memberName: name, start: now, siteID: siteID, memberID: memberID))
     }
 
     public mutating func clockOut(member: String, now: Date) throws {

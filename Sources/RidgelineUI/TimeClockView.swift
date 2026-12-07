@@ -8,6 +8,8 @@ import RidgelineCore
 ///   The phone goes back to the name list after each punch, so the next person can use it.
 /// - The owner taps their own name and types their own PIN, if they set one in Team. Without one, or with nobody else who
 ///   can use the clock (Solo plan), the owner clocks in with one tap.
+/// - A crew lead (the owner, a manager or a crew lead, CrewClock.swift) can clock in the crewmates riding in the truck
+///   with them, without their PINs, and clock them out again; clocking the lead out offers to clock the crew out too.
 /// - A signed-in employee sees only their own name. If the owner set their PIN on this phone, they type it too;
 ///   otherwise their own sign-in is enough (a PIN hash only reaches phones that manage the team).
 struct TimeClockView: View {
@@ -23,6 +25,9 @@ struct TimeClockView: View {
     @State private var wrongNote: String?
     @State private var search = ""
     @State private var problem: String?
+    @State private var crewPicks: Set<UUID> = []
+    @State private var outWithCrew = true
+    @State private var addingCrew = false
 
     enum Puncher: Hashable { case owner, member(UUID) }
 
@@ -158,6 +163,9 @@ struct TimeClockView: View {
         unlockedID = nil
         ownerUnlocked = false
         siteID = nil
+        crewPicks = []
+        addingCrew = false
+        outWithCrew = true
         picked = p
     }
 
@@ -264,15 +272,122 @@ struct TimeClockView: View {
                 TimelineView(.periodic(from: Date(), by: 60)) { context in
                     FactRow(label: "Since", value: "\(open.start.formatted(date: .omitted, time: .shortened)), \(String(format: "%.2f", open.hours(now: context.date))) h")
                 }
-                PrimaryActionButton(title: "Clock out", icon: "stop.fill") { punch(p, name: name, clockIn: false) }
+                let riders = model.data.rideAlongs(of: name)
+                if !riders.isEmpty {
+                    FieldCheckRow(title: "Also clock out the crew (\(riders.count))", on: outWithCrew, tint: tint) { outWithCrew.toggle() }
+                }
+                PrimaryActionButton(title: "Clock out", icon: "stop.fill") { punchOut(p, name: name, withCrew: outWithCrew && !riders.isEmpty) }
             } else {
                 PillMenu(label: "Job", options: [(UUID?.none, "General")] + model.data.sites.map { (UUID?.some($0.id), $0.address) }, selection: $siteID)
-                PrimaryActionButton(title: "Clock in", icon: "play.fill") { punch(p, name: name, clockIn: true) }
-                    .disabled(name.isEmpty)
-                    .opacity(name.isEmpty ? 0.5 : 1)
+                if mayLead(p, name: name) { crewPicker(lead: name) }
+                PrimaryActionButton(title: crewPicks.isEmpty ? "Clock in" : "Clock in with \(crewPicks.count) crew", icon: "play.fill") {
+                    punchIn(p, name: name)
+                }
+                .disabled(name.isEmpty)
+                .opacity(name.isEmpty ? 0.5 : 1)
             }
             notYouButton
         }
+        if open != nil, mayLead(p, name: name) { crewCard(p, lead: name) }
+    }
+
+    // MARK: crewmates riding along (CrewClock.swift)
+
+    private var tint: Color { Theme.accent(model.data.profile.accentColor) }
+
+    /// The owner, a manager or a crew lead, once they have proved who they are (this card only shows then).
+    private func mayLead(_ p: Puncher, name: String) -> Bool {
+        !name.isEmpty && model.data.mayLeadCrew(memberID: member(p)?.id)
+    }
+
+    /// Before clocking in: tick who is riding along, and they are clocked in with you.
+    @ViewBuilder private func crewPicker(lead: String) -> some View {
+        let people = model.data.crewmateCandidates(lead: lead, now: Date())
+        if !people.isEmpty {
+            RowDivider()
+            Text("Crew riding with you").font(.title3.weight(.medium))
+            ForEach(people) { m in
+                FieldCheckRow(title: m.name, on: crewPicks.contains(m.id), tint: tint) {
+                    if crewPicks.contains(m.id) { crewPicks.remove(m.id) } else { crewPicks.insert(m.id) }
+                }
+            }
+            Text("They don't need their PINs: the timesheet shows you clocked them in.").font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    /// On the clock: the ride-alongs with a Clock out each, and more to add.
+    @ViewBuilder private func crewCard(_ p: Puncher, lead: String) -> some View {
+        let riders = model.data.rideAlongs(of: lead)
+        let people = model.data.crewmateCandidates(lead: lead, now: Date())
+        if !riders.isEmpty || !people.isEmpty {
+            CardGroup(title: "Crew riding with you", footer: "Clocked in by you, without their PINs. The timesheet shows who clocked them in.") {
+                ForEach(Array(riders.enumerated()), id: \.element.id) { i, entry in
+                    if i > 0 { RowDivider() }
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.memberName).font(.title3.weight(.medium))
+                            Text("Since \(entry.start.formatted(date: .omitted, time: .shortened))").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button { crewOut(entry.memberName, lead: lead) } label: {
+                            Text("Clock out").font(.headline).foregroundStyle(Color.red)
+                                .padding(.horizontal, 18).frame(minHeight: 56)
+                                .background(Color.red.opacity(0.12), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clock out \(entry.memberName)")
+                    }
+                }
+                if !people.isEmpty {
+                    if !riders.isEmpty { RowDivider() }
+                    if addingCrew || riders.isEmpty {
+                        Text("Tap to clock in").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        ForEach(people) { m in
+                            FieldCheckRow(title: m.name, on: false, tint: tint) { crewIn(m.id, p, lead: lead) }
+                        }
+                    } else {
+                        SecondaryActionButton(title: "Add a crewmate", icon: "person.badge.plus") { addingCrew = true }
+                    }
+                }
+            }
+        }
+    }
+
+    private func crewIn(_ id: UUID, _ p: Puncher, lead: String) {
+        let name = model.data.team.first { $0.id == id }?.name ?? ""
+        problem = model.clockInCrewmate(id, lead: lead, leadMemberID: member(p)?.id, siteID: model.data.openShift(for: lead)?.siteID)
+        message = problem == nil ? "\(name) clocked in at \(Date().formatted(date: .omitted, time: .shortened))." : nil
+        if problem == nil { addingCrew = false }
+    }
+
+    private func crewOut(_ name: String, lead: String) {
+        problem = model.clockOutCrewmate(name: name, lead: lead)
+        message = problem == nil ? "\(name) clocked out at \(Date().formatted(date: .omitted, time: .shortened))." : nil
+    }
+
+    private func punchIn(_ p: Puncher, name: String) {
+        guard !crewPicks.isEmpty else { punch(p, name: name, clockIn: true); return }
+        let picks = model.data.crewmateCandidates(lead: name, now: Date()).map(\.id).filter { crewPicks.contains($0) }
+        let error = model.clockInWithCrew(lead: name, leadMemberID: member(p)?.id, siteID: siteID, crewmates: picks)
+        let names = ([name] + model.data.rideAlongs(of: name).map(\.memberName)).joined(separator: ", ")
+        finishPunch(p, error: error, text: "\(names) clocked in at \(Date().formatted(date: .omitted, time: .shortened)).")
+    }
+
+    private func punchOut(_ p: Puncher, name: String, withCrew: Bool) {
+        guard withCrew else { punch(p, name: name, clockIn: false); return }
+        let names = ([name] + model.data.rideAlongs(of: name).map(\.memberName)).joined(separator: ", ")
+        let error = model.clockOutLead(name, withCrew: true)
+        finishPunch(p, error: error, text: "\(names) clocked out at \(Date().formatted(date: .omitted, time: .shortened)).")
+    }
+
+    private func finishPunch(_ p: Puncher, error: String?, text: String) {
+        problem = error
+        if error != nil { message = nil; return }
+        message = text
+        crewPicks = []
+        outWithCrew = true
+        if case .member = p { unlockedID = nil } else { ownerUnlocked = false }
+        if isOwnerSide && !clockable.isEmpty { backToNames() }
     }
 
     private func punch(_ p: Puncher, name: String, clockIn: Bool) {
@@ -319,6 +434,11 @@ struct TimeClockView: View {
 
     /// Debug screenshots (`-uiShot timeClockPin`): the first person with a PIN, two digits typed.
     private func screenshotSetup() {
+        if ScreenshotMode.shot == "crewClockIn" {   // the owner on the clock with Lee riding along, Dana to add
+            picked = .owner
+            addingCrew = true
+            return
+        }
         guard ScreenshotMode.shot == "timeClockPin", let m = clockable.first(where: { $0.hasClockPIN }) else { return }
         picked = .member(m.id)
         digits = "47"

@@ -337,6 +337,8 @@ struct SavedRouteDetailView: View {
         let canEdit = d.canEditSavedRoutes
         let driveTime = d.estimatedDriveSeconds(sites.map(\.id), provider: HaversineDriveTime())
         let unmapped = sites.filter { $0.latitude == nil || $0.longitude == nil }.count
+        // The same stop IDs as the route list and Drive mode (RidgelineCore/RouteStopCodes.swift).
+        let codes = d.routeStopCodes(sites.map { RouteStopKey(id: $0.id, siteID: $0.id, customerID: $0.customerID) })
         return List {
             VStack(alignment: .leading, spacing: 6) {
                 Text(route.name).font(.largeTitle.bold()).lineLimit(2)
@@ -379,7 +381,7 @@ struct SavedRouteDetailView: View {
                 Text(canEdit ? "No stops yet. Tap Add stops to pick clients." : "No stops yet.").font(.callout).foregroundStyle(.secondary).routeRow()
             }
             ForEach(Array(sites.enumerated()), id: \.element.id) { i, site in
-                stopRow(i, site).routeRow(Look.card)
+                stopRow(i, site, code: codes[site.id]).routeRow(Look.card)
             }
             .onMove { from, to in
                 guard canEdit else { return }
@@ -403,7 +405,7 @@ struct SavedRouteDetailView: View {
         #endif
     }
 
-    private func stopRow(_ i: Int, _ site: Site) -> some View {
+    private func stopRow(_ i: Int, _ site: Site, code: String?) -> some View {
         let who = d.customers.first { $0.id == site.customerID }?.name ?? ""
         let lines = RouteText.addressLines(site.address)
         return HStack(spacing: 12) {
@@ -417,6 +419,12 @@ struct SavedRouteDetailView: View {
             Spacer(minLength: 0)
             if site.latitude == nil || site.longitude == nil {
                 Image(systemName: "mappin.slash").foregroundStyle(.orange).accessibilityLabel("No map location")
+            }
+            if let code {
+                Text(code).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(.secondary)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Look.pill, in: Capsule())
+                    .accessibilityLabel("Stop ID \(code)")
             }
         }
         .padding(.vertical, 4)

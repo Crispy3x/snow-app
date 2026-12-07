@@ -77,7 +77,7 @@ jobs:
           }
           SUFFIX=""
           for s in welcome onboarding tutorial home calendar jobs clients tools requests menu fieldWork business profit settings profile subscription paywall \
-                   quotes storm visits timeClock proof team revenue weather assistant route notifications notificationSettings clientDetail invoices invoiceDetail quickInvoice jobEditor jobDetail stormStart addMember timeClockPin memberPin timesheetEdit reports whatsNew transactions customers broadcast taxCurrency feedback feedbackPrompt propertyDetails; do
+                   quotes storm visits timeClock proof team revenue weather assistant route notifications notificationSettings clientDetail invoices invoiceDetail quickInvoice jobEditor jobDetail stormStart addMember timeClockPin crewClockIn memberPin timesheetEdit reports whatsNew transactions customers broadcast taxCurrency feedback feedbackPrompt propertyDetails; do
             shoot "$s"
           done
           # Long pages again, half-way down and at the bottom.
@@ -87,6 +87,11 @@ jobs:
           for s in home settings clientDetail profit jobDetail storm visits weather reports; do shoot "$s" -uiAnchor 1; done
           SUFFIX=""
           shoot routeMap; shoot routeList; shoot drive; shoot driveSummary; shoot savedRoutes; shoot aiRoute
+          # Field flow: the stop card checked in, and the stop's log sheet (services, salt, depth, crew) in three parts.
+          shoot driveHere; shoot driveDetails
+          SUFFIX="-mid"; shoot driveDetails -uiAnchor 0.45
+          SUFFIX="-end"; shoot driveDetails -uiAnchor 1
+          SUFFIX=""
           SUFFIX="-optimize"; shoot routeList -uiOptimize YES
           SUFFIX="-mid"; shoot routeList -uiAnchor 0.35
           SUFFIX=""

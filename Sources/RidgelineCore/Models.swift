@@ -121,6 +121,8 @@ public struct Site: Identifiable, Equatable, Codable, Sendable {
     public var siteNotes = PropertySiteNotes()
     /// Files kept for this property: contract, insurance certificate, preseason photos, site map (PropertyDetails.swift).
     public var documents: [PropertyDocument] = []
+    /// The paved area the crew salts (lot, drive and walks), in square feet. Gives each visit's spread rate (FieldVisit.swift).
+    public var saltAreaSqFt: Double? = nil
 
     public init(id: UUID = UUID(), customerID: UUID, address: String, latitude: Double? = nil,
                 longitude: Double? = nil, priority: Int = 3, triggerInches: Double = 2,
@@ -137,7 +139,7 @@ public struct Site: Identifiable, Equatable, Codable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, customerID, address, latitude, longitude, priority, triggerInches, instructions, lawnAreaSqFt
-        case tags, services, siteNotes, documents
+        case tags, services, siteNotes, documents, saltAreaSqFt
     }
 
     // Older saved files and sync rows have none of the property details, so each falls back to empty.
@@ -156,6 +158,7 @@ public struct Site: Identifiable, Equatable, Codable, Sendable {
         services = (try? c.decodeIfPresent([PropertyServiceItem].self, forKey: .services)) ?? []
         siteNotes = (try? c.decodeIfPresent(PropertySiteNotes.self, forKey: .siteNotes)) ?? PropertySiteNotes()
         documents = (try? c.decodeIfPresent([PropertyDocument].self, forKey: .documents)) ?? []
+        saltAreaSqFt = try? c.decodeIfPresent(Double.self, forKey: .saltAreaSqFt)
     }
 
     // Empty property details are left out, so a site nobody added details to is written exactly as before
@@ -175,6 +178,7 @@ public struct Site: Identifiable, Equatable, Codable, Sendable {
         if !services.isEmpty { try c.encode(services, forKey: .services) }
         if !siteNotes.isEmpty { try c.encode(siteNotes, forKey: .siteNotes) }
         if !documents.isEmpty { try c.encode(documents, forKey: .documents) }
+        try c.encodeIfPresent(saltAreaSqFt, forKey: .saltAreaSqFt)
     }
 }
 

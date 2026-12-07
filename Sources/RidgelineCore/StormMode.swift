@@ -137,7 +137,13 @@ public enum StormMode {
         var totals: [MaterialType: Double] = [:]
         var salt = 0.0
         for r in completed {
-            if let m = r.material, m != MaterialType.none, let amount = r.materialAmount, amount > 0 {
+            if let entries = r.materials {   // field flow visits: every material, in its own unit
+                for e in entries where e.type != MaterialType.none {
+                    guard let amount = e.baseAmount, amount > 0 else { continue }
+                    totals[e.type, default: 0] += amount
+                    if e.type.isSalt { salt += amount }
+                }
+            } else if let m = r.material, m != MaterialType.none, let amount = r.materialAmount, amount > 0 {
                 totals[m, default: 0] += amount
                 if m.isSalt { salt += amount }
             } else if r.material == nil, r.saltPounds > 0 {
@@ -229,7 +235,7 @@ extension AppData {
                 inv.siteID == siteID && !inv.isVoid && inv.lines.contains { $0.stormID == stormName && !$0.isLateFee }
             }
             if billedBefore { already.append(siteID); continue }
-            let all = visitLog.records(forSite: siteID).map { $0.asBillingVisit() }
+            let all = billingVisits(forSite: siteID)
             let usedBefore = SnowBilling.bill(terms: contract.terms, visits: all.filter { $0.stormID != stormName }, includeSeasonalBase: false).pushesUsed
             let result = SnowBilling.bill(terms: contract.terms, visits: all.filter { $0.stormID == stormName },
                                           includeSeasonalBase: false, alreadyUsedPushes: usedBefore)
