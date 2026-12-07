@@ -181,36 +181,36 @@ public enum ReleaseNotes {
             headline: "Know What the Sky Is Doing Before Your Crew Does",
             body: "The new Weather screen shows the forecast, National Weather Service alerts and a simple plow, salt or mow outlook for the next few days, so you can line up crews and salt before the first flake.",
             symbol: "cloud.snow.fill", art: .sky,
-            action: .init("See the forecast", opens: .weather)),
+            action: ReleaseNote.Action("See the forecast", opens: .weather)),
         ReleaseNote(
             id: "3.0.0-drive-mode", version: "3.0.0", date: day(2026, 12, 7),
             headline: "Drive Your Route Without Leaving the App",
             body: "Start a route and drive mode takes over with turn-by-turn directions on a satellite map. Gate codes, property notes and what the last crew wrote show up as you pull in, so nothing gets missed.",
             symbol: "steeringwheel", art: .night,
-            action: .init("Plan a route", opens: .routePlanner)),
+            action: ReleaseNote.Action("Plan a route", opens: .routePlanner)),
         ReleaseNote(
             id: "3.0.0-smart-routes", version: "3.0.0", date: day(2026, 12, 7),
             headline: "Smart Routes That Remember the Order",
             body: "Tap Optimize and Ridgeline puts the day's stops in the quickest order, with your break built in. Move a stop and it keeps your order for the day, so the whole crew follows the same plan.",
             symbol: "point.topleft.down.to.point.bottomright.curvepath.fill", art: .sparkle,
-            action: .init("Optimize a route", opens: .routePlanner)),
+            action: ReleaseNote.Action("Optimize a route", opens: .routePlanner)),
         ReleaseNote(
             id: "3.0.0-notifications", version: "3.0.0", date: day(2026, 12, 7),
             headline: "Get a Heads-Up When It Matters",
             body: "Turn on alerts for winter storm warnings, snow over your triggers and freezing nights, plus a note when a client leaves a tip or a message. Pick exactly which ones you want and set quiet hours.",
             symbol: "bell.badge.fill", art: .sunrise,
-            action: .init("Choose notifications", opens: .notificationSettings)),
+            action: ReleaseNote.Action("Choose notifications", opens: .notificationSettings)),
         ReleaseNote(
             id: "3.0.0-time-clock", version: "3.0.0", date: day(2026, 12, 7),
             headline: "A Time Clock Your Crew Can Share",
             body: "Leave one phone or tablet in the truck or shop. Each crew member clocks in and out with their own PIN, and their hours land on the timesheet ready for payroll.",
             symbol: "clock.badge.checkmark.fill", art: .forest,
-            action: .init("Open the time clock", opens: .timeClock)),
+            action: ReleaseNote.Action("Open the time clock", opens: .timeClock)),
         ReleaseNote(
             id: "3.0.0-assistant", version: "3.0.0", date: day(2026, 12, 7),
             headline: "Your AI Assistant Is Included",
             body: "Ask what's on today, make an invoice or move a job just by typing or talking. The assistant now comes with your plan, with no key or extra account to set up.",
             symbol: "sparkles", art: .steel,
-            action: .init("Ask the assistant", opens: .assistant)),
+            action: ReleaseNote.Action("Ask the assistant", opens: .assistant)),
     ]
 }
