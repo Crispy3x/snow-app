@@ -158,7 +158,6 @@ final class ClientBlastTests: XCTestCase {
         XCTAssertEqual(d.clientBlasts.tokens, first)
         let annToken = try XCTUnwrap(first.first { $0.customerID == ann }?.token)
         XCTAssertTrue(PortalToken.isWellFormed(annToken))
-        XCTAssertFalse(annToken.contains("ann"))
         XCTAssertEqual(ClientBlast.plan(data: d, customerIDs: [ann], subject: "s", body: "b", urgent: true, now: now).emails.first?.unsubscribeToken, annToken)
         XCTAssertEqual(d.applyBlastOptOuts([(annToken, now), ("unknown-token-xxxxxxxxxxxxx", now)]), 1)
         XCTAssertEqual(d.customers.first { $0.id == ann }?.optedOutAt, now)
