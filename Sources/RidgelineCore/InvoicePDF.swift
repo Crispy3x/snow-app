@@ -253,10 +253,175 @@ extension AppData {
             billToName: customer.name, billToAddress: site.address,
             lines: invoice.lines.map { ($0.description, $0.amount.formatted(in: currency)) }, total: invoice.total.formatted(in: currency),
             paid: invoice.paid.cents > 0 ? invoice.paid.formatted(in: currency) : nil, balance: invoice.balance.formatted(in: currency),
-            howToPay: profile.paymentInstructions, payLink: profile.payLink.flatMap(PayLink.clean), portalURL: portal, notes: invoice.notes,
+            howToPay: profile.paymentInstructions, payLink: invoicePayLink(invoice), portalURL: portal, notes: invoice.notes,
             summary: invoice.totals.summaryRows(currency: currency),
             taxID: invoice.tax.map { $0.taxID.isEmpty ? "" : "\($0.label) no. \($0.taxID)" } ?? "")
         let safeNumber = String(invoice.number.filter { $0.isLetter || $0.isNumber || $0 == "-" }.prefix(30))
         return ("Invoice-\(safeNumber.isEmpty ? "invoice" : safeNumber).pdf", InvoicePDF.make(content))
+    }
+}
+
+// MARK: - Signed agreement (Ridgeline Ops Pro, phase 4)
+
+extension InvoicePDF {
+    /// What the agreement PDF shows. The signature block is left out of an unsigned quote.
+    public struct AgreementContent: Equatable, Sendable {
+        public struct Signed: Equatable, Sendable {
+            public var name: String
+            public var signedAt: String
+            public var ipAddress: String
+            public var userAgent: String
+            public var documentHash: String
+            public var recordHash: String
+            /// Pen strokes, points 0...1000 across and down the signature box.
+            public var strokes: [[[Int]]]
+            public init(name: String, signedAt: String, ipAddress: String, userAgent: String, documentHash: String, recordHash: String, strokes: [[[Int]]]) {
+                self.name = name; self.signedAt = signedAt; self.ipAddress = ipAddress; self.userAgent = userAgent
+                self.documentHash = documentHash; self.recordHash = recordHash; self.strokes = strokes
+            }
+        }
+        public var company: String
+        public var number: String
+        public var customer: String
+        public var address: String
+        public var season: String
+        public var issued: String
+        /// Title, price text, and "Optional, chosen" / "Optional, not chosen" / "".
+        public var lines: [(title: String, price: String, note: String)]
+        public var rules: [String]
+        public var schedule: [String]
+        public var totals: [String]
+        public var notes: String
+        public var consent: String
+        public var signed: Signed?
+
+        public init(company: String, number: String, customer: String, address: String, season: String, issued: String,
+                    lines: [(title: String, price: String, note: String)], rules: [String], schedule: [String], totals: [String],
+                    notes: String, consent: String, signed: Signed?) {
+            self.company = company; self.number = number; self.customer = customer; self.address = address; self.season = season
+            self.issued = issued; self.lines = lines; self.rules = rules; self.schedule = schedule; self.totals = totals
+            self.notes = notes; self.consent = consent; self.signed = signed
+        }
+
+        public static func == (a: AgreementContent, b: AgreementContent) -> Bool {
+            a.number == b.number && a.lines.count == b.lines.count && a.signed == b.signed && a.totals == b.totals
+        }
+    }
+
+    /// The agreement as a PDF: the priced lines, the rules, the payment schedule and, once signed, a signature block
+    /// with the drawn signature, the signer, the time, the IP address and the document's SHA-256.
+    public static func agreement(_ c: AgreementContent) -> Data {
+        var pages: [Page] = []
+        var page = Page()
+        var y = 740.0
+        let left = 54.0, right = 558.0
+
+        func ensure(_ needed: Double) {
+            if y - needed < 60 {
+                pages.append(page); page = Page(); y = 740
+                page.text(left, y, 11, "F2", "Agreement \(c.number) (continued)")
+                y -= 24
+            }
+        }
+        func heading(_ s: String) { ensure(40); y -= 6; page.text(left, y, 12, "F2", s); y -= 16 }
+        func para(_ s: String, size: Double = 10, maxChars: Int = 95) {
+            for l in wrap(s, maxChars: maxChars) { ensure(14); page.text(left, y, size, "F1", l); y -= size + 3 }
+        }
+
+        page.text(left, y, 20, "F2", c.company.isEmpty ? "Agreement" : String(c.company.prefix(40)))
+        page.text(right - 170, y, 18, "F2", c.signed == nil ? "QUOTE" : "AGREEMENT")
+        y -= 24
+        page.text(right - 170, y, 11, "F1", "Number: \(c.number)"); y -= 15
+        page.text(right - 170, y, 11, "F1", "Season: \(c.season)"); y -= 15
+        page.text(right - 170, y, 11, "F1", "Issued: \(c.issued)")
+        page.text(left, y + 30, 10, "F2", "FOR")
+        page.text(left, y + 16, 12, "F1", String(c.customer.prefix(60)))
+        for l in wrap(c.address, maxChars: 55).prefix(2) { page.text(left, y + 2, 11, "F1", l); y -= 14 }
+        y -= 20
+
+        heading("Prices")
+        page.rule(y + 10)
+        for line in c.lines.prefix(maxLines) {
+            let titleParts = wrap(line.title + (line.note.isEmpty ? "" : " (\(line.note))"), maxChars: 48)
+            let priceParts = wrap(line.price, maxChars: 40)
+            let rows = max(titleParts.count, priceParts.count, 1)
+            ensure(Double(rows) * 14 + 4)
+            for r in 0..<rows {
+                if r < titleParts.count { page.text(left, y, 10.5, "F1", titleParts[r]) }
+                if r < priceParts.count { page.text(320, y, 10.5, "F1", priceParts[r]) }
+                y -= 14
+            }
+            y -= 4
+        }
+        if !c.totals.isEmpty { heading("Totals"); for t in c.totals { para(t, size: 10.5) } }
+        if !c.schedule.isEmpty { heading("Payment schedule"); for s in c.schedule { para(s, size: 10.5) } }
+        if !c.rules.isEmpty { heading("Terms"); for r in c.rules { para("- " + r) } }
+        if !c.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { heading("Notes"); para(c.notes) }
+        heading("Electronic signature consent")
+        para(c.consent, size: 9, maxChars: 105)
+
+        if let s = c.signed {
+            ensure(190)
+            y -= 8
+            page.text(left, y, 12, "F2", "Signed electronically"); y -= 10
+            let boxTop = y, boxH = 70.0, boxW = 260.0
+            page.ops += "0.5 w \(Page.f(left)) \(Page.f(boxTop - boxH)) \(Page.f(boxW)) \(Page.f(boxH)) re S\n"
+            page.ops += "1.4 w 1 J 1 j\n"
+            for stroke in s.strokes.prefix(60) {
+                let pts = stroke.prefix(400).compactMap { p -> (Double, Double)? in
+                    guard p.count >= 2 else { return nil }
+                    let px = Double(min(max(p[0], 0), 1000)), py = Double(min(max(p[1], 0), 1000))
+                    return (left + 6 + px / 1000 * (boxW - 12), boxTop - 6 - py / 1000 * (boxH - 12))
+                }
+                guard let first = pts.first else { continue }
+                var op = "\(Page.f(first.0)) \(Page.f(first.1)) m"
+                for p in pts.dropFirst() { op += " \(Page.f(p.0)) \(Page.f(p.1)) l" }
+                if pts.count == 1 { op += " \(Page.f(first.0 + 0.5)) \(Page.f(first.1)) l" }
+                page.ops += op + " S\n"
+            }
+            page.ops += "0.8 w\n"
+            y = boxTop - boxH - 16
+            para("Signer: \(s.name)", size: 10.5)
+            para("Signed at: \(s.signedAt) (UTC)", size: 10.5)
+            para("IP address: \(s.ipAddress)", size: 9)
+            para("Browser: \(String(s.userAgent.prefix(160)))", size: 9, maxChars: 110)
+            para("Document SHA-256: \(s.documentHash)", size: 8.5, maxChars: 120)
+            para("Record SHA-256: \(s.recordHash)", size: 8.5, maxChars: 120)
+            para("The document fingerprint is the SHA-256 of the exact quote text the signer was shown. Any change to that text gives a different fingerprint.", size: 8.5, maxChars: 120)
+        }
+        pages.append(page)
+        return assemble(pages)
+    }
+}
+
+extension AppData {
+    /// The quote or signed agreement as a PDF. Nil when the quote cannot be found.
+    public func signedAgreementPDF(quoteID: UUID, calendar: Calendar = .current) -> (filename: String, data: Data)? {
+        guard let q = quotes.first(where: { $0.id == quoteID }) else { return nil }
+        // The signed version prints what the customer saw (the published document), so the PDF matches the hash.
+        let doc: QuoteDocument
+        if let text = q.publishedDocument, q.signature != nil, let parsed = try? JSONDecoder().decode(QuoteDocument.self, from: Data(text.utf8)) {
+            doc = parsed
+        } else {
+            doc = quoteDocument(q, calendar: calendar)
+        }
+        let chosen = Set(q.signature?.selectedOptionalIDs ?? [])
+        let lines = doc.lines.map { l -> (title: String, price: String, note: String) in
+            guard l.optional else { return (l.title, l.price, "") }
+            let picked = q.signature == nil ? l.selected : chosen.contains(l.id)
+            return (l.title, l.price, picked ? "optional, chosen" : "optional, not chosen")
+        }
+        var signed: InvoicePDF.AgreementContent.Signed?
+        if let s = q.signature {
+            signed = .init(name: s.signerName, signedAt: QuoteESign.isoFormatter.string(from: s.signedAt), ipAddress: s.ipAddress,
+                           userAgent: s.userAgent, documentHash: s.documentHash, recordHash: s.recordHash, strokes: s.strokes)
+        }
+        // After signing, the schedule is the one for the customer's choices.
+        let schedule = q.signature != nil ? AgreementWording.schedule(q.effectiveAgreement, calendar: calendar) : doc.schedule
+        let content = InvoicePDF.AgreementContent(company: doc.company, number: doc.number, customer: doc.customer, address: doc.address,
+                                                  season: doc.season, issued: doc.issued, lines: lines, rules: doc.rules, schedule: schedule,
+                                                  totals: doc.totals, notes: doc.notes, consent: doc.consent, signed: signed)
+        let safe = String(q.number.filter { $0.isLetter || $0.isNumber || $0 == "-" }.prefix(30))
+        return ("\(q.signature == nil ? "Quote" : "Agreement")-\(safe.isEmpty ? "quote" : safe).pdf", InvoicePDF.agreement(content))
     }
 }

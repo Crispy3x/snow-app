@@ -18,6 +18,17 @@ public enum InvoiceError: Error, Equatable {
     case noLateFeeDue
 }
 
+/// What an invoice line is for, when it matters (agreement billing, review flags, card fees). Nil on ordinary lines.
+public enum InvoiceLineKind: String, Codable, Sendable {
+    case storm, secondPass, materials, hourly, services, extra, deposit, installment, cardFee
+
+    // A kind added by a newer version reads as a storm line instead of failing the invoice.
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = InvoiceLineKind(rawValue: raw) ?? .storm
+    }
+}
+
 public struct InvoiceLineItem: Identifiable, Equatable, Codable, Sendable {
     public var id: UUID
     public var description: String
@@ -26,17 +37,23 @@ public struct InvoiceLineItem: Identifiable, Equatable, Codable, Sendable {
     public var isLateFee: Bool
     /// Whether tax applies to this line (when the invoice has tax). Late fees are not taxed.
     public var taxable: Bool
+    /// What the line is for (agreement billing and card fees). Nil, and left out of the file, on ordinary lines.
+    public var kind: InvoiceLineKind?
 
-    public init(id: UUID = UUID(), description: String, amount: Money, stormID: String? = nil, isLateFee: Bool = false, taxable: Bool? = nil) {
+    public init(id: UUID = UUID(), description: String, amount: Money, stormID: String? = nil, isLateFee: Bool = false, taxable: Bool? = nil,
+                kind: InvoiceLineKind? = nil) {
         self.id = id
         self.description = description
         self.amount = amount
         self.stormID = stormID
         self.isLateFee = isLateFee
         self.taxable = taxable ?? !isLateFee
+        self.kind = kind
     }
 
-    private enum CodingKeys: String, CodingKey { case id, description, amount, stormID, isLateFee, taxable }
+    public var isCardFee: Bool { kind == .cardFee }
+
+    private enum CodingKeys: String, CodingKey { case id, description, amount, stormID, isLateFee, taxable, kind }
 
     // Older files have no `taxable`: lines are taxable except late fees (their invoices have no tax anyway).
     public init(from decoder: Decoder) throws {
@@ -47,6 +64,7 @@ public struct InvoiceLineItem: Identifiable, Equatable, Codable, Sendable {
         stormID = try c.decodeIfPresent(String.self, forKey: .stormID)
         isLateFee = try c.decodeIfPresent(Bool.self, forKey: .isLateFee) ?? false
         taxable = try c.decodeIfPresent(Bool.self, forKey: .taxable) ?? !isLateFee
+        kind = try? c.decodeIfPresent(InvoiceLineKind.self, forKey: .kind)
     }
 }
 
@@ -57,13 +75,28 @@ public struct ManualPayment: Identifiable, Equatable, Codable, Sendable {
     public var date: Date
     public var method: PaymentMethod
     public var note: String
+    /// The payment processor's id for a payment received online (Stripe payment intent), so it is recorded once.
+    public var externalID: String?
 
-    public init(id: UUID = UUID(), amount: Money, date: Date, method: PaymentMethod, note: String = "") {
+    public init(id: UUID = UUID(), amount: Money, date: Date, method: PaymentMethod, note: String = "", externalID: String? = nil) {
         self.id = id
         self.amount = amount
         self.date = date
         self.method = method
         self.note = note
+        self.externalID = externalID
+    }
+}
+
+/// Which agreement an invoice came from, and which payment of its schedule (Agreements.swift).
+public struct InvoiceAgreementRef: Equatable, Codable, Sendable {
+    public var contractID: UUID
+    /// The deposit or installment this invoice collects. Nil for storm billing.
+    public var installmentID: UUID?
+
+    public init(contractID: UUID, installmentID: UUID? = nil) {
+        self.contractID = contractID
+        self.installmentID = installmentID
     }
 }
 
@@ -114,6 +147,10 @@ public struct Invoice: Identifiable, Equatable, Codable, Sendable {
     /// False only for an invoice made since the last save that has not had the business's tax applied yet.
     /// Invoices from older files decode as stamped, with no tax.
     public private(set) var taxStamped: Bool
+    /// The agreement and payment of its schedule this invoice bills. Nil for older and hand-made invoices.
+    public var agreementRef: InvoiceAgreementRef?
+    /// The random code in this invoice's online payment link (StripePayments.swift). Nil until card payments are used.
+    public var payToken: String?
 
     public init(id: UUID = UUID(), number: String, customerID: UUID, siteID: UUID, issueDate: Date, dueDate: Date,
                 lines: [InvoiceLineItem] = [], notes: String = "") {
@@ -136,6 +173,7 @@ public struct Invoice: Identifiable, Equatable, Codable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, number, customerID, siteID, issueDate, dueDate, lines, payments, sentAt, isVoid, lateFeeApplied, notes, tax, discount, taxStamped
+        case agreementRef, payToken
     }
 
     // Older files have no tax or discount: they load as stamped with no tax and no discount, so their totals never change.
@@ -156,13 +194,15 @@ public struct Invoice: Identifiable, Equatable, Codable, Sendable {
         tax = try c.decodeIfPresent(InvoiceTax.self, forKey: .tax)
         discount = try c.decodeIfPresent(InvoiceDiscount.self, forKey: .discount)
         taxStamped = try c.decodeIfPresent(Bool.self, forKey: .taxStamped) ?? true
+        agreementRef = try? c.decodeIfPresent(InvoiceAgreementRef.self, forKey: .agreementRef)
+        payToken = try c.decodeIfPresent(String.self, forKey: .payToken)
     }
 
     /// Builds a draft from the billing engine's result (zero-amount lines are dropped).
     public static func fromBilling(_ result: BillingResult, number: String, customerID: UUID, siteID: UUID,
                                    issueDate: Date, netDays: Int = 14) -> Invoice {
         let lines = result.lines.filter { $0.amount.cents != 0 }
-            .map { InvoiceLineItem(description: $0.description, amount: $0.amount, stormID: $0.stormID) }
+            .map { InvoiceLineItem(description: $0.description, amount: $0.amount, stormID: $0.stormID, taxable: $0.taxable, kind: $0.kind) }
         return Invoice(number: number, customerID: customerID, siteID: siteID, issueDate: issueDate,
                        dueDate: issueDate.addingTimeInterval(Double(max(netDays, 0)) * 86_400), lines: lines)
     }
@@ -258,6 +298,27 @@ public struct Invoice: Identifiable, Equatable, Codable, Sendable {
 
     public mutating func void() { isVoid = true }
 
+    /// Whether a payment with this processor id is already recorded.
+    public func hasPayment(externalID: String) -> Bool { payments.contains { $0.externalID == externalID } }
+
+    /// A card payment received online. The card fee the customer paid (if any) goes on as its own line first, so the
+    /// invoice shows it separately and its balance stays right; it is the only line added after a payment. Recording
+    /// the same processor payment twice does nothing. An amount over the balance is recorded up to the balance.
+    @discardableResult
+    public mutating func recordOnlinePayment(amount: Money, fee: Money, feeLabel: String, externalID: String, date: Date) throws -> Bool {
+        guard !isVoid else { throw InvoiceError.alreadyVoid }
+        guard !hasPayment(externalID: externalID) else { return false }
+        guard amount.cents > 0 else { throw InvoiceError.invalidAmount }
+        if fee.cents > 0 {
+            lines.append(InvoiceLineItem(description: feeLabel, amount: fee, taxable: false, kind: .cardFee))
+        }
+        let paidAmount = Money(cents: min(amount.cents + max(fee.cents, 0), max(balance.cents, 0)))
+        guard paidAmount.cents > 0 else { return false }
+        payments.append(ManualPayment(amount: paidAmount, date: date, method: .card, note: "Paid online by card", externalID: externalID))
+        if sentAt == nil { sentAt = date }
+        return true
+    }
+
     /// The owner decides to charge the late fee. Adds one clearly labelled line, once.
     public mutating func applyLateFee(policy: LateFeePolicy, now: Date) throws {
         guard !isVoid else { throw InvoiceError.alreadyVoid }
@@ -352,16 +413,28 @@ public enum InvoicePlanner {
         public let heldBack: [Visit]
     }
 
-    public static func nextBilling(terms: ContractTerms, visits: [Visit], existing: [Invoice], includeSeasonalBase: Bool = true) -> NextBilling {
-        let active = existing.filter { !$0.isVoid }
+    /// Storms already on an invoice that is not void, with the earliest issue date.
+    public static func invoicedStorms(_ existing: [Invoice]) -> [String: Date] {
         var invoicedStormIssue: [String: Date] = [:]
-        for inv in active {
+        for inv in existing where !inv.isVoid {
             for line in inv.lines where !line.isLateFee {
                 if let storm = line.stormID {
                     invoicedStormIssue[storm] = min(invoicedStormIssue[storm] ?? inv.issueDate, inv.issueDate)
                 }
             }
         }
+        return invoicedStormIssue
+    }
+
+    /// Visits of storms that are on no invoice yet.
+    public static func freshVisits(_ visits: [Visit], existing: [Invoice]) -> [Visit] {
+        let invoiced = invoicedStorms(existing)
+        return visits.filter { invoiced[$0.stormID] == nil }
+    }
+
+    public static func nextBilling(terms: ContractTerms, visits: [Visit], existing: [Invoice], includeSeasonalBase: Bool = true) -> NextBilling {
+        let active = existing.filter { !$0.isVoid }
+        let invoicedStormIssue = invoicedStorms(existing)
         // Only a seasonal line counts. Other lines with no storm (a Quick invoice, a mowing job at the same address)
         // must not make the season price look billed, or it could never be invoiced.
         let baseAlreadyBilled = active.contains { $0.lines.contains { $0.stormID == nil && !$0.isLateFee && isSeasonalLine($0.description) } }

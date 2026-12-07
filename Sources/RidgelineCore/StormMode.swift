@@ -247,13 +247,9 @@ extension AppData {
                 inv.siteID == siteID && !inv.isVoid && inv.lines.contains { $0.stormID == stormName && !$0.isLateFee }
             }
             if billedBefore { already.append(siteID); continue }
-            let all = billingVisits(forSite: siteID)
-            let usedBefore = SnowBilling.bill(terms: contract.terms, visits: all.filter { $0.stormID != stormName }, includeSeasonalBase: false).pushesUsed
-            let result = SnowBilling.bill(terms: contract.terms, visits: all.filter { $0.stormID == stormName },
-                                          includeSeasonalBase: false, alreadyUsedPushes: usedBefore)
-            let number = InvoiceNumbering.next(existing: invoices.map(\.number))
-            let invoice = Invoice.fromBilling(result, number: number, customerID: site.customerID, siteID: siteID,
-                                              issueDate: now, netDays: profile.netDays)
+            let result = contractStormBilling(contract, stormID: stormName)
+            let invoice = contractInvoice(result, contract: contract, customerID: site.customerID, now: now)
+            let number = invoice.number
             guard !invoice.lines.isEmpty, invoice.total.cents > 0 else { nothing.append(siteID); continue }
             invoices.append(invoice)
             created.append(number)

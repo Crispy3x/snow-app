@@ -45,9 +45,16 @@ public struct Visit: Equatable, Sendable {
     public let snowDepthInches: Double
     public let hours: Double
     public let materials: Money
+    /// What was spread, with amounts and units, for materials lines priced per unit or per visit (Agreements.swift).
+    public let materialEntries: [VisitMaterialEntry]
+    /// The property's services the crew did, for lines at the property's own prices.
+    public let servicesDone: [String]
+    /// What the proof of service is missing ("No after photo"), shown as a flag when the office reviews drafts.
+    public let proofGaps: [String]
 
     public init(id: UUID = UUID(), stormID: String, date: Date, status: VisitStatus = .completed,
-                snowDepthInches: Double = 0, hours: Double = 0, materials: Money = .zero) {
+                snowDepthInches: Double = 0, hours: Double = 0, materials: Money = .zero,
+                materialEntries: [VisitMaterialEntry] = [], servicesDone: [String] = [], proofGaps: [String] = []) {
         self.id = id
         self.stormID = stormID
         self.date = date
@@ -55,6 +62,9 @@ public struct Visit: Equatable, Sendable {
         self.snowDepthInches = snowDepthInches
         self.hours = hours
         self.materials = materials
+        self.materialEntries = materialEntries
+        self.servicesDone = servicesDone
+        self.proofGaps = proofGaps
     }
 }
 
@@ -62,6 +72,18 @@ public struct InvoiceLine: Equatable, Sendable {
     public let description: String
     public let stormID: String?
     public let amount: Money
+    /// Whether tax applies (when the invoice has tax).
+    public var taxable: Bool = true
+    /// What the line is for, when it matters for review and caps (Agreements.swift). Nil: an ordinary line.
+    public var kind: InvoiceLineKind? = nil
+
+    public init(description: String, stormID: String?, amount: Money, taxable: Bool = true, kind: InvoiceLineKind? = nil) {
+        self.description = description
+        self.stormID = stormID
+        self.amount = amount
+        self.taxable = taxable
+        self.kind = kind
+    }
 }
 
 public struct BillingResult: Equatable, Sendable {
@@ -69,9 +91,11 @@ public struct BillingResult: Equatable, Sendable {
     public var total: Money { lines.reduce(.zero) { $0 + $1.amount } }
     /// Completed pushes counted against the contract this season.
     public let pushesUsed: Int
-    /// For hybrid contracts: true once the included pushes are used up.
+    /// For hybrid contracts: true once the included pushes are used up. For agreements: the seasonal dollar cap was reached.
     public let capReached: Bool
     public let skippedVisitCount: Int
+    /// Things the office should look at before sending: below trigger, second pass, cap reached, missing proof.
+    public var flags: [BillingFlag] = []
 }
 
 /// Builds invoice lines for a season. One line per storm, skipped visits are never billed.

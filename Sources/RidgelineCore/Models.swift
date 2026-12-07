@@ -188,11 +188,28 @@ public struct SnowContract: Identifiable, Equatable, Codable, Sendable {
     /// Season label, e.g. "2026-27".
     public var season: String
     public var terms: ContractTerms
+    /// A multi-line agreement (Agreements.swift). When set, billing follows it and `terms` is only its summary for older
+    /// screens. Nil on contracts made before agreements: they bill by `terms` exactly as before.
+    public var agreement: AgreementTerms?
+    /// The quote this contract came from.
+    public var quoteID: UUID?
+    /// When the agreement started (the quote was accepted), so the schedule and the cap count from there.
+    public var startedAt: Date?
 
-    public init(id: UUID = UUID(), siteID: UUID, season: String, terms: ContractTerms) {
+    public init(id: UUID = UUID(), siteID: UUID, season: String, terms: ContractTerms, agreement: AgreementTerms? = nil,
+                quoteID: UUID? = nil, startedAt: Date? = nil) {
         self.id = id
         self.siteID = siteID
         self.season = season
         self.terms = terms
+        self.agreement = agreement
+        self.quoteID = quoteID
+        self.startedAt = startedAt
     }
+
+    /// The contract's terms in the multi-line form, for display: the agreement, or the old terms converted.
+    public var effectiveAgreement: AgreementTerms { agreement ?? AgreementTerms(legacy: terms) }
+
+    /// One plain sentence describing the contract.
+    public var summary: String { agreement?.summary ?? terms.summary }
 }

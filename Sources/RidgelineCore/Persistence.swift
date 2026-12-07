@@ -86,6 +86,8 @@ public struct AppData: Equatable, Codable, Sendable {
     public var uploadQueue = MediaUploadQueue()
     /// Who took which stop of a storm (StormDispatch.swift), so two drivers on one route never do the same stop.
     public var stormStopClaims: [StormStopClaim] = []
+    /// Card payments through Stripe Connect: settings, fee pass-through and sync cursors (StripePayments.swift).
+    public var onlinePayments = OnlinePaymentSettings()
 
     public init() {}
 
@@ -145,6 +147,7 @@ public struct AppData: Equatable, Codable, Sendable {
         routeRunRecords = (try? c.decodeIfPresent([RouteRunRecord].self, forKey: .routeRunRecords)) ?? []
         uploadQueue = (try? c.decodeIfPresent(MediaUploadQueue.self, forKey: .uploadQueue)) ?? MediaUploadQueue()
         stormStopClaims = (try? c.decodeIfPresent([StormStopClaim].self, forKey: .stormStopClaims)) ?? []
+        onlinePayments = (try? c.decodeIfPresent(OnlinePaymentSettings.self, forKey: .onlinePayments)) ?? OnlinePaymentSettings()
     }
 }
 

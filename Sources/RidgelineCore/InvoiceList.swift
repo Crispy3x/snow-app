@@ -188,12 +188,10 @@ extension AppData {
         var result = BillingRunResult()
         for contract in currentContracts {
             guard let site = sites.first(where: { $0.id == contract.siteID }) else { continue }
-            let visits = billingVisits(forSite: site.id)
-            let next = InvoicePlanner.nextBilling(terms: contract.terms, visits: visits, existing: invoices.filter { $0.siteID == site.id })
+            // Older contracts bill as before; agreements follow their lines and rules (AgreementBilling.swift).
+            let next = contractNextBilling(contract)
             result.heldBackVisits += next.heldBack.count
-            let number = InvoiceNumbering.next(existing: invoices.map(\.number))
-            let invoice = Invoice.fromBilling(next.result, number: number, customerID: site.customerID, siteID: site.id,
-                                              issueDate: now, netDays: profile.netDays)
+            let invoice = contractInvoice(next.result, contract: contract, customerID: site.customerID, now: now)
             guard !invoice.lines.isEmpty, invoice.total.cents > 0 else { continue }
             invoices.append(invoice)
             result.contractInvoices.append(invoice)

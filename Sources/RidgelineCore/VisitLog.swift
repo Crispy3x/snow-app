@@ -137,7 +137,28 @@ public struct VisitRecord: Identifiable, Equatable, Codable, Sendable {
     /// Billing view of this record.
     public func asBillingVisit(materials: Money = .zero) -> Visit {
         Visit(id: id, stormID: stormID, date: arrival, status: status,
-              snowDepthInches: snowDepthInches, hours: durationHours, materials: materials)
+              snowDepthInches: snowDepthInches, hours: durationHours, materials: materials,
+              materialEntries: billingMaterialEntries, servicesDone: servicesDone ?? [], proofGaps: proofGaps)
+    }
+
+    /// What was spread, for billing: the structured entries, or the one material older visits have, or their salt pounds.
+    public var billingMaterialEntries: [VisitMaterialEntry] {
+        if let materials { return materials.filter { $0.type != MaterialType.none && $0.quantity > 0 } }
+        if let t = material, t != MaterialType.none, let a = materialAmount, a > 0 {
+            return [VisitMaterialEntry(id: id, type: t, quantity: a, unit: t.unit)]
+        }
+        if saltPounds > 0 { return [VisitMaterialEntry(id: id, type: .rockSalt, quantity: saltPounds, unit: .pounds)] }
+        return []
+    }
+
+    /// What the proof of a completed visit is missing, for the office's review before invoices go out.
+    public var proofGaps: [String] {
+        guard status == .completed else { return [] }
+        var out: [String] = []
+        if !hasAfterPhoto { out.append("No after photo") }
+        if departure == nil { out.append("No check-out time") }
+        if gpsPoint == nil && geofence != .inside { out.append("No GPS point") }
+        return out
     }
 }
 

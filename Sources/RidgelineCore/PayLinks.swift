@@ -21,6 +21,20 @@ public enum PayLink {
         return comps.string
     }
 
+    /// A card payment page on the business's own portal server (https://<server>/p/<code>, StripePayments.swift), or nil.
+    public static func cleanPayPage(_ raw: String) -> String? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count <= 300, let comps = URLComponents(string: text), comps.scheme?.lowercased() == "https",
+              comps.user == nil, comps.password == nil, comps.query == nil, comps.fragment == nil,
+              let host = comps.host, !host.isEmpty else { return nil }
+        let parts = comps.path.split(separator: "/")
+        guard parts.count == 2, parts[0] == "p", PortalToken.isWellFormed(String(parts[1])) else { return nil }
+        return comps.string
+    }
+
+    /// An owner's payment link or the business's own card payment page.
+    public static func cleanAny(_ raw: String) -> String? { clean(raw) ?? cleanPayPage(raw) }
+
     /// What to tell the owner when a pasted link is turned down.
     public static func problem(for raw: String) -> String? {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -30,7 +30,7 @@ public enum InvoiceMessage {
         }
         let pay = howToPay.trimmingCharacters(in: .whitespacesAndNewlines)
         if !pay.isEmpty { lines.append("How to pay: \(pay)") }
-        if let link = payLink.flatMap(PayLink.clean) { lines.append("Pay online: \(link)") }
+        if let link = payLink.flatMap(PayLink.cleanAny) { lines.append("Pay online: \(link)") }
         if let portalURL { lines.append(""); lines.append("See all your bills and this winter's visits: \(portalURL)") }
         lines.append("")
         lines.append(company)
@@ -53,16 +53,15 @@ extension AppData {
               let customer = customers.first(where: { $0.id == site.customerID }) else {
             return AutoInvoiceOutcome(invoice: nil, message: nil, note: "This site has no contract, so nothing was invoiced.")
         }
-        let visits = billingVisits(forSite: site.id)
         // A return trip in a storm whose invoice is still an unsent draft: the draft is brought up to date, so the
         // visit is billed (every visit a push, more hours, deeper snow) instead of being silently left out.
-        if let updated = refreshDraft(forStorm: record.stormID, siteID: site.id, terms: contract.terms, visits: visits) {
+        if let updated = refreshDraft(forStorm: record.stormID, contract: contract) {
             return AutoInvoiceOutcome(invoice: updated, message: nil,
                                       note: "Draft invoice \(updated.number) was updated for this visit. It is now \(updated.total.formatted).")
         }
-        let next = InvoicePlanner.nextBilling(terms: contract.terms, visits: visits, existing: invoices.filter { $0.siteID == site.id }, includeSeasonalBase: false)
-        let number = InvoiceNumbering.next(existing: invoices.map(\.number))
-        var invoice = Invoice.fromBilling(next.result, number: number, customerID: customer.id, siteID: site.id, issueDate: now, netDays: profile.netDays)
+        let next = contractNextBilling(contract, includeSeasonalBase: false)
+        var invoice = contractInvoice(next.result, contract: contract, customerID: customer.id, now: now)
+        let number = invoice.number
         guard !invoice.lines.isEmpty, invoice.total.cents > 0 else {
             return AutoInvoiceOutcome(invoice: nil, message: nil, note: "Nothing to bill for this stop under this contract.")
         }
@@ -85,22 +84,38 @@ extension AppData {
         let portal = (RoutingServerSettings.validatedURL(base) != nil && token != nil) ? "\(base.hasSuffix("/") ? String(base.dropLast()) : base)/c/\(token!)" : nil
         let company = companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Your snow crew" : companyName
         var message = InvoiceMessage.compose(invoice: invoice, customer: customer, site: site, company: company, portalURL: portal,
-                                             howToPay: profile.paymentInstructions, payLink: profile.payLink, calendar: calendar)
+                                             howToPay: profile.paymentInstructions, payLink: invoicePayLink(invoice), calendar: calendar)
         if let pdf = invoicePDF(number: number, calendar: calendar) { message.attachment = EmailAttachment(filename: pdf.filename, data: pdf.data) }
         return AutoInvoiceOutcome(invoice: invoice, message: message, note: "Invoice \(number) is ready to email to the client.")
     }
 
     /// Raises the storm's line on an unsent, unpaid draft to what the contract bills now that another visit was logged.
     /// Returns the updated draft, or nil when there is no such draft or nothing more is owed. A sent invoice is never changed.
-    private mutating func refreshDraft(forStorm stormID: String, siteID: UUID, terms: ContractTerms, visits: [Visit]) -> Invoice? {
+    private mutating func refreshDraft(forStorm stormID: String, contract: SnowContract) -> Invoice? {
+        let siteID = contract.siteID
         guard let i = invoices.firstIndex(where: { inv in
             inv.siteID == siteID && inv.sentAt == nil && inv.isEditable && inv.lines.contains { $0.stormID == stormID && !$0.isLateFee }
         }), let old = invoices[i].lines.first(where: { $0.stormID == stormID && !$0.isLateFee }) else { return nil }
-        let usedBefore = SnowBilling.bill(terms: terms, visits: visits.filter { $0.stormID != stormID }, includeSeasonalBase: false).pushesUsed
-        let again = SnowBilling.bill(terms: terms, visits: visits.filter { $0.stormID == stormID },
-                                     includeSeasonalBase: false, alreadyUsedPushes: usedBefore)
-        guard let fresh = again.lines.first(where: { $0.stormID == stormID }), fresh.amount > old.amount else { return nil }
-        do { try invoices[i].updateLine(id: old.id, description: fresh.description, amount: fresh.amount) } catch { return nil }
+        let again = contractStormBilling(contract, stormID: stormID, excludingInvoice: invoices[i].id)
+        guard contract.agreement != nil else {
+            // An older contract: one line per storm, raised when the storm now bills more.
+            guard let fresh = again.lines.first(where: { $0.stormID == stormID }), fresh.amount > old.amount else { return nil }
+            do { try invoices[i].updateLine(id: old.id, description: fresh.description, amount: fresh.amount) } catch { return nil }
+            return invoices[i]
+        }
+        // An agreement can bill several lines per storm (push, return trips, salt): the storm's lines are replaced
+        // when the storm now bills more in all.
+        let oldLines = invoices[i].lines.filter { $0.stormID == stormID && !$0.isLateFee }
+        let oldTotal = oldLines.reduce(Money.zero) { $0 + $1.amount }
+        let newLines = again.lines.filter { $0.stormID == stormID && $0.amount.cents != 0 }
+        let newTotal = newLines.reduce(Money.zero) { $0 + $1.amount }
+        guard newTotal > oldTotal else { return nil }
+        do {
+            for l in oldLines { try invoices[i].removeLine(id: l.id) }
+            for l in newLines {
+                try invoices[i].addLine(InvoiceLineItem(description: l.description, amount: l.amount, stormID: l.stormID, taxable: l.taxable, kind: l.kind))
+            }
+        } catch { return nil }
         return invoices[i]
     }
 

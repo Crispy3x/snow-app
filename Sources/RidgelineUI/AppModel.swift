@@ -318,16 +318,17 @@ public final class AppModel {
     @discardableResult
     public func createInvoice(for contract: SnowContract) -> String {
         guard let site = data.sites.first(where: { $0.id == contract.siteID }) else { return "Site not found." }
-        let visits = data.billingVisits(forSite: site.id)
-        let existing = data.invoices.filter { $0.siteID == site.id }
-        let next = InvoicePlanner.nextBilling(terms: contract.terms, visits: visits, existing: existing)
-        let number = InvoiceNumbering.next(existing: data.invoices.map(\.number))
-        let invoice = Invoice.fromBilling(next.result, number: number, customerID: site.customerID, siteID: site.id, issueDate: Date(), netDays: data.profile.netDays)
+        // The contract's rules: an agreement's second pass, trigger, cap, materials and the property's own prices.
+        let next = data.contractNextBilling(contract)
+        let invoice = data.contractInvoice(next.result, contract: contract, customerID: site.customerID, now: Date())
+        let number = invoice.number
         var message = "Nothing new to bill."
         if !invoice.lines.isEmpty {
             data.invoices.append(invoice)
+            _ = data.stampTaxOnNewInvoices()
             save()
             message = "Created draft \(number) for \((data.invoices.last ?? invoice).total.formatted)."
+            if !next.result.flags.isEmpty { message += " Check before sending: " + next.result.flags.map(\.kind.title).joined(separator: ", ") + "." }
         }
         if !next.heldBack.isEmpty {
             message += " \(next.heldBack.count) visit(s) were added after their storm was invoiced and are not billed automatically."

@@ -6,6 +6,8 @@ import { PRIVACY, TERMS_URL, cleanSupportEmail, privacySections, supportSections
 import { createEmbed, parseEmbedOrigins, cleanPublicUrl } from './embed.mjs';
 import { SALT_RE, HASH_RE, cleanReviewUrl } from './lookup.mjs';
 import { createBlast } from './blast.mjs';
+import { createQuotes } from './quotes.mjs';
+import { createStripe, loadStripeConfig } from './stripe.mjs';
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{22,64}$/;
 // Hosted server: each business (company) gets an id and its own private publish key (POST /v1/portal/companies).
@@ -38,6 +40,8 @@ export function cleanPayUrl(v) {
   const host = u.hostname.toLowerCase();
   return PAY_HOSTS.some((h) => host === h || host.endsWith('.' + h)) ? u.href : '';
 }
+// A bill can also point at this server's own card pay page (/p/<token>, Stripe Connect), sent as a relative path.
+export const cleanBillPayUrl = (v) => (typeof v === 'string' && /^\/p\/[A-Za-z0-9_-]{22,64}$/.test(v) ? v : cleanPayUrl(v));
 const MAX_BILLS = 30;
 const DAY = 86_400_000;
 // Client activity the app turns into notifications on the owner's phone (GET /v1/portal/events). Only the page token, what
@@ -88,6 +92,8 @@ export function loadPortalConfig(env = process.env) {
     lookupGlobal: num(env.PORTAL_LOOKUP_GLOBAL, 300),             // tries for the whole server per window
     lookupWindowMinutes: num(env.PORTAL_LOOKUP_WINDOW_MIN, 10),
     lookupMinMs: num(env.PORTAL_LOOKUP_MIN_MS, 250),              // every answer takes at least this long
+    // Card payments through Stripe Connect (stripe.mjs): off until STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are set.
+    stripe: loadStripeConfig(env),
   };
 }
 
@@ -122,7 +128,7 @@ export function isValidEmail(t) {
   return d.includes('.') && !d.startsWith('.') && !d.endsWith('.') && !d.includes('..');
 }
 
-const ASSET_TYPES = { 'leaflet.js': 'text/javascript; charset=utf-8', 'leaflet.css': 'text/css; charset=utf-8', 'portal.js': 'text/javascript; charset=utf-8', 'frame.js': 'text/javascript; charset=utf-8' };
+const ASSET_TYPES = { 'leaflet.js': 'text/javascript; charset=utf-8', 'leaflet.css': 'text/css; charset=utf-8', 'portal.js': 'text/javascript; charset=utf-8', 'frame.js': 'text/javascript; charset=utf-8', 'sign.js': 'text/javascript; charset=utf-8' };
 // A truck position older than this is not shown. The app sends one about every minute while it is sharing (even standing
 // still), so four minutes allows a few missed sends and no more: a phone that was locked or lost signal must not leave a truck
 // parked on the client's map at a place it left long ago.
@@ -205,6 +211,8 @@ export function createPortal(config, deps = {}) {
   let state = { snapshots: {}, requests: [], companies: {}, events: [], eventSeq: 0 };
   let keyIndex = new Map();            // keyHash -> { id: company id, crew: label or null }
   let blast = null;                    // email blasts and unsubscribe links (blast.mjs); state.unsubs: token -> { owner, at, c, out? }
+  let quotes = null;                   // quotes signed from a link (quotes.mjs); state.quotes, state.quoteEvents
+  let stripePay = null;                // card payments through Stripe Connect (stripe.mjs); state.stripe
   // Truck positions are short-lived, so they live in memory only and are never saved to disk.
   const trucks = new Map();            // "<scope>|<label>" -> { scope, label, latitude, longitude, updatedAt }; scope is the company id, '' for owner tokens
   // Live arrival times from crew phones, also in memory only: page token -> ("<scope>|<truck label>" -> entry). Each phone sends the
@@ -245,6 +253,8 @@ export function createPortal(config, deps = {}) {
       if (!owners.has(id) && t - (c.lastUsedAt || c.createdAt || 0) > config.snapshotTtlDays * DAY) delete state.companies[id];
     }
     blast?.purge(t, state.companies);
+    quotes?.purge(t, state.companies);
+    stripePay?.purge(t, state.companies);
     indexKeys();
   }
   function indexKeys() {
@@ -363,6 +373,9 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
   }
   const notFound = (res) => sendHtml(res, 404, page('Page not available', '<div class="card"><h1>This page is not available</h1><p>The link may be old or mistyped. Please contact your snow service provider.</p></div>'));
   blast = createBlast({ config, getState: () => state, save, now, fetchImpl, log, emailDaily, sendJson, sendHtml, page, jsonBody, readBody, ipAllowed });
+  quotes = createQuotes({ config, getState: () => state, save, now, log, sendJson, sendHtml, page, jsonBody, readBody, ipAllowed, escapeHtml, cleanText, clientIp, formatMoney });
+  stripePay = createStripe({ config: config.stripe || loadStripeConfig({}), portalConfig: config, getState: () => state, save, now, fetchImpl, log, sendJson, sendHtml, page,
+    jsonBody, ipAllowed, escapeHtml, cleanText, formatMoney, emailDaily });
 
   // ---- map, weather, tips: what the client page adds on top of the status
   const round = (n, d) => Math.round(n * 10 ** d) / 10 ** d;
@@ -653,7 +666,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
           // Amounts come as minor units plus the business currency (default US dollars) when the app sends them; older apps send text.
           const money = b.amountMinor !== undefined ? formatMoney(b.amountMinor, b.currency ?? 'USD', b.minorUnits ?? 2) : '';
           bills.push({ number: cleanText(b.number, 24), label: cleanText(b.label, 120), total: money || cleanText(b.total, 24), status: b.status, due: cleanText(b.due, 40),
-            payUrl: b.status === 'Paid' ? '' : cleanPayUrl(b.payURL ?? b.payUrl) });
+            payUrl: b.status === 'Paid' ? '' : cleanBillPayUrl(b.payURL ?? b.payUrl) });
         }
       }
       next.push([s.token, { company, stormId, stormName, expected, routeDay, label: cleanText(s.label, 120) || 'Your property', status: s.status,
@@ -834,6 +847,8 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     for (const [k, x] of [...trucks]) if (x.scope === id) trucks.delete(k);
     delete state.companies[id];
     blast.removeBusiness(id);
+    quotes.removeBusiness(id);
+    stripePay.removeBusiness(id);
     indexKeys();
     removePages(pages);
     save();
@@ -980,7 +995,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     /** True for the paths this module owns, so another handler can take everything else. */
     matches(rawUrl) {
       const p = (rawUrl || '').split('?')[0];
-      return p.startsWith('/c/') || p.startsWith('/u/') || p.startsWith('/assets/') || p.startsWith('/v1/portal/') || p.startsWith('/v1/send/') || p === '/embed.js' || p.startsWith('/embed/') || PUBLIC_PAGES.has(p.replace(/\/+$/, ''));
+      return p.startsWith('/c/') || p.startsWith('/u/') || p.startsWith('/q/') || p.startsWith('/p/') || p.startsWith('/stripe/') || p.startsWith('/v1/stripe/') || p.startsWith('/assets/') || p.startsWith('/v1/portal/') || p.startsWith('/v1/send/') || p === '/embed.js' || p.startsWith('/embed/') || PUBLIC_PAGES.has(p.replace(/\/+$/, ''));
     },
     async handle(req, res) {
       let url;
@@ -997,6 +1012,8 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
         }
         if (embed.matches(path)) return await embed.handle(req, res, path, url);
         if (blast.matches(path)) return await blast.handlePublic(req, res, path);
+        if (quotes.matchesPublic(path)) return await quotes.handlePublic(req, res, path, url);
+        if (stripePay.matchesPublic(path)) return await stripePay.handlePublic(req, res, path, url);
         if (path.startsWith('/assets/')) {
           const name = path.slice('/assets/'.length);
           const asset = req.method === 'GET' && /^[a-z.]+$/.test(name) ? assets.get(name) : null;      // only the listed files, never a path
@@ -1072,6 +1089,8 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
         if (req.method === 'POST' && path === '/v1/send/email') return await sendEmail(req, res, auth);
         if (req.method === 'POST' && path === '/v1/send/blast') return await blast.sendBlast(req, res, auth);
         if (req.method === 'GET' && path === '/v1/portal/unsubscribes') return blast.getUnsubscribes(res, auth);
+        if (await quotes.handleApi(req, res, path, url, auth)) return;
+        if (await stripePay.handleApi(req, res, path, url, auth)) return;
         return sendJson(res, 404, { error: 'Not found' });
       } catch {
         return sendJson(res, 500, { error: 'Internal error' });
@@ -1085,5 +1104,6 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     },
     /** For tests. */
     _state: () => state,
+    _stripe: () => stripePay,
   };
 }

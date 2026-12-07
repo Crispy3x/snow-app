@@ -28,6 +28,18 @@ public struct Quote: Identifiable, Equatable, Codable, Sendable {
     public var tax: InvoiceTax?
     /// A discount on the quote, taken before tax. Nil: none.
     public var discount: InvoiceDiscount?
+    /// The multi-line agreement (Agreements.swift). Nil on quotes made before: they keep `terms` alone. When set,
+    /// `terms` holds `agreement.primaryTerms` for older screens and older app versions.
+    public var agreement: AgreementTerms?
+    /// The random code in the customer's quote link (/q/<token>) once it is published (QuoteESign.swift).
+    public var publicToken: String?
+    /// The exact quote document the customer's page shows (canonical JSON). Its SHA-256 is what the customer signs.
+    public var publishedDocument: String?
+    public var publishedAt: Date?
+    /// The customer's electronic signature, once they accepted from the link.
+    public var signature: QuoteSignature?
+    /// The customer declined from the link, with their reason if they gave one.
+    public var declinedReason: String?
 
     public init(id: UUID = UUID(), number: String, customerID: UUID, address: String, season: String,
                 terms: ContractTerms, createdAt: Date, validDays: Int = 30, notes: String = "") {
@@ -40,6 +52,18 @@ public struct Quote: Identifiable, Equatable, Codable, Sendable {
         self.createdAt = createdAt
         self.validUntil = createdAt.addingTimeInterval(Double(max(validDays, 0)) * 86_400)
         self.notes = notes
+    }
+
+    /// The quote's terms in the multi-line form: the agreement, or the old single terms converted.
+    public var effectiveAgreement: AgreementTerms { agreement ?? AgreementTerms(legacy: terms) }
+
+    /// One plain sentence for lists.
+    public var summary: String { agreement?.summary ?? terms.summary }
+
+    /// Sets the multi-line agreement and the matching single terms.
+    public mutating func setAgreement(_ a: AgreementTerms) {
+        agreement = a
+        terms = a.primaryTerms
     }
 
     public func status(now: Date) -> QuoteStatus {
@@ -64,8 +88,9 @@ public struct Quote: Identifiable, Equatable, Codable, Sendable {
 
     /// The contract for an accepted quote, once the site exists.
     public func makeContract(siteID: UUID) throws -> SnowContract {
-        guard acceptedAt != nil else { throw QuoteError.notAccepted }
-        return SnowContract(siteID: siteID, season: season, terms: terms)
+        guard let acceptedAt else { throw QuoteError.notAccepted }
+        return SnowContract(siteID: siteID, season: season, terms: agreement?.primaryTerms ?? terms, agreement: agreement,
+                            quoteID: id, startedAt: acceptedAt)
     }
 }
 

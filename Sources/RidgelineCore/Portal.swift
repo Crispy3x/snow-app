@@ -367,7 +367,7 @@ extension PortalSnapshotBuilder {
                 let label = inv.lines.count == 1 ? inv.lines[0].description : "\(inv.lines.count) items"
                 return PortalBill(number: inv.number, label: label, total: data.profile.portalShowsAmounts ? inv.total.formatted(in: data.currency) : "",
                                   status: status, due: state == .paid ? "" : "Due \(f.string(from: inv.dueDate))",
-                                  payURL: state == .paid ? nil : data.profile.payLink.flatMap(PayLink.clean),
+                                  payURL: state == .paid ? nil : (data.onlinePayments.isLive && inv.payToken != nil ? "/p/\(inv.payToken!)" : data.profile.payLink.flatMap(PayLink.clean)),
                                   amountMinor: data.profile.portalShowsAmounts ? inv.total.cents : nil,
                                   currency: data.profile.portalShowsAmounts ? data.currency.code : nil,
                                   minorUnits: data.profile.portalShowsAmounts ? data.currency.minorUnits : nil)
@@ -423,6 +423,11 @@ public struct PortalClient: Sendable {
         let (data, status) = try await client.send(r)
         guard status == 200 else { throw PortalError.server(status) }
         return data
+    }
+
+    /// Any call to this server with this client's key, for the other parts of the portal API (quotes, card payments).
+    func call(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil) async throws -> Data {
+        try await send(request(method, path, query: query, body: body))
     }
 
     public func publish(_ snapshot: PortalSnapshot) async throws {

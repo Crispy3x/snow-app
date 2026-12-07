@@ -256,7 +256,7 @@ public struct InvoiceTotals: Equatable, Sendable {
 extension Invoice {
     /// Subtotal, discount, tax and total. See `InvoiceTotals` for the rules.
     public var totals: InvoiceTotals {
-        InvoiceTotals.compute(lines: lines.map { ($0.amount, $0.taxable, !$0.isLateFee) }, discount: discount, tax: tax)
+        InvoiceTotals.compute(lines: lines.map { ($0.amount, $0.taxable, !$0.isLateFee && !$0.isCardFee) }, discount: discount, tax: tax)
     }
 }
 

@@ -67,7 +67,7 @@ extension AppData {
         let portal = (RoutingServerSettings.validatedURL(base) != nil && token != nil) ? "\(base.hasSuffix("/") ? String(base.dropLast()) : base)/c/\(token!)" : nil
         let company = companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Your snow crew" : companyName
         var message = InvoiceMessage.compose(invoice: invoice, customer: customer, site: site, company: company, portalURL: portal,
-                                             howToPay: profile.paymentInstructions, payLink: profile.payLink, calendar: calendar)
+                                             howToPay: profile.paymentInstructions, payLink: invoicePayLink(invoice), calendar: calendar)
         if let pdf = invoicePDF(number: invoice.number, calendar: calendar) { message.attachment = EmailAttachment(filename: pdf.filename, data: pdf.data) }
         return .ready(message)
     }
