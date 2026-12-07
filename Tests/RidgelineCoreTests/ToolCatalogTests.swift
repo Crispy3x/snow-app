@@ -37,7 +37,7 @@ final class ToolCatalogTests: XCTestCase {
 
     func testCrewMemberSeesOnlyFieldTools() throws {
         let d = try employee(.crewMember)
-        XCTAssertEqual(ids(d), [.route, .visits, .proof, .timeClock, .weather, .assistant])
+        XCTAssertEqual(ids(d), [.route, .visits, .proof, .timeClock, .weather, .assistant, .whatsNew])
         XCTAssertEqual(d.toolSections().first?.section, .field)
     }
 
@@ -45,7 +45,7 @@ final class ToolCatalogTests: XCTestCase {
         // Even a manager with every permission but settings gets crew tools only here; money and team stay with the owner.
         let d = try employee(.manager, extra: Set(Permission.allCases))
         let seen = Set(ids(d))
-        for id: ToolID in [.invoices, .quotes, .expenses, .revenue, .jobCosts, .prices, .team, .permissions, .timesheets,
+        for id: ToolID in [.invoices, .transactions, .taxCurrency, .emailBlast, .quotes, .expenses, .revenue, .jobCosts, .prices, .team, .permissions, .timesheets,
                            .website, .subscription, .seasonLinks, .reviews, .importClients] {
             XCTAssertFalse(seen.contains(id), id.rawValue)
         }
@@ -68,6 +68,10 @@ final class ToolCatalogTests: XCTestCase {
         XCTAssertFalse(ToolCatalog.isLocked(perms) { trial.canUse($0, now: self.now) })
         let lockedOnPro = ToolCatalog.all.filter { t in ToolCatalog.isLocked(t) { pro.canUse($0, now: self.now) } }.map(\.id)
         XCTAssertEqual(lockedOnPro, [.permissions])
+        // Email blasts come with Pro, so Solo sees them locked too.
+        let solo = Subscription(trialStart: now, plan: .solo)
+        let lockedOnSolo = ToolCatalog.all.filter { t in ToolCatalog.isLocked(t) { solo.canUse($0, now: self.now) } }.map(\.id)
+        XCTAssertEqual(lockedOnSolo, [.emailBlast, .permissions])
     }
 
     func testSearchMatchesTitlesLinesAndKeywords() throws {

@@ -19,12 +19,11 @@ public enum ToolID: String, CaseIterable, Sendable {
     // In the field
     case route, visits, proof, timeClock, storm, weather
     // Money
-    case invoices, transactions, quotes, expenses, revenue, jobCosts, prices
+    case invoices, transactions, quotes, expenses, revenue, jobCosts, prices, taxCurrency
     // Clients
-    case requests, seasonLinks, reviews, importClients
-    // (Client message blasts go here once that screen lands: add a case, a ToolInfo row and the destination in ToolsView.)
+    case requests, emailBlast, seasonLinks, reviews, importClients
     // Business
-    case team, permissions, timesheets, website, assistant, subscription
+    case team, permissions, timesheets, website, assistant, whatsNew, subscription
 }
 
 public struct ToolInfo: Identifiable, Equatable, Sendable {
@@ -91,9 +90,13 @@ public enum ToolCatalog {
                  permission: .viewRevenue, keywords: ["reports", "margin", "sites"]),
         ToolInfo(.prices, .money, "Services and prices", "Save the services you sell so invoices fill in fast",
                  permission: .viewRevenue, keywords: ["items", "price list", "rates"]),
+        ToolInfo(.taxCurrency, .money, "Tax and currency", "Sales tax, your tax ID and the currency you bill in",
+                 permission: .manageSettings, keywords: ["vat", "gst", "hst", "sales tax", "exempt", "dollars", "euro"]),
 
         ToolInfo(.requests, .clients, "Requests", "What clients asked for on their own page",
                  permission: .viewRequests, crewVisible: true, keywords: ["inbox", "leads", "ask", "thanks"]),
+        ToolInfo(.emailBlast, .clients, "Email clients", "Send one email to every client who agreed to get email",
+                 permission: .editClients, feature: .clientBroadcasts, keywords: ["blast", "newsletter", "announce", "message", "marketing"]),
         ToolInfo(.seasonLinks, .clients, "Winter page links", "Send each client their private page for the season",
                  permission: .editClients, keywords: ["portal", "text", "message", "link"]),
         ToolInfo(.reviews, .clients, "Review requests", "Ask happy clients for a Google review",
@@ -111,6 +114,8 @@ public enum ToolCatalog {
                  permission: .manageSettings, keywords: ["embed", "wix", "squarespace", "wordpress"]),
         ToolInfo(.assistant, .business, "AI assistant", "Ask in plain words: add a job, find a client, plan a day",
                  crewVisible: true, keywords: ["ai", "chat", "help", "ask"]),
+        ToolInfo(.whatsNew, .business, "What's new", "The latest changes to the app, in plain words",
+                 crewVisible: true, keywords: ["updates", "release", "changes", "news"]),
         ToolInfo(.subscription, .business, "Subscription", "Your plan, the free trial and upgrades",
                  keywords: ["plan", "billing", "upgrade", "max", "pro"]),
     ]

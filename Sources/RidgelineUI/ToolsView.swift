@@ -21,6 +21,9 @@ extension ToolID {
         case .revenue: return "dollarsign"
         case .jobCosts: return "chart.bar.fill"
         case .prices: return "tag.fill"
+        case .taxCurrency: return "percent"
+        case .emailBlast: return "envelope.badge.fill"
+        case .whatsNew: return "gift.fill"
         case .requests: return "tray.full.fill"
         case .seasonLinks: return "paperplane.fill"
         case .reviews: return "star.fill"
@@ -50,6 +53,9 @@ extension ToolID {
         case .revenue: return .green
         case .jobCosts: return .teal
         case .prices: return .pink
+        case .taxCurrency: return .mint
+        case .emailBlast: return .blue
+        case .whatsNew: return .pink
         case .requests: return .orange
         case .seasonLinks: return .purple
         case .reviews: return .yellow
@@ -81,6 +87,12 @@ struct ToolIcon: View {
     }
 }
 
+/// Everyone the Email clients tool would write to, picked when the sheet opens.
+private struct BlastAudience: Identifiable {
+    let id = UUID()
+    let ids: [UUID]
+}
+
 struct ToolsView: View {
     @Environment(AppModel.self) private var model
     /// Opens a screen of the shell (Settings from the gear).
@@ -93,6 +105,8 @@ struct ToolsView: View {
     @State private var path: [ToolID] = []
     @State private var showSeasonLinks = false
     @State private var upgrade = false
+    @State private var blastAudience: BlastAudience?
+    @State private var showBlastUpgrade = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -103,6 +117,8 @@ struct ToolsView: View {
         }
         .onChange(of: upgrade) { _, open in if !open { FeedbackCenter.shared.record(.paywallDismissed) } }
         .sheet(isPresented: $showSeasonLinks) { SeasonLinksSheet() }
+        .sheet(item: $blastAudience) { ClientBlastSheet(customerIDs: $0.ids, audienceName: "All clients") }   // ClientBlastViews.swift
+        .sheet(isPresented: $showBlastUpgrade) { BlastUpgradeSheet() }
         .onChange(of: pendingTool, initial: true) {
             guard let tool = pendingTool else { return }
             pendingTool = nil
@@ -202,11 +218,17 @@ struct ToolsView: View {
     }
 
     private func open(_ tool: ToolInfo, locked: Bool) {
-        if locked { FeedbackCenter.shared.record(.lockedFeatureTapped(tool.id.rawValue)); upgrade = true; return }   // FeedbackViews.swift
+        if locked {
+            FeedbackCenter.shared.record(.lockedFeatureTapped(tool.id.rawValue))   // FeedbackViews.swift
+            // Email blasts have their own short explainer of the plans that include them; the rest open the plans.
+            if tool.id == .emailBlast { showBlastUpgrade = true } else { upgrade = true }
+            return
+        }
         switch tool.id {
         case .route: openRoute()
         case .assistant: openAssistant()
         case .seasonLinks: showSeasonLinks = true
+        case .emailBlast: blastAudience = BlastAudience(ids: ClientBlast.audience(data: model.data, now: Date()))
         default: path.append(tool.id)
         }
     }
@@ -234,7 +256,9 @@ struct ToolsView: View {
         case .timesheets: pushed(TimesheetsView())
         case .website: card(id) { EmbedSettingsCard() }         // EmbedSettingsCard.swift
         case .subscription: pushed(SubscriptionView())
-        case .route, .assistant, .seasonLinks: EmptyView()      // opened over everything, never pushed
+        case .taxCurrency: pushed(TaxCurrencySettingsView())    // TaxCurrencySettingsView.swift
+        case .whatsNew: pushed(WhatsNewView(notes: ReleaseNotes.all))   // WhatsNewView.swift
+        case .route, .assistant, .seasonLinks, .emailBlast: EmptyView()      // opened over everything, never pushed
         }
     }
 
