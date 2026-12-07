@@ -71,6 +71,22 @@ enum ScreenshotMode {
                                       note: "Dog in the back yard. Close the side gate."))
     }
 
+    /// The Invoices picture: besides the paid, sent and overdue ones every shot has, a part-paid invoice and a draft.
+    static func addInvoiceSamples(_ d: inout AppData, prices: [ServicePrice]) {
+        guard prices.count > 1 else { return }
+        let rest = Array(d.customers.dropFirst(3).prefix(2))
+        for (i, c) in rest.enumerated() {
+            let picks = [QuickInvoicePick(service: prices[(i + 1) % prices.count], quantity: 2 + i)]
+            let issued = Date().addingTimeInterval(Double(-i - 2) * 86_400)
+            guard let inv = try? d.createQuickInvoice(customerID: c.id, picks: picks, now: issued),
+                  let idx = d.invoices.firstIndex(where: { $0.id == inv.id }) else { continue }
+            if i == 0 {
+                try? d.invoices[idx].markSent(at: issued)
+                try? d.invoices[idx].record(ManualPayment(amount: Money(cents: inv.total.cents / 2), date: Date(), method: .card))
+            }
+        }
+    }
+
     /// Screens shown on their own, outside the main shell.
     static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "memberPin"]
 
@@ -116,6 +132,7 @@ enum ScreenshotMode {
                 if i == 0 { try? d.invoices[idx].record(ManualPayment(amount: inv.total, date: Date().addingTimeInterval(-86_400), method: .check)) }
             }
         }
+        if shot == "invoices" { addInvoiceSamples(&d, prices: prices) }
         if shot == "weather" {
             // Four big lots with deeper triggers, so the snowfall card shows some sites still under theirs.
             let lots: [(String, String)] = [("Northgate Mall", "2400 Northgate Dr"), ("St. Mary's Church", "55 Chapel Rd"),
