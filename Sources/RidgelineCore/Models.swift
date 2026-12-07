@@ -21,6 +21,8 @@ public struct Customer: Identifiable, Equatable, Codable, Sendable {
     /// No longer used: clients now sign in to the website tracker with `email` and their house number (PortalLookup.swift).
     /// Kept so files saved while sign-in used a last name still load and save unchanged.
     public var portalLastName: String = ""
+    /// The client does not pay sales tax (a charity, a school, a reseller). New invoices for them get no tax.
+    public var taxExempt: Bool = false
 
     public init(id: UUID = UUID(), name: String, phone: String = "", email: String = "", notes: String = "",
                 emailConsent: Bool = false, smsConsent: Bool = false, consentRecordedAt: Date? = nil,
@@ -39,7 +41,7 @@ public struct Customer: Identifiable, Equatable, Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, phone, email, notes, emailConsent, smsConsent, consentRecordedAt, consentSource, optedOutAt, isLead, reviewAskedAt, portalLastName
+        case id, name, phone, email, notes, emailConsent, smsConsent, consentRecordedAt, consentSource, optedOutAt, isLead, reviewAskedAt, portalLastName, taxExempt
     }
 
     // Older saved files have no consent fields, so they fall back to "no consent".
@@ -58,6 +60,7 @@ public struct Customer: Identifiable, Equatable, Codable, Sendable {
         isLead = try c.decodeIfPresent(Bool.self, forKey: .isLead) ?? false
         reviewAskedAt = try c.decodeIfPresent(Date.self, forKey: .reviewAskedAt)
         portalLastName = try c.decodeIfPresent(String.self, forKey: .portalLastName) ?? ""
+        taxExempt = try c.decodeIfPresent(Bool.self, forKey: .taxExempt) ?? false
     }
 }
 

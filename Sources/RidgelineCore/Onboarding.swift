@@ -65,6 +65,10 @@ public struct BusinessProfile: Equatable, Codable, Sendable {
     public var websiteTrackingPage: String?
     public var onboardingCompletedAt: Date?
     public var skippedSteps: [String] = []
+    /// Sales tax / GST / VAT (TaxAndCurrency.swift). Nil until set up: no tax is charged.
+    public var taxSettings: TaxSettings?
+    /// The currency invoices are in. Nil until chosen: US dollars, as before.
+    public var currencySettings: CurrencySettings?
 
     public init() {}
 }

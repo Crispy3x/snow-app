@@ -19,6 +19,8 @@ public enum InvoiceMessage {
         f.locale = Locale(identifier: "en_US_POSIX")
         var lines = ["Hello \(customer.name),", "", "Here is your invoice from \(company) for \(site.address).", ""]
         for l in invoice.lines { lines.append("\(l.description): \(l.amount.formatted)") }
+        for row in invoice.totals.summaryRows() { lines.append("\(row.label): \(row.amount)") }   // subtotal, discount, tax (TaxAndCurrency.swift)
+        if let id = invoice.tax?.taxID, !id.isEmpty { lines.append("\(invoice.tax?.label ?? "Tax") no. \(id)") }
         lines.append("")
         if invoice.paid.cents > 0 {
             // Part of it is paid already: ask for what is left, not the whole total again.
@@ -60,10 +62,11 @@ extension AppData {
         }
         let next = InvoicePlanner.nextBilling(terms: contract.terms, visits: visits, existing: invoices.filter { $0.siteID == site.id }, includeSeasonalBase: false)
         let number = InvoiceNumbering.next(existing: invoices.map(\.number))
-        let invoice = Invoice.fromBilling(next.result, number: number, customerID: customer.id, siteID: site.id, issueDate: now, netDays: profile.netDays)
+        var invoice = Invoice.fromBilling(next.result, number: number, customerID: customer.id, siteID: site.id, issueDate: now, netDays: profile.netDays)
         guard !invoice.lines.isEmpty, invoice.total.cents > 0 else {
             return AutoInvoiceOutcome(invoice: nil, message: nil, note: "Nothing to bill for this stop under this contract.")
         }
+        invoice.stampTax(taxSnapshot(forCustomer: customer.id))   // the business's tax, before it is emailed (TaxAndCurrency.swift)
         invoices.append(invoice)
         // A priced job at this address was already invoiced for the same day: the owner checks before anything goes out.
         let jobInvoices = jobInvoiceNumbers(atSite: site.id, on: record.arrival, calendar: calendar)   // JobBilling.swift

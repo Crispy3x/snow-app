@@ -103,6 +103,7 @@ public final class AppModel {
         self.data = recovery?.data ?? AppData()
         self.loadNotice = recovery?.notice
         self.savingBlocked = !(recovery?.safeToSave ?? true)
+        Currency.current = data.currency    // Money.formatted shows the business currency (TaxAndCurrency.swift)
         refreshServerFlag()
         forgetPastedAssistantKey()          // the paste-your-own-Anthropic-key option is gone; an old saved key is deleted, never used
         if let run = data.activeStormRun { stormName = run.stormName }   // keep logging under the storm in progress after a restart
@@ -181,6 +182,8 @@ public final class AppModel {
             saveError = "Changes are not being saved because the existing data file could not be read or set aside."
             return
         }
+        data.stampTaxOnNewInvoices()        // new invoices get the business's tax once (TaxAndCurrency.swift)
+        Currency.current = data.currency
         do {
             try store?.save(data)
             saveError = nil
@@ -312,7 +315,7 @@ public final class AppModel {
         if !invoice.lines.isEmpty {
             data.invoices.append(invoice)
             save()
-            message = "Created draft \(number) for \(invoice.total.formatted)."
+            message = "Created draft \(number) for \((data.invoices.last ?? invoice).total.formatted)."
         }
         if !next.heldBack.isEmpty {
             message += " \(next.heldBack.count) visit(s) were added after their storm was invoiced and are not billed automatically."

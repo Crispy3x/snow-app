@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createFullServer } from '../app.mjs';
 import { loadConfig } from '../server.mjs';
-import { loadPortalConfig, escapeHtml, cleanText, isValidEmail } from '../portal.mjs';
+import { loadPortalConfig, escapeHtml, cleanText, isValidEmail, formatMoney } from '../portal.mjs';
 
 const TOKEN = 'AbCdEfGhIjKlMnOpQrStUv01';        // 24 well-formed characters
 const TOKEN2 = 'ZyXwVuTsRqPoNmLkJiHgFe99';
@@ -157,6 +157,31 @@ test('a Pay now button appears only for unpaid bills and only for safe payment l
   assert.equal(html.split('Pay now').length - 1, 1);
   assert.ok(html.includes('https://buy.stripe.com/abc123'));
   assert.ok(!html.includes('paid-one')); assert.ok(!html.includes('evil.example.com')); assert.ok(!html.includes('javascript:'));
+});
+
+test('formatMoney writes amounts in the business currency and refuses bad input', () => {
+  assert.equal(formatMoney(123450, 'USD'), '$1,234.50');
+  assert.equal(formatMoney(1250, 'GBP'), '£12.50');
+  assert.equal(formatMoney(-500, 'EUR'), '-€5.00');
+  assert.equal(formatMoney(1500, 'JPY', 0), '¥1,500');
+  assert.equal(formatMoney(9900, 'CAD'), '$99.00');           // narrow symbol: local clients see "$"
+  assert.equal(formatMoney(1.5, 'USD'), '');
+  assert.equal(formatMoney(100, 'usd'), '');
+  assert.equal(formatMoney(100, 'USD', 9), '');
+  assert.equal(formatMoney('100', 'USD'), '');
+});
+
+test('bills sent as minor units are shown in their currency, older text totals still work', async (t) => {
+  const s = await boot(); t.after(s.close);
+  const bills = [
+    { number: 'A', label: 'x', total: '$9.99', amountMinor: 12000, currency: 'GBP', minorUnits: 2, status: 'Due', due: 'Due soon' },
+    { number: 'B', label: 'x', total: '$7.00', status: 'Paid', due: '' },
+    { number: 'C', label: 'x', total: '$3.00', amountMinor: 300, currency: 'NOPE', status: 'Due', due: '' },
+  ];
+  assert.equal((await s.publish([{ token: TOKEN, label: '14 Elm Ave', status: 'planned', detail: '', canRequest: false, bills }])).status, 200);
+  const html = await (await fetch(`${s.base}/c/${TOKEN}`)).text();
+  assert.ok(html.includes('£120.00')); assert.ok(!html.includes('$9.99'));
+  assert.ok(html.includes('$7.00')); assert.ok(html.includes('$3.00'));
 });
 
 test('a page with no bills or estimate shows neither section', async (t) => {

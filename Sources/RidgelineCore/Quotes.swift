@@ -24,6 +24,10 @@ public struct Quote: Identifiable, Equatable, Codable, Sendable {
     public private(set) var sentAt: Date?
     public private(set) var acceptedAt: Date?
     public private(set) var declinedAt: Date?
+    /// The tax shown on the quote, copied from Settings when it was made. Nil: no tax.
+    public var tax: InvoiceTax?
+    /// A discount on the quote, taken before tax. Nil: none.
+    public var discount: InvoiceDiscount?
 
     public init(id: UUID = UUID(), number: String, customerID: UUID, address: String, season: String,
                 terms: ContractTerms, createdAt: Date, validDays: Int = 30, notes: String = "") {

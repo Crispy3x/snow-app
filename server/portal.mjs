@@ -98,6 +98,17 @@ export function cleanText(v, max) {
   return v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
+/** An amount in the business's currency, from the app's whole minor units (cents, or yen for a 0-decimal currency),
+ *  ISO code and number of decimals. Returns '' when anything is not valid, so the app's own text is used instead. */
+export function formatMoney(minor, currency, minorUnits = 2) {
+  if (!Number.isSafeInteger(minor) || typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) return '';
+  if (!Number.isInteger(minorUnits) || minorUnits < 0 || minorUnits > 3) return '';
+  try {
+    const f = new Intl.NumberFormat('en', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumFractionDigits: minorUnits, maximumFractionDigits: minorUnits });
+    return f.format(minor / 10 ** minorUnits);
+  } catch { return ''; }
+}
+
 export function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -635,7 +646,9 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
         if (!Array.isArray(s.bills) || s.bills.length > MAX_BILLS) return sendJson(res, 400, { error: `bills must be a list of at most ${MAX_BILLS}` });
         for (const b of s.bills) {
           if (!b || !BILL_STATUSES.has(b.status)) return sendJson(res, 400, { error: 'each bill needs a status of Paid, Due or Overdue' });
-          bills.push({ number: cleanText(b.number, 24), label: cleanText(b.label, 120), total: cleanText(b.total, 24), status: b.status, due: cleanText(b.due, 40),
+          // Amounts come as minor units plus the business currency (default US dollars) when the app sends them; older apps send text.
+          const money = b.amountMinor !== undefined ? formatMoney(b.amountMinor, b.currency ?? 'USD', b.minorUnits ?? 2) : '';
+          bills.push({ number: cleanText(b.number, 24), label: cleanText(b.label, 120), total: money || cleanText(b.total, 24), status: b.status, due: cleanText(b.due, 40),
             payUrl: b.status === 'Paid' ? '' : cleanPayUrl(b.payURL ?? b.payUrl) });
         }
       }

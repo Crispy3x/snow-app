@@ -24,13 +24,29 @@ public struct InvoiceLineItem: Identifiable, Equatable, Codable, Sendable {
     public var amount: Money
     public var stormID: String?
     public var isLateFee: Bool
+    /// Whether tax applies to this line (when the invoice has tax). Late fees are not taxed.
+    public var taxable: Bool
 
-    public init(id: UUID = UUID(), description: String, amount: Money, stormID: String? = nil, isLateFee: Bool = false) {
+    public init(id: UUID = UUID(), description: String, amount: Money, stormID: String? = nil, isLateFee: Bool = false, taxable: Bool? = nil) {
         self.id = id
         self.description = description
         self.amount = amount
         self.stormID = stormID
         self.isLateFee = isLateFee
+        self.taxable = taxable ?? !isLateFee
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, description, amount, stormID, isLateFee, taxable }
+
+    // Older files have no `taxable`: lines are taxable except late fees (their invoices have no tax anyway).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        description = try c.decode(String.self, forKey: .description)
+        amount = try c.decode(Money.self, forKey: .amount)
+        stormID = try c.decodeIfPresent(String.self, forKey: .stormID)
+        isLateFee = try c.decodeIfPresent(Bool.self, forKey: .isLateFee) ?? false
+        taxable = try c.decodeIfPresent(Bool.self, forKey: .taxable) ?? !isLateFee
     }
 }
 
@@ -91,6 +107,13 @@ public struct Invoice: Identifiable, Equatable, Codable, Sendable {
     public private(set) var isVoid: Bool
     public private(set) var lateFeeApplied: Bool
     public var notes: String
+    /// The tax on this invoice, copied from Settings when it was made (see `AppData.stampTaxOnNewInvoices`). Nil: no tax.
+    public private(set) var tax: InvoiceTax?
+    /// A discount on the whole invoice, taken before tax. Nil: none.
+    public private(set) var discount: InvoiceDiscount?
+    /// False only for an invoice made since the last save that has not had the business's tax applied yet.
+    /// Invoices from older files decode as stamped, with no tax.
+    public private(set) var taxStamped: Bool
 
     public init(id: UUID = UUID(), number: String, customerID: UUID, siteID: UUID, issueDate: Date, dueDate: Date,
                 lines: [InvoiceLineItem] = [], notes: String = "") {
@@ -106,6 +129,33 @@ public struct Invoice: Identifiable, Equatable, Codable, Sendable {
         self.isVoid = false
         self.lateFeeApplied = false
         self.notes = notes
+        self.tax = nil
+        self.discount = nil
+        self.taxStamped = false
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, number, customerID, siteID, issueDate, dueDate, lines, payments, sentAt, isVoid, lateFeeApplied, notes, tax, discount, taxStamped
+    }
+
+    // Older files have no tax or discount: they load as stamped with no tax and no discount, so their totals never change.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        number = try c.decode(String.self, forKey: .number)
+        customerID = try c.decode(UUID.self, forKey: .customerID)
+        siteID = try c.decode(UUID.self, forKey: .siteID)
+        issueDate = try c.decode(Date.self, forKey: .issueDate)
+        dueDate = try c.decode(Date.self, forKey: .dueDate)
+        lines = try c.decodeIfPresent([InvoiceLineItem].self, forKey: .lines) ?? []
+        payments = try c.decodeIfPresent([ManualPayment].self, forKey: .payments) ?? []
+        sentAt = try c.decodeIfPresent(Date.self, forKey: .sentAt)
+        isVoid = try c.decodeIfPresent(Bool.self, forKey: .isVoid) ?? false
+        lateFeeApplied = try c.decodeIfPresent(Bool.self, forKey: .lateFeeApplied) ?? false
+        notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        tax = try c.decodeIfPresent(InvoiceTax.self, forKey: .tax)
+        discount = try c.decodeIfPresent(InvoiceDiscount.self, forKey: .discount)
+        taxStamped = try c.decodeIfPresent(Bool.self, forKey: .taxStamped) ?? true
     }
 
     /// Builds a draft from the billing engine's result (zero-amount lines are dropped).
@@ -117,7 +167,8 @@ public struct Invoice: Identifiable, Equatable, Codable, Sendable {
                        dueDate: issueDate.addingTimeInterval(Double(max(netDays, 0)) * 86_400), lines: lines)
     }
 
-    public var total: Money { lines.reduce(.zero) { $0 + $1.amount } }
+    /// What the client owes in all: subtotal - discount + tax (see `totals`). Without tax or discount it is the sum of the lines.
+    public var total: Money { (tax == nil && discount == nil) ? lines.reduce(Money.zero, { $0 + $1.amount }) : totals.total }
     public var paid: Money { payments.reduce(.zero) { $0 + $1.amount } }
     public var balance: Money { total - paid }
 
@@ -159,6 +210,35 @@ public struct Invoice: Identifiable, Equatable, Codable, Sendable {
         guard let i = lines.firstIndex(where: { $0.id == id }) else { throw InvoiceError.lineNotFound }
         if let description { lines[i].description = description }
         if let amount { lines[i].amount = amount }
+    }
+
+    /// Turns tax on or off for one line.
+    public mutating func setLineTaxable(id: UUID, _ taxable: Bool) throws {
+        guard isEditable else { throw InvoiceError.notEditable }
+        guard let i = lines.firstIndex(where: { $0.id == id }) else { throw InvoiceError.lineNotFound }
+        lines[i].taxable = taxable
+    }
+
+    /// Sets or clears the discount (nil or zero removes it). Not allowed once paid or void.
+    public mutating func setDiscount(_ discount: InvoiceDiscount?) throws {
+        guard isEditable else { throw InvoiceError.notEditable }
+        if case .amount(let m)? = discount, m.cents < 0 { throw InvoiceError.invalidAmount }
+        self.discount = (discount?.isZero ?? true) ? nil : discount
+    }
+
+    /// Replaces the tax on this invoice, for example the owner applies the current settings to a draft, or marks the
+    /// client exempt. Not allowed once paid or void.
+    public mutating func setTax(_ tax: InvoiceTax?) throws {
+        guard isEditable else { throw InvoiceError.notEditable }
+        self.tax = tax
+        taxStamped = true
+    }
+
+    /// Called once for a new invoice (see `AppData.stampTaxOnNewInvoices`).
+    mutating func stampTax(_ tax: InvoiceTax?) {
+        guard !taxStamped else { return }
+        if isEditable { self.tax = tax }
+        taxStamped = true
     }
 
     public mutating func markSent(at date: Date) throws {
@@ -235,6 +315,17 @@ public enum InvoiceCSV {
                 // Text cells are guarded against spreadsheet formulas. The amount is a number we built, so it is not.
                 rows.append([cell(inv.number), cell(customerName(inv.customerID)), cell(f.string(from: inv.issueDate)),
                              cell(f.string(from: inv.dueDate)), cell(line.description), cell(amount, guardFormula: false),
+                             cell(inv.status(now: now).rawValue)].joined(separator: ","))
+            }
+            // Discount and added tax as their own rows, so the rows add up to the invoice total (tax already in the prices is not added).
+            let t = inv.totals
+            var extra: [(String, Int)] = []
+            if t.discount.cents > 0 { extra.append(("Discount", -t.discount.cents)) }
+            if let info = t.taxInfo, !info.pricesIncludeTax, t.tax.cents != 0 { extra.append((info.lineLabel, t.tax.cents)) }
+            for (label, c) in extra {
+                let amount = "\(c < 0 ? "-" : "")\(abs(c) / 100).\(String(format: "%02d", abs(c) % 100))"
+                rows.append([cell(inv.number), cell(customerName(inv.customerID)), cell(f.string(from: inv.issueDate)),
+                             cell(f.string(from: inv.dueDate)), cell(label), cell(amount, guardFormula: false),
                              cell(inv.status(now: now).rawValue)].joined(separator: ","))
             }
         }

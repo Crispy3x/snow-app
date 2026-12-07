@@ -19,14 +19,19 @@ public enum InvoicePDF {
         public var payLink: String?
         public var portalURL: String?
         public var notes: String
+        /// Subtotal, discount and tax rows printed above the total (see `InvoiceTotals.summaryRows`). Empty: none.
+        public var summary: [(label: String, amount: String)] = []
+        /// The business's tax number, printed under the header, for example "GST/HST no. 123456789 RT0001".
+        public var taxID: String = ""
 
         public init(company: String, number: String, issueDate: String, dueDate: String, billToName: String, billToAddress: String,
                     lines: [(description: String, amount: String)], total: String, paid: String? = nil, balance: String,
-                    howToPay: String = "", payLink: String? = nil, portalURL: String? = nil, notes: String = "") {
+                    howToPay: String = "", payLink: String? = nil, portalURL: String? = nil, notes: String = "",
+                    summary: [(label: String, amount: String)] = [], taxID: String = "") {
             self.company = company; self.number = number; self.issueDate = issueDate; self.dueDate = dueDate
             self.billToName = billToName; self.billToAddress = billToAddress; self.lines = lines; self.total = total
             self.paid = paid; self.balance = balance; self.howToPay = howToPay; self.payLink = payLink
-            self.portalURL = portalURL; self.notes = notes
+            self.portalURL = portalURL; self.notes = notes; self.summary = summary; self.taxID = taxID
         }
 
         public static func == (a: Content, b: Content) -> Bool {
@@ -37,15 +42,21 @@ public enum InvoicePDF {
     // MARK: text helpers
 
     /// The PDF's standard fonts only know basic Latin, so accents are folded away and anything else becomes "?".
+    /// The pound, euro and yen signs are kept: the fonts' WinAnsi encoding has them (see `escape`).
     static func safe(_ text: String) -> String {
         let folded = text.folding(options: .diacriticInsensitive, locale: Locale(identifier: "en_US"))
         return String(folded.unicodeScalars.map { s -> Character in
-            s.value >= 32 && s.value < 127 ? Character(s) : (s == "\n" || s == "\t" ? " " : "?")
+            s.value >= 32 && s.value < 127 || winAnsi[s] != nil ? Character(s) : (s == "\n" || s == "\t" ? " " : "?")
         })
     }
 
+    /// Currency signs outside basic Latin, as WinAnsi octal codes.
+    static let winAnsi: [Unicode.Scalar: String] = ["\u{A3}": "\\243", "\u{20AC}": "\\200", "\u{A5}": "\\245"]
+
     static func escape(_ text: String) -> String {
-        safe(text).replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "(", with: "\\(").replacingOccurrences(of: ")", with: "\\)")
+        var out = safe(text).replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "(", with: "\\(").replacingOccurrences(of: ")", with: "\\)")
+        for (sign, code) in winAnsi { out = out.replacingOccurrences(of: String(Character(sign)), with: code) }
+        return out
     }
 
     /// Breaks text into lines that fit, at spaces where possible. Helvetica is about half an em wide per character on average.
@@ -102,6 +113,7 @@ public enum InvoicePDF {
             y -= 15
             page.text(right - 120, y, 11, "F1", "Due: \(c.dueDate)")
             y -= 20
+            if !c.taxID.isEmpty { page.text(left, y + 46, 9, "F1", String(c.taxID.prefix(70))) }
             page.text(left, y + 20, 10, "F2", "BILL TO")
             page.text(left, y + 6, 12, "F1", String(c.billToName.prefix(60)))
             for l in wrap(c.billToAddress, maxChars: 55).prefix(3) { y -= 14; page.text(left, y + 6, 11, "F1", l) }
@@ -134,6 +146,12 @@ public enum InvoicePDF {
 
         if y < 250 { newPage() }
         page.rule(y); y -= 20
+        for row in c.summary {
+            page.text(right - 230, y, 11, "F1", String(row.label.prefix(34)))
+            page.amount(rightX: right, y, 11, row.amount)
+            y -= 16
+        }
+        if !c.summary.isEmpty { y -= 2 }
         page.text(right - 230, y, 12, "F2", "Total")
         page.amount(rightX: right, y, 12, c.total, bold: true)
         if let paid = c.paid { y -= 18; page.text(right - 230, y, 11, "F1", "Paid"); page.amount(rightX: right, y, 11, "-" + paid.replacingOccurrences(of: "-", with: "")) }
@@ -229,12 +247,15 @@ extension AppData {
         let token = portalLinks.first { $0.siteID == site.id }?.token
         let portal = (RoutingServerSettings.validatedURL(base) != nil && token != nil) ? "\(base.hasSuffix("/") ? String(base.dropLast()) : base)/c/\(token!)" : nil
         let company = companyName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let currency = self.currency.pdfSafe
         let content = InvoicePDF.Content(
             company: company, number: invoice.number, issueDate: f.string(from: invoice.issueDate), dueDate: f.string(from: invoice.dueDate),
             billToName: customer.name, billToAddress: site.address,
-            lines: invoice.lines.map { ($0.description, $0.amount.formatted) }, total: invoice.total.formatted,
-            paid: invoice.paid.cents > 0 ? invoice.paid.formatted : nil, balance: invoice.balance.formatted,
-            howToPay: profile.paymentInstructions, payLink: profile.payLink.flatMap(PayLink.clean), portalURL: portal, notes: invoice.notes)
+            lines: invoice.lines.map { ($0.description, $0.amount.formatted(in: currency)) }, total: invoice.total.formatted(in: currency),
+            paid: invoice.paid.cents > 0 ? invoice.paid.formatted(in: currency) : nil, balance: invoice.balance.formatted(in: currency),
+            howToPay: profile.paymentInstructions, payLink: profile.payLink.flatMap(PayLink.clean), portalURL: portal, notes: invoice.notes,
+            summary: invoice.totals.summaryRows(currency: currency),
+            taxID: invoice.tax.map { $0.taxID.isEmpty ? "" : "\($0.label) no. \($0.taxID)" } ?? "")
         let safeNumber = String(invoice.number.filter { $0.isLetter || $0.isNumber || $0 == "-" }.prefix(30))
         return ("Invoice-\(safeNumber.isEmpty ? "invoice" : safeNumber).pdf", InvoicePDF.make(content))
     }
