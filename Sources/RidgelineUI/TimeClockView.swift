@@ -134,7 +134,7 @@ struct TimeClockView: View {
                 }
                 if q.isEmpty || ownerLabel.lowercased().contains(q) {
                     RowDivider()
-                    nameRow(icon: "crown.fill", title: "\(ownerLabel) (owner)", detail: statusText(clockName(.owner), fallback: model.data.ownerNeedsClockPIN ? nil : "No PIN set")) { pick(.owner) }
+                    nameRow(icon: "crown.fill", title: clockName(.owner).isEmpty ? "Owner" : "\(ownerLabel) (owner)", detail: statusText(clockName(.owner), fallback: model.data.ownerNeedsClockPIN ? nil : "No PIN set")) { pick(.owner) }
                 }
             }
         }
