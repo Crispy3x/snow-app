@@ -655,18 +655,6 @@ struct DriveModeView: View {
             map(s).ignoresSafeArea()
             VStack(spacing: 10) {
                 if !s.run.isEnded { banner(s) }
-                if let officeNotice, !s.run.isEnded {
-                    Label(officeNotice, systemImage: "arrow.triangle.2.circlepath")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
-                        .lineLimit(2).multilineTextAlignment(.leading)
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.orange, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                        .onTapGesture { withAnimation { self.officeNotice = nil } }
-                        .accessibilityAddTraits(.isStaticText)
-                }
                 // The map buttons float in the space between the banner and the stop card, so a tall card never pushes
                 // the banner up under the status bar. With little room they fold down to the finish time, break and menu.
                 Color.clear
@@ -683,6 +671,20 @@ struct DriveModeView: View {
                                 }
                                 overflowMenu(s)
                             }
+                        }
+                    }
+                    .overlay(alignment: .top) {   // over the map buttons for a few seconds, so the layout never shifts
+                        if let officeNotice, !s.run.isEnded {
+                            Label(officeNotice, systemImage: "arrow.triangle.2.circlepath")
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
+                                .lineLimit(2).multilineTextAlignment(.leading)
+                                .padding(.horizontal, 16).padding(.vertical, 10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color.orange, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
+                                .transition(.move(edge: .top).combined(with: .opacity))
+                                .onTapGesture { withAnimation { self.officeNotice = nil } }
+                                .accessibilityAddTraits(.isStaticText)
                         }
                     }
                 bottomCard(s)
