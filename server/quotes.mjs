@@ -174,7 +174,7 @@ export function createQuotes({ config, getState, save, now, log, sendJson, sendH
       if (l.optional && id) {
         const on = chosen ? chosen.has(id) : Boolean(l.selected);
         const box = form
-          ? `<label class="opt"><input type="checkbox" name="opt" value="${id}" data-committed="${Number.isSafeInteger(l.committedMinor) ? l.committedMinor : 0}"${on ? ' checked' : ''}> ${title} <span class="pill">Optional</span></label>`
+          ? `<label class="opt" style="display:flex;gap:.6rem;align-items:flex-start;margin:0"><input type="checkbox" name="opt" value="${id}" data-committed="${Number.isSafeInteger(l.committedMinor) ? l.committedMinor : 0}"${on ? ' checked' : ''} style="width:1.4rem;height:1.4rem;flex:none;margin:.1rem 0 0"><span>${title} <span class="pill">Optional</span></span></label>`
           : `${title} <span class="pill">${on ? 'Optional, chosen' : 'Optional, not chosen'}</span>`;
         h += `<tr><td>${box}${notes}</td><td class="r">${price}</td></tr>`;
       } else {
@@ -186,6 +186,15 @@ export function createQuotes({ config, getState, save, now, log, sendJson, sendH
     if (totals.length) h += `<div id="totals">${totals.map((t) => `<p class="small">${escapeHtml(t)}</p>`).join('')}</div>`;
     if (form && Number.isSafeInteger(doc.committedMinor) && doc.lines.some((l) => l && l.optional && l.committedMinor)) {
       h += `<p><strong>Season total with your choices: <span id="seasontotal">${escapeHtml(money(doc, doc.committedMinor))}</span></strong></p>`;
+    } else if (chosen && Number.isSafeInteger(doc.committedMinor) && doc.lines.some((l) => l && l.optional && l.committedMinor)) {
+      // The signed choices: the published total, less the optional items ticked when published, plus the ones chosen.
+      let sum = doc.committedMinor;
+      for (const l of doc.lines) {
+        if (!l || !l.optional || !Number.isSafeInteger(l.committedMinor)) continue;
+        if (l.selected) sum -= l.committedMinor;
+        if (chosen.has(l.id)) sum += l.committedMinor;
+      }
+      h += `<p><strong>Season total with the chosen items: ${escapeHtml(money(doc, sum))}</strong></p>`;
     }
     h += '</div>';
     const schedule = list(doc.schedule);
@@ -205,7 +214,7 @@ export function createQuotes({ config, getState, save, now, log, sendJson, sendH
     const decided = q.decision;
     let h = '';
     if (decided && decided.decision === 'accepted') {
-      h += `<div class="card"><h1>Signed. Thank you!</h1><p>Signed by ${escapeHtml(decided.signerName)} on ${escapeHtml(new Date(decided.at).toUTCString())}.</p>
+      h += `<div class="card"><h1>Signed. Thank you!</h1><p>Signed by ${escapeHtml(decided.signerName)} on ${escapeHtml(new Date(decided.at).toISOString().replace('T', ' ').slice(0, 16))} UTC.</p>
 <p><a class="btn" href="/q/${escapeHtml(token)}/copy">View or save your copy</a><a class="btn alt" href="/q/${escapeHtml(token)}/copy?download=1">Download</a></p>
 <p class="small">${escapeHtml(doc.company || 'Your service provider')} will also email you a PDF copy if they have your email address.</p></div>`;
       h += docHtml(doc, token, { form: false, chosen: new Set(decided.selected) });

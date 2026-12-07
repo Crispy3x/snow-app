@@ -101,6 +101,7 @@ test('publish, show, sign: the server records name, time, IP, browser and both h
   const signedPage = await (await fetch(`${s.base}/q/${TOKEN}`)).text();
   assert.ok(signedPage.includes('Signed. Thank you!'));
   assert.ok(signedPage.includes('Optional, chosen'));
+  assert.ok(signedPage.includes('Season total with the chosen items: $1,350.00'));   // 1,200 plus the roof rake
   // Signing twice changes nothing.
   await s.post(`/q/${TOKEN}/sign`, { name: 'Someone Else', consent: 'yes', signature: `data:image/png;base64,${PNG_B64}`, strokes, doc: sha256Hex(DOC_TEXT) });
 
