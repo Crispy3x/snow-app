@@ -3,7 +3,7 @@ import SwiftUI
 import RidgelineCore
 
 enum ShellTab: String, CaseIterable, Identifiable {
-    case home, calendar, jobs, clients, requests
+    case home, calendar, jobs, clients, tools
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -11,7 +11,7 @@ enum ShellTab: String, CaseIterable, Identifiable {
         case .calendar: return "Calendar"
         case .jobs: return "Jobs"
         case .clients: return "Clients"
-        case .requests: return "Requests"
+        case .tools: return "Tools"
         }
     }
     var icon: String {
@@ -20,7 +20,7 @@ enum ShellTab: String, CaseIterable, Identifiable {
         case .calendar: return "calendar"
         case .jobs: return "briefcase"
         case .clients: return "person.2"
-        case .requests: return "tray"
+        case .tools: return "square.grid.2x2"
         }
     }
     var selectedIcon: String {
@@ -29,7 +29,7 @@ enum ShellTab: String, CaseIterable, Identifiable {
         case .calendar: return "calendar"
         case .jobs: return "briefcase.fill"
         case .clients: return "person.2.fill"
-        case .requests: return "tray.fill"
+        case .tools: return "square.grid.2x2.fill"
         }
     }
 }
@@ -110,6 +110,7 @@ struct MainShell: View {
     @State private var showTutorial = false
     @State private var tutorialChecked = false
     @State private var tutorialRequired = false
+    @State private var pendingTool: ToolID?   // a tool the Tools tab opens next (a tapped request notification)
 
     private var role: SessionRole { model.data.isOwnerSession ? .owner : .employee }
 
@@ -118,12 +119,12 @@ struct MainShell: View {
             switch t {
             case .home, .calendar, .jobs: return true
             case .clients: return model.data.can(.viewClients)
-            case .requests: return model.data.can(.viewRequests)
+            case .tools: return true   // ToolsView.swift: everything else, Requests included
             }
         }
     }
 
-    /// A short menu: the tab bar already has Home, Calendar, Jobs, Clients and Requests, so the menu only groups the rest.
+    /// A short menu: the tab bar already has Home, Calendar, Jobs, Clients and Tools, so the menu only groups the rest.
     private var menuEntries: [MenuEntry] {
         var out: [MenuEntry] = []
         let d = model.data
@@ -205,7 +206,7 @@ struct MainShell: View {
         case "notifications": showNotifications = true
         case "notificationSettings": screen = .settings      // NotificationSettingsView.swift opens the screen from there
         default:
-            if let t = ShellTab(rawValue: shot) { tab = t } else if let s = ShellScreen(rawValue: shot) { screen = s }
+            if shot == "requests" { tab = .tools } else if let t = ShellTab(rawValue: shot) { tab = t } else if let s = ShellScreen(rawValue: shot) { screen = s }
         }
     }
 
@@ -229,7 +230,7 @@ struct MainShell: View {
         case .calendar: CalendarTabView()
         case .jobs: JobsTabView()
         case .clients: ClientsTabView()
-        case .requests: RequestsView().padding(.bottom, 0)
+        case .tools: ToolsView(openScreen: { screen = $0 }, openRoute: { showSmartRoute = true }, openAssistant: { showAssistant = true }, pendingTool: $pendingTool)
         }
     }
 
@@ -267,7 +268,7 @@ struct MainShell: View {
 
     private func openFromNotification(_ item: AppNotification) {
         switch item.kind {
-        case .request: screen = nil; if tabs.contains(.requests) { tab = .requests }
+        case .request: screen = nil; if model.data.can(.viewRequests) { tab = .tools; pendingTool = .requests }
         case .invoice: if model.data.can(.viewRevenue) { screen = .revenue }
         case .job: screen = nil; tab = .home
         case .trial: if model.data.can(.viewRevenue) { screen = .revenue }
@@ -330,11 +331,13 @@ struct FloatingTabBar: View {
 
     var body: some View {
         let tint = Theme.accent(model.data.profile.accentColor)
+        let waiting = model.data.pendingRequestCount
         HStack(spacing: 4) {
             ForEach(tabs) { t in
                 Button { onSelect(t) } label: {
                     VStack(spacing: 3) {
                         Image(systemName: selection == t ? t.selectedIcon : t.icon).font(.system(size: 19, weight: .medium)).frame(height: 22)
+                            .overlay(alignment: .topTrailing) { if t == .tools, waiting > 0 { TabBadge(count: waiting) } }   // requests waiting
                         Text(t.title).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .foregroundStyle(selection == t ? tint : Color.secondary)
@@ -343,7 +346,7 @@ struct FloatingTabBar: View {
                     .background(selection == t ? tint.opacity(0.18) : Color.clear, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(t.title)
+                .accessibilityLabel(t == .tools && waiting > 0 ? "\(t.title), \(waiting) request\(waiting == 1 ? "" : "s") waiting" : t.title)
                 .accessibilityAddTraits(selection == t ? .isSelected : [])
             }
         }
@@ -351,6 +354,18 @@ struct FloatingTabBar: View {
         .background(.ultraThinMaterial, in: Capsule())
         .background(Look.card.opacity(0.85), in: Capsule())
         .overlay(Capsule().stroke(Look.stroke, lineWidth: 1))
+    }
+}
+
+/// The small red count on a tab icon.
+private struct TabBadge: View {
+    let count: Int
+    var body: some View {
+        Text(count > 99 ? "99+" : "\(count)").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+            .padding(.horizontal, 5).frame(minWidth: 17, minHeight: 17)
+            .background(Color.red, in: Capsule())
+            .offset(x: 10, y: -6)
+            .accessibilityHidden(true)
     }
 }
 

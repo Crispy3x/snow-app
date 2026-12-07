@@ -76,7 +76,7 @@ jobs:
             sips -s format jpeg -s formatOptions 72 -Z 1500 shots/raw.png --out "shots/$name${SUFFIX}.jpg" >/dev/null
           }
           SUFFIX=""
-          for s in welcome onboarding tutorial home calendar jobs clients requests menu fieldWork business profit settings profile subscription paywall \
+          for s in welcome onboarding tutorial home calendar jobs clients tools requests menu fieldWork business profit settings profile subscription paywall \
                    quotes storm visits timeClock proof team revenue weather assistant route notifications notificationSettings clientDetail invoices invoiceDetail quickInvoice jobEditor jobDetail stormStart addMember timeClockPin memberPin whatsNew; do
             shoot "$s"
           done
@@ -87,9 +87,9 @@ jobs:
           for s in home settings clientDetail profit jobDetail storm visits weather; do shoot "$s" -uiAnchor 1; done
           SUFFIX=""
           shoot routeMap; shoot routeList; shoot drive
-          SUFFIX="-end"; shoot routeList -uiAnchor 1; shoot notificationSettings -uiAnchor 1
+          SUFFIX="-end"; shoot routeList -uiAnchor 1; shoot tools -uiAnchor 1; shoot notificationSettings -uiAnchor 1
           SUFFIX="-light"
-          for s in home clientDetail jobs weather; do shoot "$s" -uiLight YES; done
+          for s in home clientDetail jobs weather tools; do shoot "$s" -uiLight YES; done
           rm -f shots/raw.png
           ls -la shots
       - uses: actions/upload-artifact@v4
