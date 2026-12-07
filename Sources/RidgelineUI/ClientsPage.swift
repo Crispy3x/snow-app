@@ -165,6 +165,7 @@ struct ClientsTabView: View {
             } label: {
                 Image(systemName: "arrow.up.arrow.down").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     .frame(width: 38, height: 38).background(Look.pill, in: Circle())
+                    .frame(width: 44, height: 44).contentShape(Circle())
             }
             .accessibilityLabel("Sort, now by \(sort.title.lowercased())")
         }
@@ -312,7 +313,7 @@ struct ClientsTabView: View {
 
     @ViewBuilder private func quickActions(_ row: ClientRow, site: Site?) -> some View {
         let digits = row.phone.filter { $0.isNumber || $0 == "+" }
-        HStack(spacing: 8) {
+        HStack(spacing: 0) {   // each circle's 44pt tap area leaves the same 8pt gap the circles had
             if row.hasDialablePhone, let url = URL(string: "tel:\(digits)") { action("phone.fill", "Call \(row.name)", url) }
             if row.hasDialablePhone, let url = URL(string: "sms:\(digits)") { action("message.fill", "Text \(row.name)", url) }
             if row.hasValidEmail, let url = URL(string: "mailto:\(row.email)") { action("envelope.fill", "Email \(row.name)", url) }
@@ -324,6 +325,7 @@ struct ClientsTabView: View {
         Link(destination: url) {
             Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(tint)
                 .frame(width: 36, height: 36).background(tint.opacity(0.15), in: Circle())
+                .frame(width: 44, height: 44).contentShape(Circle())   // 44pt tap area, same 36pt circle
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
