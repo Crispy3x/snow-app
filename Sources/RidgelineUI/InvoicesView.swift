@@ -155,7 +155,7 @@ struct InvoicesView: View {
         }
         if !all.isEmpty {
             searchAndSort.pageRow()
-            filterChips(InvoiceList.counts(all, now: now), tint: tint).pageRow()
+            filterChips(InvoiceList.counts(all, now: now), tint: tint).pageRow(horizontal: 0)
             let rows = InvoiceList.rows(model.data, filter: filter, search: search, sort: sort, now: now)
             if rows.isEmpty {
                 noMatches.pageRow()
@@ -197,7 +197,7 @@ struct InvoicesView: View {
             filter = on ? .all : target
         } label: {
             VStack(alignment: .leading, spacing: 6) {
-                Text(title.uppercased()).font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(.secondary).lineLimit(1)
+                Text(title.uppercased()).font(.caption.weight(.semibold)).tracking(0.4).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                 Text(amount.formatted).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(color == .secondary ? Color.primary : color)
                     .lineLimit(1).minimumScaleFactor(0.55)
                 Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
@@ -259,6 +259,8 @@ struct InvoicesView: View {
             }
             .padding(.vertical, 2)
         }
+        // The chips scroll to the screen's edge, so a chip that does not fit shows cut off rather than hidden.
+        .contentMargins(.horizontal, 16, for: .scrollContent)
     }
 
     // MARK: rows
@@ -498,12 +500,12 @@ struct InvoicesView: View {
 private extension View {
     /// A row of the invoices list drawn like the rest of the app's pages: no separator, the page color behind it,
     /// the page's side margins and the same width limit on iPad and Mac.
-    func pageRow(vertical: CGFloat = 8) -> some View {
+    func pageRow(vertical: CGFloat = 8, horizontal: CGFloat = 16) -> some View {
         self.frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: vertical, leading: 16, bottom: vertical, trailing: 16))
+            .listRowInsets(EdgeInsets(top: vertical, leading: horizontal, bottom: vertical, trailing: horizontal))
     }
 }
 #endif
