@@ -154,6 +154,12 @@ struct NewQuoteSheet: View {
                 }
                 CardGroup(title: "What the customer could pay") {
                     Text("A mild winter (6 pushes): \(range.low.formatted). A heavy winter (16 pushes): \(range.high.formatted).")
+                    if let tax = model.data.taxSnapshot(forCustomer: customerID), !tax.exempt {   // TaxAndCurrency.swift
+                        let low = InvoiceTotals.compute(lines: [(range.low, true, true)], discount: nil, tax: tax)
+                        let high = InvoiceTotals.compute(lines: [(range.high, true, true)], discount: nil, tax: tax)
+                        Text(tax.pricesIncludeTax ? "Prices include \(tax.lineLabel)." : "Plus \(tax.lineLabel): \(low.total.formatted) to \(high.total.formatted) with tax.")
+                            .font(.callout)
+                    }
                     Text("Estimates only. Real cost depends on how much it snows.").font(.footnote).foregroundStyle(.secondary)
                 }
                 CardGroup(title: "Notes") {
@@ -171,9 +177,11 @@ struct NewQuoteSheet: View {
         guard let customerID else { return }
         _ = model.edit { data in
             let number = InvoiceNumbering.next(existing: data.quotes.map(\.number), prefix: "Q-")
-            data.quotes.append(Quote(number: number, customerID: customerID, address: address.trimmingCharacters(in: .whitespacesAndNewlines), season: AppModel.currentSeason(),
-                                     terms: terms, createdAt: Date(), validDays: validDays,
-                                     notes: PropertyMeasure.notes(notes, addingArea: PropertyMeasure.parseSquareFeet(areaText))))
+            var quote = Quote(number: number, customerID: customerID, address: address.trimmingCharacters(in: .whitespacesAndNewlines), season: AppModel.currentSeason(),
+                              terms: terms, createdAt: Date(), validDays: validDays,
+                              notes: PropertyMeasure.notes(notes, addingArea: PropertyMeasure.parseSquareFeet(areaText)))
+            quote.tax = data.taxSnapshot(forCustomer: customerID)   // the business's tax when quoted (TaxAndCurrency.swift)
+            data.quotes.append(quote)
         }
         dismiss()
     }

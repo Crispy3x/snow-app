@@ -88,7 +88,7 @@ enum ScreenshotMode {
     }
 
     /// Screens shown on their own, outside the main shell.
-    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "memberPin", "reports", "transactions", "customers", "broadcast"]
+    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "memberPin", "reports", "transactions", "customers", "broadcast", "taxCurrency"]
 
     @MainActor static func prepare(_ model: AppModel) {
         guard let shot else { return }
@@ -148,6 +148,13 @@ enum ScreenshotMode {
         if shot == "reports" { ReportsSample.add(to: &d, now: Date()) }   // ReportsSnapshot.swift: fifteen months of made-up numbers
         if shot == "customers" || shot == "broadcast" || shot == "clients" { addBlastSamples(&d) }   // ClientsPage.swift
         if shot == "transactions" { addLedgerSamples(&d, at: at) }   // TransactionsView.swift
+        if shot == "taxCurrency", let mn = TaxSuggestion.suggest(country: "US", region: "MN") {   // TaxCurrencySettingsView.swift
+            var t = TaxSettings(taxID: "MN Tax ID 1234567")
+            t.adopt(mn, force: true)
+            t.enabled = true
+            d.profile.taxSettings = t
+            d.profile.currencySettings = CurrencySettings(code: "USD", source: .suggested)
+        }
         model.data = d
         if shot == "weather" { model.useSampleWeather() }   // AppModel+Weather.swift: a storm day, never fetched
         if shot == "notifications" || shot == "notificationSettings" { addNotificationSamples(model) }   // ActivityNotifier.swift
@@ -234,6 +241,7 @@ enum ScreenshotMode {
         case "stormStart": StartStormSheet()
         case "addMember": AddMemberSheet()
         case "paywall": PaywallGate()
+        case "taxCurrency": NavigationStack { TaxCurrencySettingsView().pageBackground() }
         case "reports": NavigationStack { ReportsView().environment(\.embeddedInStack, true) }
         case "customers": ClientsTabView()
         case "broadcast": blastSheet(model)
