@@ -87,6 +87,7 @@ struct AddCustomerSheet: View {
         .interactiveDismissDisabled(saving)
         .onAppear { trigger = model.data.profile.defaultTriggerInches; seasonal = model.data.profile.defaultSnowBilling == .seasonal }
         .onChange(of: address) { coordinate = nil; locationNote = "" }          // a map location belongs to the address it was found for
+        .feedbackCreationFlow(.client, count: model.data.customers.count)   // FeedbackViews.swift: closed without saving, on-device only
     }
 
     #if canImport(CoreLocation)

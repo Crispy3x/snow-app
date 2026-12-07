@@ -135,6 +135,21 @@ The same server also serves each client's private page (`/c/<token>`), sends ema
 - Blasts: set `PUBLIC_URL` (for example `https://ridgelineops.app`) so unsubscribe links point at the public address; without it the request's host is used. Each business may send `PORTAL_COMPANY_EMAIL_DAILY_CAP` emails a day (default 200, invoices and blasts together) within the server's `EMAIL_DAILY_CAP`. Addresses are never stored; only the random token from each unsubscribe link is kept, for up to 400 days unused.
 - Text message blasts are not offered: a hosted SMS provider (for example Twilio) would need carrier 10DLC registration and per-message fees.
 
+### In-app feedback (`feedback.mjs`)
+`POST /v1/feedback` takes "Suggest a feature" and "Report a problem" from the app and emails it to `SUPPORT_EMAIL` through the same Resend account (`RESEND_API_KEY`, `FROM_EMAIL`). Nothing is stored: the message is passed on and forgotten, and the log says only `feedback: sent kind=idea screenshot=0`. Daily counts for the limits are kept in memory.
+- **Who may call:** the app tokens already built into the app (`PORTAL_APP_TOKENS`, `AI_APP_TOKENS`), an owner token (`API_TOKENS`), or a business's own key. Anything else gets 401.
+- **Body:** `{ deviceId, kind: "idea" | "problem" | "confusing", message (up to 4000 characters), contactEmail?, context: { appVersion, osVersion, deviceModel, plan, screen, source }, screenshot?: { content: base64 JPEG or PNG, up to 1.5 MB } }`. The device id is a random number the app made, used only for the per-device limit and never emailed. `contactEmail` is sent only when the person ticked "OK to contact me"; it becomes the email's reply-to.
+- **Answers:** 202 sent; 400 bad input; 413 too large; 429 a limit is reached; 502 the email provider failed; 503 when `SUPPORT_EMAIL`, `RESEND_API_KEY` or `FROM_EMAIL` is missing (the error names which). The app keeps the message on the phone and tries again later after 429, 5xx or no connection.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `SUPPORT_EMAIL` | none | Where feedback is emailed (also shown on `/support`). Required for feedback. |
+| `RESEND_API_KEY`, `FROM_EMAIL` | none | The same email settings as invoices. Required for feedback. |
+| `FEEDBACK_PER_DEVICE_DAY` | 10 | Messages a day from one phone, and from one business key. |
+| `FEEDBACK_PER_IP_DAY` | 30 | Messages a day from one connection (set `TRUST_PROXY=1` behind a proxy). |
+| `FEEDBACK_DAILY_CAP` | 300 | Messages a day for the whole server. |
+| `FEEDBACK_MAX_BODY_BYTES` | 3000000 | The largest request (a screenshot included). |
+
 ### Public pages for the App Store listing
 Three pages need no token and hold no client data. They use the same dark card style as the client page, and search engines may index them (client pages stay `noindex`).
 

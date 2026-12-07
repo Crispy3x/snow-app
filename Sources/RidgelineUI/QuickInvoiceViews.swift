@@ -69,7 +69,7 @@ struct QuickInvoiceSheet: View {
         if let createdNumber {
             InvoiceDetailSheet(number: createdNumber)
         } else {
-            form
+            form.feedbackCreationFlow(.invoice, count: model.data.invoices.count)   // FeedbackViews.swift: closed without saving, on-device only
         }
     }
 

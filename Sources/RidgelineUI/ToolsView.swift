@@ -101,6 +101,7 @@ struct ToolsView: View {
                 .navigationDestination(for: ToolID.self) { destination($0) }
                 .navigationDestination(isPresented: $upgrade) { pushed(SubscriptionView()) }
         }
+        .onChange(of: upgrade) { _, open in if !open { FeedbackCenter.shared.record(.paywallDismissed) } }
         .sheet(isPresented: $showSeasonLinks) { SeasonLinksSheet() }
         .onChange(of: pendingTool, initial: true) {
             guard let tool = pendingTool else { return }
@@ -140,6 +141,12 @@ struct ToolsView: View {
                                 }
                             }
                         }
+                    }
+                }
+                if search.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        CapsLabel(text: "Help").padding(.leading, 6).accessibilityAddTraits(.isHeader)
+                        Card { VStack(alignment: .leading, spacing: 14) { FeedbackEntryRows(source: .tools, screen: "Tools") } }   // FeedbackViews.swift
                     }
                 }
             }
@@ -195,7 +202,7 @@ struct ToolsView: View {
     }
 
     private func open(_ tool: ToolInfo, locked: Bool) {
-        if locked { upgrade = true; return }
+        if locked { FeedbackCenter.shared.record(.lockedFeatureTapped(tool.id.rawValue)); upgrade = true; return }   // FeedbackViews.swift
         switch tool.id {
         case .route: openRoute()
         case .assistant: openAssistant()

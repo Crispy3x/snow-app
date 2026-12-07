@@ -120,6 +120,7 @@ extension AppModel {
     /// replaced): drop it, so the next publish registers again.
     /// A crew phone whose key was revoked drops it too; the next team sync brings a new one if the owner made one.
     func portalCallFailed(_ error: Error) {
+        FeedbackCenter.shared.record(.actionFailed(action: "client pages"))   // FeedbackViews.swift: on-device only
         guard (error as? PortalError) == .server(401) else { return }
         switch portalConnection() {
         case .hosted(_, let company):

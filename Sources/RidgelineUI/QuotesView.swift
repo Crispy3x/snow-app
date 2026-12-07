@@ -164,6 +164,7 @@ struct NewQuoteSheet: View {
             }
         }
         .background(Look.sheet.ignoresSafeArea())
+        .feedbackCreationFlow(.quote, count: model.data.quotes.count)   // FeedbackViews.swift: closed without saving, on-device only
     }
 
     private func save() {

@@ -3,16 +3,20 @@ import { createHandler, loadConfig } from './server.mjs';
 import { createPortal, loadPortalConfig } from './portal.mjs';
 import { createAi, loadAiConfig } from './ai.mjs';
 import { createSite, loadSiteConfig } from './site.mjs';
+import { createFeedback, loadFeedbackConfig } from './feedback.mjs';
 
 /** One server: the website (site.mjs), client pages and owner portal API from portal.mjs, drive times from server.mjs. */
-export function createFullServer(routingConfig, portalConfig, deps = {}, aiConfig = loadAiConfig()) {
+export function createFullServer(routingConfig, portalConfig, deps = {}, aiConfig = loadAiConfig(), feedbackConfig = loadFeedbackConfig()) {
   const routing = createHandler(routingConfig, deps.routing || {});
   const portal = createPortal(portalConfig, deps.portal || {});
   // The assistant's allowance is per business: it asks the tracker which business a business key or crew key belongs to.
   const ai = createAi(aiConfig, { companyForKey: (key) => portal.companyForKey(key), ...(deps.ai || {}) });
   const site = createSite(deps.site || loadSiteConfig());
+  // In-app feedback is emailed to SUPPORT_EMAIL (feedback.mjs); a business key also counts as a caller.
+  const feedback = createFeedback(feedbackConfig, { companyForKey: (key) => portal.companyForKey(key), ...(deps.feedback || {}) });
   const server = http.createServer((req, res) => {
     if (site.matches(req.url)) { site.handle(req, res); return; }
+    if (feedback.matches(req.url)) { feedback.handle(req, res); return; }
     if (portal.matches(req.url)) { portal.handle(req, res); return; }
     if (ai.matches(req.url)) { ai.handle(req, res); return; }
     routing(req, res);
@@ -22,4 +26,4 @@ export function createFullServer(routingConfig, portalConfig, deps = {}, aiConfi
   return server;
 }
 
-export { loadConfig, loadPortalConfig, loadAiConfig };
+export { loadConfig, loadPortalConfig, loadAiConfig, loadFeedbackConfig };

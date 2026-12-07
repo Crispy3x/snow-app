@@ -140,7 +140,7 @@ public final class AppModel {
     @discardableResult
     public func edit(_ change: (inout AppData) throws -> Void) -> String? {
         var copy = data
-        do { try change(&copy) } catch { return Self.describe(error) }
+        do { try change(&copy) } catch { FeedbackCenter.shared.record(.validationError(form: "")); return Self.describe(error) }   // on-device only
         data = copy
         save()
         return nil
@@ -326,7 +326,7 @@ public final class AppModel {
     public func updateInvoice(id: UUID, _ change: (inout Invoice) throws -> Void) -> String? {
         guard let i = data.invoices.firstIndex(where: { $0.id == id }) else { return "Invoice not found." }
         var copy = data.invoices[i]
-        do { try change(&copy) } catch { return Self.describe(error) }
+        do { try change(&copy) } catch { FeedbackCenter.shared.record(.validationError(form: "")); return Self.describe(error) }   // on-device only
         data.invoices[i] = copy
         save()
         return nil

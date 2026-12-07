@@ -187,6 +187,8 @@ struct MainShell: View {
         .sheet(isPresented: $showAssistant) { AssistantView() }
         .activityRouting(openWeather: openWeather)          // ActivityNotifier.swift: a tapped client or weather notification
         .whatsNewSheet(blocked: !tutorialChecked || showTutorial, open: openWhatsNew)   // WhatsNewView.swift: once after an update
+        .feedbackPrompts(screen: screen?.title ?? tab.title,       // FeedbackViews.swift: the feedback card and the trouble banner
+                         covered: menuOpen || showTutorial || showNotifications || showAssistant || showSmartRoute || driveShot != nil)
         .onAppear {
             guard !tutorialChecked else { return }
             tutorialChecked = true
