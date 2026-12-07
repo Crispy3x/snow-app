@@ -321,7 +321,7 @@ private struct SnowfallCard: View {
                 }
             }
             if let start = outlook.startAround {
-                FactRow(label: "Start around", value: start.formatted(.dateTime.weekday(.abbreviated).hour()))
+                FactRow(label: "Start around", value: Self.startText(start))
             }
             if canStart {
                 if model.data.activeStormRun != nil {
@@ -333,6 +333,16 @@ private struct SnowfallCard: View {
                 }
             }
         }
+    }
+}
+
+extension SnowfallCard {
+    /// "10 AM" today, "Tomorrow 4 AM", otherwise "Wed 4 AM".
+    static func startText(_ date: Date) -> String {
+        let time = date.formatted(.dateTime.hour())
+        if Calendar.current.isDateInToday(date) { return time }
+        if Calendar.current.isDateInTomorrow(date) { return "Tomorrow \(time)" }
+        return "\(date.formatted(.dateTime.weekday(.abbreviated))) \(time)"
     }
 }
 
