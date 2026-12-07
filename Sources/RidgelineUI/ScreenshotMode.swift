@@ -200,10 +200,12 @@ enum ScreenshotMode {
 
     /// Three crew members with time clock PINs (TimeClockPINViews.swift), one of them on the clock.
     static func addClockTeam(_ d: inout AppData) {
+        // Few hashing rounds: a debug build hashes slowly, and the picture is taken 3 seconds after launch.
+        var g = SystemRandomNumberGenerator()
         for (name, pin) in [("Dana Reyes", "4821"), ("Sam Ortiz", "3907"), ("Lee Park", "6150")] {
             let m = TeamMember(name: name, role: .crewMember, status: .active, createdAt: Date(), joinedAt: Date())
             d.team.append(m)
-            try? d.setClockPIN(pin, forMember: m.id)
+            try? d.setClockPIN(pin, forMember: m.id, iterations: 10, using: &g)
         }
         try? d.clockIn(member: "Sam Ortiz", siteID: d.sites.first?.id, now: Date().addingTimeInterval(-95 * 60))
     }
