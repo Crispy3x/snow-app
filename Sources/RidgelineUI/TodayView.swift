@@ -124,15 +124,25 @@ struct VisitSheet: View {
     @Environment(\.dismiss) private var dismiss
     let site: Site
     let stormID: String
+    /// Called with the visit once it is in the log (Drive mode moves on to the next stop).
+    let onSaved: ((VisitRecord) -> Void)?
 
-    /// `arrivedAt` comes from automatic check-in (AutoCheckInViews.swift): the GPS already confirmed the crew was at the site.
-    init(site: Site, stormID: String, arrivedAt: Date? = nil) {
+    /// `arrivedAt` comes from automatic check-in (AutoCheckInViews.swift) or Drive mode's GPS: the location was already
+    /// checked. Drive mode also passes when work started (`startedAt`, location not checked) and the photos and note
+    /// taken at the stop (DriveModeView.swift).
+    init(site: Site, stormID: String, arrivedAt: Date? = nil, startedAt: Date? = nil, beforePhotos: [PhotoRef] = [],
+         afterPhotos: [PhotoRef] = [], note: String = "", onSaved: ((VisitRecord) -> Void)? = nil) {
         self.site = site
         self.stormID = stormID
+        self.onSaved = onSaved
+        if let startedAt { _arrival = State(initialValue: startedAt) }
         if let arrivedAt {
             _arrival = State(initialValue: arrivedAt)
             _geofence = State(initialValue: .inside)
         }
+        _beforePhotos = State(initialValue: beforePhotos)
+        _afterPhotos = State(initialValue: afterPhotos)
+        _note = State(initialValue: note)
     }
 
     @State private var skipped = false
@@ -283,6 +293,7 @@ struct VisitSheet: View {
                                  material: skipped ? nil : material,
                                  materialAmount: skipped || material == MaterialType.none ? nil : materialAmount)
         model.record(record)
+        onSaved?(record)
         dismiss()
     }
 }

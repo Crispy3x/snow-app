@@ -13,12 +13,13 @@ import AVFoundation
 import UIKit
 #endif
 
-// Drive mode: the day's route driven inside the app. A map that follows the truck, the next turn at the top with its
-// distance and a voice, and the stop at the bottom with the property's standing instructions (gate code), notes,
-// Call and Text, Arrived (the usual check-in and Log visit), Done and Skip. Only while the app is open: no background
-// location and no "Always" permission. When the phone was locked, guidance picks up again when the app is back.
-// The decisions (which turn is next, what to say, when to ask for a new route, which stop is next) are in
-// RidgelineCore/DriveGuidance.swift.
+// Drive mode: the day's route run inside the app. A map that follows the truck, the next turn at the top with its
+// distance and a voice, and the stop at the bottom: the property's standing instructions (gate code) and notes,
+// Call and Text, Photos and notes, Arrived, Complete stop (logs the visit the usual way, so it is in the client's
+// history, proof of service, reports and billing), Skip with a reason, the list of stops, and End route.
+// The route in progress is saved on the phone after every change (RouteRun in RidgelineCore/DriveGuidance.swift),
+// so leaving the app or a restart resumes it, and an old one can always be resumed or ended from the planner.
+// Only while the app is open: no background location and no "Always" permission.
 
 /// Opens Drive mode for one day's route.
 struct DriveRequest: Identifiable, Equatable {
@@ -26,14 +27,39 @@ struct DriveRequest: Identifiable, Equatable {
     let day: Date
 }
 
+/// The route in progress, saved on this phone only (each phone drives its own route).
+enum RouteRunStore {
+    static let key = "driveRouteRun"
+
+    static func load() -> RouteRun? {
+        guard ScreenshotMode.shot == nil, let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(RouteRun.self, from: data)
+    }
+
+    static func save(_ run: RouteRun?) {
+        guard ScreenshotMode.shot == nil else { return }
+        if let run, let data = try? JSONEncoder().encode(run) {
+            UserDefaults.standard.set(data, forKey: key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+
+    /// A route that was left running and is recent enough to open again by itself when the app starts.
+    static var resumable: RouteRun? {
+        guard let run = load(), !run.isEnded, !run.isStale(now: Date()) else { return nil }
+        return run
+    }
+}
+
 extension View {
     /// Drive mode over everything: full screen on iPhone and iPad, a large sheet on a Mac.
-    @ViewBuilder func driveModeCover(item: Binding<DriveRequest?>) -> some View {
+    @ViewBuilder func driveModeCover(item: Binding<DriveRequest?>, onDismiss: (() -> Void)? = nil) -> some View {
         #if canImport(MapKit) && canImport(CoreLocation)
         #if os(iOS)
-        fullScreenCover(item: item) { DriveModeView(day: $0.day) }
+        fullScreenCover(item: item, onDismiss: onDismiss) { DriveModeView(day: $0.day) }
         #else
-        sheet(item: item) { DriveModeView(day: $0.day).frame(minWidth: 900, minHeight: 700) }
+        sheet(item: item, onDismiss: onDismiss) { DriveModeView(day: $0.day).frame(minWidth: 900, minHeight: 700) }
         #endif
         #else
         self
@@ -56,33 +82,22 @@ private extension MKPolyline {
     }
 }
 
-/// One stop of the route being driven, as it was when Drive mode opened.
-struct DriveStop: Identifiable, Equatable {
-    let id: UUID
-    let jobID: UUID?
-    let siteID: UUID?
-    let customerID: UUID?
-    /// The client's name, or the street for a one-off stop.
-    let title: String
-    let address: String
-    let coordinate: Coordinate
-
-    /// The planner's stops for `day`, in the saved order.
-    static func load(_ d: AppData, day: Date) -> [DriveStop] {
+enum DriveStops {
+    /// The planner's stops for `day`, in the saved order, as stops of a route run.
+    static func load(_ d: AppData, day: Date) -> [RouteRun.Stop] {
         let jobs = Dictionary(d.jobs(on: day).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let adHoc = Dictionary(d.adHocStops(on: day).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        return d.orderedPlannerStops(on: day).map { s -> DriveStop in
+        return d.orderedPlannerStops(on: day).map { s -> RouteRun.Stop in
             if let job = jobs[s.id] {
                 let site = job.siteID.flatMap { id in d.sites.first { $0.id == id } }
                 let address = site?.address ?? s.name
                 let who = d.customerName(forJob: job)
                 let title = !who.isEmpty ? who : (!job.title.isEmpty ? job.title : RouteText.addressLines(address).street)
-                return DriveStop(id: s.id, jobID: job.id, siteID: job.siteID, customerID: job.customerID ?? site?.customerID,
-                                 title: title, address: address, coordinate: s.coordinate)
+                return RouteRun.Stop(id: s.id, jobID: job.id, siteID: job.siteID, customerID: job.customerID ?? site?.customerID,
+                                     title: title, address: address, coordinate: s.coordinate)
             }
             let address = adHoc[s.id]?.address ?? s.name
-            return DriveStop(id: s.id, jobID: nil, siteID: nil, customerID: nil, title: RouteText.addressLines(address).street,
-                             address: address, coordinate: s.coordinate)
+            return RouteRun.Stop(id: s.id, title: RouteText.addressLines(address).street, address: address, coordinate: s.coordinate)
         }
     }
 }
@@ -140,7 +155,8 @@ final class DriveVoice: NSObject, AVSpeechSynthesizerDelegate {
     }
 }
 
-/// The live part of Drive mode: the phone's position, the route to the next stop, the turn coming up and the voice.
+/// The live part of Drive mode: the route run, the phone's position, the way to the next stop, the turn coming up
+/// and the voice.
 @MainActor @Observable
 final class DriveSession: NSObject, CLLocationManagerDelegate {
     enum Destination: Equatable {
@@ -148,10 +164,9 @@ final class DriveSession: NSObject, CLLocationManagerDelegate {
         case yard(Coordinate)
     }
 
-    let stops: [DriveStop]
     private let fallbackStart: Coordinate?
 
-    private(set) var queue = DriveStopQueue(order: [])
+    private(set) var run: RouteRun
     private(set) var destination: Destination?
     private(set) var route: GuidanceRoute?
     private(set) var progress: GuidanceProgress?
@@ -161,10 +176,7 @@ final class DriveSession: NSObject, CLLocationManagerDelegate {
     private(set) var problem: String?
     /// The phone is inside the check-in circle of the destination.
     private(set) var arrived = false
-    /// The driver tapped Arrived: guidance rests until the next stop.
-    private(set) var holding = false
-    private(set) var startedAt = Date()
-    /// Screenshots only: a made-up route and position, no GPS and no voice.
+    /// Screenshots only: a made-up route and position, no GPS, no voice and nothing saved.
     private(set) var isDemo = false
     var muted = false
     var metric = false
@@ -178,12 +190,13 @@ final class DriveSession: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var checkOnNextFix = false
     @ObservationIgnored private var running = false
+    @ObservationIgnored private var lastGood: Coordinate?
+    @ObservationIgnored private var lastSaved = Date.distantPast
 
-    init(stops: [DriveStop], done: [UUID], start: Coordinate?) {
-        self.stops = stops
+    init(run: RouteRun, start: Coordinate?) {
+        self.run = run
         self.fallbackStart = start
         super.init()
-        queue = DriveStopQueue(order: stops.map(\.id), done: done)
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
         manager.distanceFilter = 5
@@ -192,10 +205,8 @@ final class DriveSession: NSObject, CLLocationManagerDelegate {
         #endif
     }
 
-    func stop(_ id: UUID) -> DriveStop? { stops.first { $0.id == id } }
-
-    var currentStop: DriveStop? {
-        if case .stop(let id)? = destination { return stop(id) }
+    var currentStop: RouteRun.Stop? {
+        if case .stop(let id)? = destination { return run.stop(id) }
         return nil
     }
 
@@ -206,7 +217,8 @@ final class DriveSession: NSObject, CLLocationManagerDelegate {
 
     var destinationCoordinate: Coordinate? { currentStop?.coordinate ?? yardDestination }
     var destinationName: String { currentStop?.title ?? "the yard" }
-    var upcomingStops: [DriveStop] { queue.upcoming.compactMap { stop($0) } }
+    /// At the stop: the GPS says so, or the driver tapped Arrived.
+    var atStop: Bool { arrived || currentStop?.state == .arrived }
 
     /// Drive time left on the current route.
     var remainingSeconds: Double? {
@@ -220,7 +232,8 @@ final class DriveSession: NSObject, CLLocationManagerDelegate {
     func begin() {
         guard !running else { return }
         running = true
-        startedAt = Date()
+        save()
+        if run.isEnded { return }
         let status = manager.authorizationStatus
         if status == .denied || status == .restricted {
             problem = "Location is off for this app, so the map cannot follow you. Turn it on in Settings."
@@ -231,7 +244,9 @@ final class DriveSession: NSObject, CLLocationManagerDelegate {
         goToCurrent()
     }
 
+    /// Drive mode closes. The route stays saved unless it was ended.
     func end() {
+        save()
         running = false
         generation += 1
         manager.stopUpdatingLocation()
@@ -240,31 +255,74 @@ final class DriveSession: NSObject, CLLocationManagerDelegate {
 
     /// Back in the app after the phone was locked: fresh positions, and a new route at once if the truck left it.
     func resume() {
-        guard running, !isDemo else { return }
+        guard running, !isDemo, !run.isEnded else { return }
         manager.stopUpdatingLocation()
         manager.startUpdatingLocation()
         checkOnNextFix = true
     }
 
-    // MARK: stops
+    /// The app goes to the background: keep what was driven.
+    func pause() { save() }
 
-    func markArrived() {
-        holding = true
+    private func save() {
+        guard !isDemo else { return }
+        lastSaved = Date()
+        RouteRunStore.save(run)
     }
 
-    func markDone(_ id: UUID) {
-        queue.markDone(id)
+    // MARK: stops
+
+    func arrive(_ id: UUID) {
+        run.arrive(id, at: Date())
+        save()
+    }
+
+    func complete(_ id: UUID, visitID: UUID?) {
+        run.complete(id, at: Date(), visitID: visitID)
+        save()
         goToCurrent()
     }
 
-    func skip(_ id: UUID) {
-        queue.skip(id)
+    func skip(_ id: UUID, reason: String, visitID: UUID?) {
+        run.skip(id, reason: reason, at: Date(), visitID: visitID)
+        save()
+        goToCurrent()
+    }
+
+    func jump(to id: UUID) {
+        run.jump(to: id, at: Date())
+        save()
+        goToCurrent()
+    }
+
+    func move(_ id: UUID, to index: Int) {
+        run.move(id, to: index, at: Date())
+        save()
         goToCurrent()
     }
 
     func revisitSkipped() {
-        queue.revisitSkipped()
+        run.revisitSkipped(at: Date())
+        save()
         goToCurrent()
+    }
+
+    func setDrafts(_ id: UUID, before: [PhotoRef], after: [PhotoRef], note: String) {
+        run.setDrafts(id, before: before, after: after, note: note, at: Date())
+        save()
+    }
+
+    func notePropertyNoteSaved() {
+        run.notePropertyNoteSaved(at: Date())
+        save()
+    }
+
+    func endRoute(skipRemaining: Bool) {
+        run.end(at: Date(), skipRemaining: skipRemaining)
+        save()
+        setDestination(nil)
+        manager.stopUpdatingLocation()
+        say("Route ended.")
     }
 
     func driveTo(yard: Coordinate) {
@@ -273,11 +331,11 @@ final class DriveSession: NSObject, CLLocationManagerDelegate {
     }
 
     private func goToCurrent() {
-        if let id = queue.current {
-            setDestination(.stop(id))
-        } else {
+        if let id = run.current?.id {
+            if destination != .stop(id) { setDestination(.stop(id)) }
+        } else if yardDestination == nil, destination != nil {
             setDestination(nil)
-            if !queue.done.isEmpty { say("That was the last stop.") }
+            say("That was the last stop.")
         }
     }
 
@@ -287,7 +345,6 @@ final class DriveSession: NSObject, CLLocationManagerDelegate {
         progress = nil
         stepIndex = 0
         arrived = false
-        holding = false
         routing = false
         announcer.reset()
         generation += 1
@@ -295,12 +352,12 @@ final class DriveSession: NSObject, CLLocationManagerDelegate {
         Task { await fetchRoute() }
     }
 
-    // MARK: route
+    // MARK: the way there
 
     private func fetchRoute() async {
         guard let target = destinationCoordinate else { return }
         let fromFix = position != nil
-        let previous = queue.done.last.flatMap { stop($0)?.coordinate }
+        let previous = run.stops.last { $0.state == .done }?.coordinate
         guard let origin = position ?? previous ?? fallbackStart else { return }   // asked again on the first fix
         generation += 1
         let ticket = generation
@@ -329,6 +386,14 @@ final class DriveSession: NSObject, CLLocationManagerDelegate {
         position = here
         accuracy = location.horizontalAccuracy
         if problem?.hasPrefix("Location") == true { problem = nil }
+        if accuracy < 50 {
+            if let last = lastGood {
+                let step = Geo.distanceMeters(last, here)
+                if step < 300 { run.addDistance(step) }
+            }
+            lastGood = here
+            if Date().timeIntervalSince(lastSaved) > 30 { save() }
+        }
         guard route != nil else {
             if !routing && destination != nil { Task { await fetchRoute() } }
             return
@@ -340,7 +405,7 @@ final class DriveSession: NSObject, CLLocationManagerDelegate {
         guard let route, let p = route.progress(at: here, currentStep: stepIndex) else { return }
         progress = p
         stepIndex = p.stepIndex
-        guard !holding else { return }
+        guard currentStop?.state != .arrived else { return }   // working at the stop
         if !arrived, let target = destinationCoordinate,
            DriveGuidance.hasArrived(at: here, accuracyMeters: accuracy, stop: target) {
             arrived = true
@@ -369,13 +434,12 @@ final class DriveSession: NSObject, CLLocationManagerDelegate {
 
     // MARK: screenshots
 
-    /// A made-up route to the first stop, for the screenshot: Apple Maps may not answer on the build machine.
+    /// A made-up route to the current stop, for the screenshot: Apple Maps may not answer on the build machine.
     func startDemo() {
         isDemo = true
         running = true
-        startedAt = Date().addingTimeInterval(-38 * 60)
-        guard let id = queue.current, let s = stop(id) else { return }
-        destination = .stop(id)
+        guard let s = run.current else { return }
+        destination = .stop(s.id)
         let dest = s.coordinate
         let origin = Coordinate(latitude: dest.latitude - 0.004, longitude: dest.longitude - 0.004)
         let corner = Coordinate(latitude: dest.latitude, longitude: origin.longitude)
@@ -414,7 +478,7 @@ final class DriveSession: NSObject, CLLocationManagerDelegate {
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus
         Task { @MainActor in
-            guard self.running, !self.isDemo else { return }
+            guard self.running, !self.isDemo, !self.run.isEnded else { return }
             switch status {
             case .denied, .restricted:
                 self.problem = "Location is off for this app, so the map cannot follow you. Turn it on in Settings."
@@ -427,12 +491,17 @@ final class DriveSession: NSObject, CLLocationManagerDelegate {
     }
 }
 
-/// A visit to log from Drive mode (VisitSheet in TodayView.swift).
-private struct DriveVisitTarget: Identifiable {
-    let id = UUID()
-    let site: Site
-    /// Only when the GPS put the truck at the site, so the proof record does not claim a check it did not make.
-    let arrivedAt: Date?
+/// The sheets Drive mode opens.
+private enum DriveSheet: Identifiable {
+    case work(UUID), complete(UUID), skip(UUID), stops
+    var id: String {
+        switch self {
+        case .work(let id): return "work-" + id.uuidString
+        case .complete(let id): return "complete-" + id.uuidString
+        case .skip(let id): return "skip-" + id.uuidString
+        case .stops: return "stops"
+        }
+    }
 }
 
 // MARK: - The screen
@@ -448,12 +517,13 @@ struct DriveModeView: View {
     @State private var camera: MapCameraPosition = .userLocation(followsHeading: true, fallback: .automatic)
     @AppStorage(RouteMapStyle.storageKey) private var mapStyle: RouteMapStyle = .standard
     @AppStorage("driveVoiceMuted") private var muted = false
-    @State private var visit: DriveVisitTarget?
+    @State private var sheet: DriveSheet?
+    @State private var confirmEnd = false
     @State private var editingNotes = false
     @State private var notesDraft = ""
     @State private var problem: String?
-    /// Stops whose arrival is recorded (Arrived was tapped, or a check-in was already saved today).
-    @State private var arrivedIDs: Set<UUID> = []
+    /// Stops the GPS put the truck at, so the visit's proof can say the location was checked.
+    @State private var gpsArrivals: Set<UUID> = []
     @State private var idleBefore = false
 
     private var d: AppData { model.data }
@@ -471,10 +541,25 @@ struct DriveModeView: View {
         }
         .onAppear(perform: start)
         .onDisappear(perform: stop)
-        .onChange(of: scenePhase) { _, phase in if phase == .active { session?.resume() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { session?.resume() } else { session?.pause() }
+        }
         .onChange(of: muted) { _, on in session?.muted = on }
-        .sheet(item: $visit) { v in
-            VisitSheet(site: v.site, stormID: model.visitStormName, arrivedAt: v.arrivedAt)   // TodayView.swift
+        .onChange(of: session?.arrived ?? false) { _, now in
+            // The GPS says the truck is at the stop: the same check-in as Arrived.
+            if now, let s = session, let stop = s.currentStop, stop.state == .pending {
+                gpsArrivals.insert(stop.id)
+                arrive(s, stop)
+            }
+        }
+        .sheet(item: $sheet) { which in sheetContent(which) }
+        .confirmationDialog("End the route?", isPresented: $confirmEnd, titleVisibility: .visible) {
+            let left = session?.run.openStops.count ?? 0
+            Button("Mark \(left) left as skipped", role: .destructive) { endRoute(skipRemaining: true) }
+            Button("Leave them unvisited") { endRoute(skipRemaining: false) }
+            Button("Keep driving", role: .cancel) {}
+        } message: {
+            Text("\(session?.run.openStops.count ?? 0) stops are not done yet. Their jobs stay open either way.")
         }
     }
 
@@ -484,21 +569,24 @@ struct DriveModeView: View {
         ZStack(alignment: .top) {
             map(s).ignoresSafeArea()
             VStack(spacing: 10) {
-                banner(s)
-                HStack(alignment: .top) {
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 10) {
-                        MapStyleButton(style: $mapStyle)   // RouteMapStyle.swift
-                        Button { muted.toggle() } label: {
-                            MapFloatingButton(icon: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                if !s.run.isEnded {
+                    topBar(s)
+                    banner(s)
+                    HStack(alignment: .top) {
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 10) {
+                            MapStyleButton(style: $mapStyle)   // RouteMapStyle.swift
+                            Button { muted.toggle() } label: {
+                                MapFloatingButton(icon: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(muted ? "Turn the voice on" : "Mute the voice")
+                            if !s.isDemo && !camera.followsUserLocation {
+                                Button(action: recenter) { MapFloatingButton(icon: "location.north.line.fill") }
+                                    .buttonStyle(.plain).accessibilityLabel("Follow my position")
+                            }
+                            overflowMenu(s)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(muted ? "Turn the voice on" : "Mute the voice")
-                        if !s.isDemo && !camera.followsUserLocation {
-                            Button(action: recenter) { MapFloatingButton(icon: "location.north.line.fill") }
-                                .buttonStyle(.plain).accessibilityLabel("Follow my position")
-                        }
-                        overflowMenu(s)
                     }
                 }
                 Spacer(minLength: 0)
@@ -509,10 +597,43 @@ struct DriveModeView: View {
         }
     }
 
+    /// End route on the left, always there; the progress on the right opens the list of stops.
+    private func topBar(_ s: DriveSession) -> some View {
+        let done = s.run.stops.filter { !$0.isOpen }.count
+        return HStack(spacing: 10) {
+            Button(action: requestEnd) {
+                Label("End route", systemImage: "xmark").font(.subheadline.weight(.semibold)).foregroundStyle(Color.red)
+                    .padding(.horizontal, 14).frame(height: 40)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(Look.stroke, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            Spacer(minLength: 0)
+            Button { sheet = .stops } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "list.number")
+                    Text(progressText(s)).monospacedDigit().lineLimit(1)
+                    ProgressView(value: Double(done), total: Double(max(s.run.count, 1))).frame(width: 44).tint(tint)
+                }
+                .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                .padding(.horizontal, 14).frame(height: 40)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Look.stroke, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("All stops, \(done) of \(s.run.count) finished")
+        }
+    }
+
+    private func progressText(_ s: DriveSession) -> String {
+        if let c = s.run.current, let n = s.run.number(of: c.id) { return "Stop \(n) of \(s.run.count)" }
+        return "\(s.run.count) stops"
+    }
+
     private func map(_ s: DriveSession) -> some View {
         Map(position: $camera) {
             UserAnnotation()
-            if s.isDemo, let here = s.position {
+            if s.isDemo, let here = s.position, !s.run.isEnded {
                 Annotation("", coordinate: here.clPoint, anchor: .center) {
                     Image(systemName: "location.north.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(Color.white)
                         .frame(width: 34, height: 34).background(Color.blue, in: Circle())
@@ -524,9 +645,10 @@ struct DriveModeView: View {
                 MapPolyline(coordinates: line.map(\.clPoint))
                     .stroke(tint, style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
             }
-            ForEach(s.upcomingStops) { stop in
+            ForEach(s.run.stops) { stop in
                 Annotation("", coordinate: stop.coordinate.clPoint, anchor: .center) {
-                    DrivePin(text: "\(s.queue.number(of: stop.id) ?? 0)", tint: tint, current: stop.id == s.currentStop?.id)
+                    DrivePin(text: "\(s.run.number(of: stop.id) ?? 0)", tint: tint, state: stop.state,
+                             current: stop.id == s.currentStop?.id)
                         .accessibilityLabel(stop.title)
                 }
             }
@@ -542,8 +664,8 @@ struct DriveModeView: View {
         .mapStyle(mapStyle.mapStyle(traffic: true))
         .mapControls { MapCompass() }
         #if os(iOS)
-        .safeAreaPadding(.top, 120)
-        .safeAreaPadding(.bottom, 280)
+        .safeAreaPadding(.top, 170)
+        .safeAreaPadding(.bottom, 320)
         #endif
     }
 
@@ -560,11 +682,13 @@ struct DriveModeView: View {
     private func bannerLook(_ s: DriveSession) -> BannerLook {
         let name = s.destinationName
         if s.destination == nil {
-            return BannerLook(icon: "checkmark.seal.fill", tint: .green, distance: nil, text: "Route done", then: nil)
+            return BannerLook(icon: "checkmark.seal.fill", tint: .green, distance: nil, text: "Every stop is done or skipped",
+                              then: "End the route, or head back to the yard.")
         }
-        if s.arrived || s.holding || (s.currentStop.map { arrivedIDs.contains($0.id) } ?? false) {
-            let text = s.yardDestination != nil ? "Back at the yard" : "Arrived at \(name)"
-            return BannerLook(icon: "mappin.circle.fill", tint: .green, distance: nil, text: text, then: s.problem)
+        if s.atStop {
+            let text = s.yardDestination != nil ? "Back at the yard" : "At \(name)"
+            let then = s.yardDestination != nil ? nil : "Take photos and notes, then Complete stop."
+            return BannerLook(icon: "mappin.circle.fill", tint: .green, distance: nil, text: text, then: s.problem ?? then)
         }
         guard let route = s.route else {
             if s.routing {
@@ -615,10 +739,12 @@ struct DriveModeView: View {
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: the stop
+    // MARK: the bottom card
 
     @ViewBuilder private func bottomCard(_ s: DriveSession) -> some View {
-        if let stop = s.currentStop {
+        if s.run.isEnded {
+            summaryCard(s)
+        } else if let stop = s.currentStop {
             stopCard(s, stop)
                 .onChange(of: stop.id) { editingNotes = false }
         } else if s.yardDestination != nil {
@@ -629,8 +755,7 @@ struct DriveModeView: View {
                         Spacer()
                         Text(etaText(s)).font(.subheadline.weight(.semibold)).foregroundStyle(tint).monospacedDigit()
                     }
-                    Text(summaryText(s)).font(.headline)
-                    PrimaryActionButton(title: "End route", icon: "checkmark") { dismiss() }
+                    PrimaryActionButton(title: "End route", icon: "flag.checkered") { requestEnd() }
                 }
             }
         } else {
@@ -638,12 +763,12 @@ struct DriveModeView: View {
         }
     }
 
-    private func stopCard(_ s: DriveSession, _ stop: DriveStop) -> some View {
-        let here = s.arrived || s.holding || arrivedIDs.contains(stop.id)
+    private func stopCard(_ s: DriveSession, _ stop: RouteRun.Stop) -> some View {
+        let here = s.atStop
         return Card {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
-                    CapsLabel(text: "Stop \(s.queue.number(of: stop.id) ?? 1) of \(s.queue.count)")
+                    CapsLabel(text: "Stop \(s.run.number(of: stop.id) ?? 1) of \(s.run.count)")
                     Spacer()
                     Text(here ? "Here now" : etaText(s)).font(.subheadline.weight(.semibold))
                         .foregroundStyle(here ? Color.green : tint).monospacedDigit().lineLimit(1)
@@ -652,16 +777,16 @@ struct DriveModeView: View {
                     Text(stop.title).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.8)
                     Text(stop.address).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
-                instructions(stop)
+                instructions(s, stop)
                 notes(stop)
                 if let problem {
                     Text(problem).font(.footnote).foregroundStyle(.orange)
                 }
-                actions(s, stop, here: here)
-                if here {
-                    PrimaryActionButton(title: "Done, next stop", icon: "checkmark") { finish(s, stop) }
+                actions(s, stop)
+                if stop.state == .arrived {
+                    PrimaryActionButton(title: "Complete stop", icon: "checkmark.circle.fill") { complete(s, stop) }
                 } else {
-                    PrimaryActionButton(title: "Arrived", icon: "mappin.and.ellipse") { arrive(s, stop) }
+                    PrimaryActionButton(title: "Arrived, start work", icon: "mappin.and.ellipse") { arrive(s, stop) }
                 }
             }
         }
@@ -669,7 +794,7 @@ struct DriveModeView: View {
 
     /// The property's standing instructions (gate code, where to pile snow), big, and editable by people who may
     /// change clients. Saved on the site, so they sync and show the next time anyone drives there.
-    @ViewBuilder private func instructions(_ stop: DriveStop) -> some View {
+    @ViewBuilder private func instructions(_ s: DriveSession, _ stop: RouteRun.Stop) -> some View {
         let site = stop.siteID.flatMap { id in d.sites.first { $0.id == id } }
         let text = site?.instructions ?? ""
         let canEdit = site != nil && d.can(.editClients)
@@ -682,7 +807,7 @@ struct DriveModeView: View {
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Look.fieldStroke, lineWidth: 1))
                 HStack(spacing: 8) {
                     smallButton("Cancel", filled: false) { editingNotes = false }
-                    smallButton("Save for this property", filled: true) { saveInstructions(site.id) }
+                    smallButton("Save for this property", filled: true) { saveInstructions(s, site.id) }
                 }
             }
         } else if !text.isEmpty {
@@ -714,8 +839,9 @@ struct DriveModeView: View {
         }
     }
 
-    /// The job's notes (or a one-off stop's note), and the note from the last visit logged at this property.
-    @ViewBuilder private func notes(_ stop: DriveStop) -> some View {
+    /// The job's notes (or a one-off stop's note), the note from the last visit logged here, and what was noted and
+    /// photographed at this stop so far.
+    @ViewBuilder private func notes(_ stop: RouteRun.Stop) -> some View {
         let job = stop.jobID.flatMap { id in d.jobs.first { $0.id == id } }
         let jobNote = job?.notes ?? d.adHocStops.first { $0.id == stop.id }?.note ?? ""
         if !jobNote.isEmpty {
@@ -727,41 +853,92 @@ struct DriveModeView: View {
                   systemImage: "clock.arrow.circlepath")
                 .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
         }
+        if !stop.visitNote.isEmpty || stop.photoCount > 0 {
+            let photos = stop.photoCount == 1 ? "1 photo" : "\(stop.photoCount) photos"
+            let text = stop.visitNote.isEmpty ? photos : (stop.photoCount > 0 ? "\(photos). \(stop.visitNote)" : stop.visitNote)
+            Label("This visit: \(text)", systemImage: "camera.fill").font(.subheadline).foregroundStyle(tint).lineLimit(2)
+        }
     }
 
-    @ViewBuilder private func actions(_ s: DriveSession, _ stop: DriveStop, here: Bool) -> some View {
+    @ViewBuilder private func actions(_ s: DriveSession, _ stop: RouteRun.Stop) -> some View {
         let phone = stop.customerID.flatMap { id in d.customers.first { $0.id == id } }?.phone ?? ""
         let digits = phone.filter { $0.isNumber || $0 == "+" }
         let callURL = digits.count >= 7 ? URL(string: "tel:\(digits)") : nil
         let textURL = digits.count >= 7 ? URL(string: "sms:\(digits)") : nil
-        let canLog = stop.siteID != nil && d.can(.logVisits)
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .top, spacing: 6) {
             if let callURL { roundLink("Call", "phone.fill", callURL) }
             if let textURL { roundLink("Text", "message.fill", textURL) }
-            if canLog {
-                roundButton(here ? "Log visit" : "Visit note", "square.and.pencil") { openVisit(s, stop) }
+            if stop.siteID != nil && d.can(.logVisits) {
+                roundButton(stop.photoCount > 0 ? "Photos (\(stop.photoCount))" : "Photos", "camera.fill") { sheet = .work(stop.id) }
             }
-            roundButton("Skip", "forward.fill") { skip(s, stop) }
+            roundButton("Note", "square.and.pencil") { sheet = .work(stop.id) }
+            roundButton("Skip", "forward.fill") { sheet = .skip(stop.id) }
         }
     }
 
     private func finishedCard(_ s: DriveSession) -> some View {
         let yard = d.routeFinishCoordinate(start: d.routeStartCoordinate) ?? d.depot
+        let skipped = s.run.stops.filter { $0.state == .skipped }.count
         return Card {
             VStack(alignment: .leading, spacing: 12) {
-                CapsLabel(text: "Route done")
-                Text(summaryText(s)).font(.title3.weight(.semibold))
-                if !s.queue.skipped.isEmpty {
-                    SecondaryActionButton(title: "Go back to \(s.queue.skipped.count) skipped", icon: "arrow.uturn.backward") {
-                        s.revisitSkipped()
-                    }
+                CapsLabel(text: "Last stop done")
+                Text(DriveText.summary(done: s.run.stops.filter { $0.state == .done }.count, skipped: skipped,
+                                       elapsedSeconds: Date().timeIntervalSince(s.run.startedAt)))
+                    .font(.title3.weight(.semibold))
+                if skipped > 0 {
+                    SecondaryActionButton(title: "Go back to \(skipped) skipped", icon: "arrow.uturn.backward") { s.revisitSkipped() }
                 }
                 if let yard {
-                    PrimaryActionButton(title: "Back to the yard", icon: "house.fill") { s.driveTo(yard: yard) }
+                    SecondaryActionButton(title: "Back to the yard", icon: "house.fill") { s.driveTo(yard: yard) }
                 }
-                SecondaryActionButton(title: "End route", icon: "xmark") { dismiss() }
+                PrimaryActionButton(title: "End route", icon: "flag.checkered") { requestEnd() }
             }
         }
+    }
+
+    /// The end of the route: what was done, and Done back to the planner.
+    private func summaryCard(_ s: DriveSession) -> some View {
+        let sum = s.run.summary(now: Date())
+        let columns = [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())]
+        return Card {
+            VStack(alignment: .leading, spacing: 14) {
+                CapsLabel(text: "Route summary")
+                Text(s.run.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())).font(.title2.bold())
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
+                    stat("\(sum.done)", "Done", .green)
+                    stat("\(sum.skipped)", "Skipped", .orange)
+                    stat("\(sum.unvisited)", "Not visited", .secondary)
+                    stat(DriveText.duration(sum.elapsedSeconds), "On the road", tint)
+                    stat(sum.meters > 0 ? DriveText.distance(sum.meters, metric: metric) : "–", "Driven", tint)
+                    stat("\(sum.photos)", "Photos", tint)
+                }
+                if sum.notes > 0 {
+                    Label(sum.notes == 1 ? "1 note added" : "\(sum.notes) notes added", systemImage: "square.and.pencil")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                let skips = s.run.stops.filter { $0.state == .skipped }
+                if !skips.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(skips.prefix(3)) { stop in
+                            Text("\(stop.title): \(stop.skipReason ?? "Skipped")").font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        if skips.count > 3 {
+                            Text("and \(skips.count - 3) more").font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                PrimaryActionButton(title: "Done", icon: "checkmark") { finishSummary() }
+            }
+        }
+    }
+
+    private func stat(_ value: String, _ label: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.title3.bold()).monospacedDigit().foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private func overflowMenu(_ s: DriveSession) -> some View {
@@ -769,11 +946,13 @@ struct DriveModeView: View {
             if let c = s.destinationCoordinate, let url = NavigationLinks.appleMaps(to: c, from: s.position) {
                 Button { openURL(url) } label: { Label("Open in Apple Maps", systemImage: "map") }
             }
+            Button { sheet = .stops } label: { Label("All stops", systemImage: "list.number") }
             if let stop = s.currentStop {
-                Button { skip(s, stop) } label: { Label("Skip this stop", systemImage: "forward.fill") }
+                Button { sheet = .skip(stop.id) } label: { Label("Skip this stop", systemImage: "forward.fill") }
             }
             Divider()
-            Button(role: .destructive) { dismiss() } label: { Label("End route", systemImage: "xmark.circle") }
+            Button { dismiss() } label: { Label("Back to the planner (route keeps going)", systemImage: "chevron.down") }
+            Button(role: .destructive, action: requestEnd) { Label("End route", systemImage: "xmark.circle") }
         } label: {
             MapFloatingButton(icon: "ellipsis")
         }
@@ -781,6 +960,38 @@ struct DriveModeView: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .accessibilityLabel("More")
+    }
+
+    // MARK: sheets
+
+    @ViewBuilder private func sheetContent(_ which: DriveSheet) -> some View {
+        if let s = session {
+            switch which {
+            case .work(let id):
+                if let stop = s.run.stop(id) {
+                    DriveStopWorkSheet(session: s, stop: stop)
+                }
+            case .complete(let id):
+                if let stop = s.run.stop(id), let siteID = stop.siteID, let site = d.sites.first(where: { $0.id == siteID }) {
+                    let gps = gpsArrivals.contains(id)
+                    VisitSheet(site: site, stormID: model.visitStormName, arrivedAt: gps ? stop.arrivedAt : nil,   // TodayView.swift
+                               startedAt: stop.arrivedAt, beforePhotos: stop.beforePhotos, afterPhotos: stop.afterPhotos,
+                               note: stop.visitNote) { record in
+                        visitSaved(s, stop, record)
+                    }
+                }
+            case .skip(let id):
+                if let stop = s.run.stop(id) {
+                    DriveSkipSheet(stop: stop, canRecord: stop.siteID != nil && d.can(.logVisits)) { reason, record in
+                        skip(s, stop, reason: reason, record: record)
+                    }
+                    .presentationDetents([.medium, .large])
+                }
+            case .stops:
+                DriveStopsSheet(session: s)
+                    .presentationDetents([.medium, .large])
+            }
+        }
     }
 
     // MARK: small pieces
@@ -801,7 +1012,7 @@ struct DriveModeView: View {
         VStack(spacing: 4) {
             Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(tint)
                 .frame(width: 46, height: 46).background(tint.opacity(0.16), in: Circle())
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.8)
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
@@ -824,28 +1035,29 @@ struct DriveModeView: View {
         return "Arrive \(at) · \(DriveText.duration(seconds))"
     }
 
-    private func summaryText(_ s: DriveSession) -> String {
-        DriveText.summary(done: s.queue.done.count, skipped: s.queue.skipped.count, elapsedSeconds: Date().timeIntervalSince(s.startedAt))
-    }
-
     // MARK: actions
 
     private func start() {
         guard session == nil else { return }
-        let stops = DriveStop.load(d, day: day)
-        var arrived = Set<UUID>()
-        var left: [UUID] = []
-        for stop in stops {
-            guard let jobID = stop.jobID, let check = d.jobs.first(where: { $0.id == jobID })?.checkIn(on: day) else { continue }
-            arrived.insert(stop.id)
-            if check.departedAt != nil { left.append(stop.id) }
+        let now = Date()
+        let shot = ScreenshotMode.shot
+        var run = RouteRun(date: day, stops: DriveStops.load(d, day: day), now: now)
+        if shot == nil, var saved = RouteRunStore.load(), !saved.isEnded, saved.day == run.day {
+            saved.addNewStops(run.stops, at: now)   // stops planned after the route started
+            run = saved
+        } else {
+            // Check-ins already saved today (automatic check-in, or an earlier drive) carry over.
+            for stop in run.stops {
+                guard let jobID = stop.jobID, let check = d.jobs.first(where: { $0.id == jobID })?.checkIn(on: day) else { continue }
+                if let left = check.departedAt { run.complete(stop.id, at: left) } else { run.arrive(stop.id, at: check.arrivedAt) }
+            }
         }
-        arrivedIDs = arrived
-        let s = DriveSession(stops: stops, done: left, start: d.routeStartCoordinate)
+        if shot == "driveSummary" { run = Self.demoSummary(run) }
+        let s = DriveSession(run: run, start: d.routeStartCoordinate)
         s.muted = muted
         s.metric = metric
         session = s
-        if ScreenshotMode.shot == "drive" {
+        if shot == "drive" || shot == "driveSummary" {
             s.startDemo()
             if let c = s.demoCamera { camera = .camera(c) }
         } else {
@@ -855,6 +1067,27 @@ struct DriveModeView: View {
         idleBefore = UIApplication.shared.isIdleTimerDisabled
         UIApplication.shared.isIdleTimerDisabled = true   // the screen stays on while driving
         #endif
+    }
+
+    /// The screenshot of the end of a route: most stops done with photos, one skipped.
+    private static func demoSummary(_ fresh: RouteRun) -> RouteRun {
+        let started = Date().addingTimeInterval(-3 * 3600 - 25 * 60)
+        var run = RouteRun(date: fresh.date, stops: fresh.stops, now: started)
+        let photo = PhotoRef(kind: .after, filename: "sample.jpg", capturedAt: started, sha256: String(repeating: "0", count: 64))
+        for (i, stop) in run.stops.enumerated() {
+            let at = started.addingTimeInterval(Double(i + 1) * 12 * 60)
+            if i == 4 {
+                run.skip(stop.id, reason: "Car blocking the driveway", at: at)
+                continue
+            }
+            run.arrive(stop.id, at: at)
+            run.setDrafts(stop.id, before: [photo], after: [photo], note: i % 3 == 0 ? "Salted the steps" : "", at: at)
+            run.complete(stop.id, at: at.addingTimeInterval(8 * 60))
+        }
+        run.addDistance(41_500)
+        run.notePropertyNoteSaved(at: started.addingTimeInterval(3600))
+        run.end(at: started.addingTimeInterval(3 * 3600 + 25 * 60), skipRemaining: false)
+        return run
     }
 
     private func stop() {
@@ -868,49 +1101,91 @@ struct DriveModeView: View {
         withAnimation { camera = .userLocation(followsHeading: true, fallback: .automatic) }
     }
 
-    /// Saves the arrival on today's job (the same check-in automatic check-in saves), then opens Log visit.
-    private func arrive(_ s: DriveSession, _ stop: DriveStop) {
+    private func requestEnd() {
+        guard let s = session else { return }
+        if s.run.isEnded {
+            finishSummary()
+        } else if s.run.openStops.isEmpty {
+            endRoute(skipRemaining: false)
+        } else {
+            confirmEnd = true
+        }
+    }
+
+    private func endRoute(skipRemaining: Bool) {
+        editingNotes = false
+        session?.endRoute(skipRemaining: skipRemaining)
+    }
+
+    /// Done on the summary: the route is over and no longer saved.
+    private func finishSummary() {
+        RouteRunStore.save(nil)
+        dismiss()
+    }
+
+    /// Saves the arrival on today's job (the same check-in automatic check-in saves).
+    private func arrive(_ s: DriveSession, _ stop: RouteRun.Stop) {
         problem = nil
-        let now = Date()
         if let jobID = stop.jobID, Calendar.current.isDateInToday(day),
            let job = d.jobs.first(where: { $0.id == jobID }), d.canAutoCheckIn(job) {
-            if let p = model.edit({ _ = try $0.recordArrival(jobID: jobID, at: now) }) { problem = p }
+            if let p = model.edit({ _ = try $0.recordArrival(jobID: jobID, at: Date()) }) { problem = p }
         }
-        let gps = s.arrived
-        arrivedIDs.insert(stop.id)
-        s.markArrived()
+        s.arrive(stop.id)
         refreshLiveETA()
+    }
+
+    /// Complete stop: Log visit (with the photos and note taken here) for a client property, otherwise straight on.
+    private func complete(_ s: DriveSession, _ stop: RouteRun.Stop) {
         if stop.siteID != nil && d.can(.logVisits) {
-            openVisit(s, stop, arrivedAt: gps ? now : nil)
+            sheet = .complete(stop.id)
+        } else {
+            markJobDone(stop)
+            s.complete(stop.id, visitID: nil)
+            refreshLiveETA()
         }
     }
 
-    /// Saves the departure and marks the visit done, then drives on to the next stop.
-    private func finish(_ s: DriveSession, _ stop: DriveStop) {
-        problem = nil
-        if let jobID = stop.jobID {
-            let job = d.jobs.first { $0.id == jobID }
-            if Calendar.current.isDateInToday(day), let job, d.canAutoCheckIn(job) {
-                if let p = model.edit({ _ = try $0.recordDeparture(jobID: jobID, at: Date(), markDone: true) }) { problem = p }
-            } else if job != nil && d.can(.editJobs) {
-                if let p = model.setOccurrenceStatus(.done, id: jobID, on: day) { problem = p }
-            }
+    /// The visit is in the log (proof of service, client history, billing). A visit saved as "could not service"
+    /// skips the stop with its reason.
+    private func visitSaved(_ s: DriveSession, _ stop: RouteRun.Stop, _ record: VisitRecord) {
+        if case .skipped(let reason) = record.status {
+            s.skip(stop.id, reason: reason, visitID: record.id)
+        } else {
+            markJobDone(stop)
+            s.complete(stop.id, visitID: record.id)
         }
-        editingNotes = false
-        s.markDone(stop.id)
         refreshLiveETA()
     }
 
-    /// Skips the stop for now. The job stays open, and the end of the route offers to go back to it.
-    private func skip(_ s: DriveSession, _ stop: DriveStop) {
+    private func markJobDone(_ stop: RouteRun.Stop) {
         problem = nil
-        editingNotes = false
-        s.skip(stop.id)
+        guard let jobID = stop.jobID, let job = d.jobs.first(where: { $0.id == jobID }) else { return }
+        if Calendar.current.isDateInToday(day), d.canAutoCheckIn(job) {
+            if let p = model.edit({ _ = try $0.recordDeparture(jobID: jobID, at: Date(), markDone: true) }) { problem = p }
+        } else if d.can(.editJobs) {
+            if let p = model.setOccurrenceStatus(.done, id: jobID, on: day) { problem = p }
+        }
     }
 
-    private func openVisit(_ s: DriveSession, _ stop: DriveStop, arrivedAt: Date? = nil) {
-        guard d.can(.logVisits), let siteID = stop.siteID, let site = d.sites.first(where: { $0.id == siteID }) else { return }
-        visit = DriveVisitTarget(site: site, arrivedAt: arrivedAt ?? (s.arrived ? Date() : nil))
+    /// Skips the stop with its reason. With `record`, a skipped visit goes in the proof of service (never billed).
+    /// The job stays open, and the end of the route offers to go back to it.
+    private func skip(_ s: DriveSession, _ stop: RouteRun.Stop, reason: String, record: Bool) {
+        problem = nil
+        editingNotes = false
+        var visitID: UUID?
+        if record, let siteID = stop.siteID, d.can(.logVisits) {
+            let now = Date()
+            let name = (d.currentMember?.name ?? UserDefaults.standard.string(forKey: "crewMemberName") ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let visit = VisitRecord(siteID: siteID, crewMemberName: name.isEmpty ? "Name not entered" : name, stormID: model.visitStormName,
+                                    arrival: stop.arrivedAt ?? now, departure: now,
+                                    geofence: gpsArrivals.contains(stop.id) ? .inside : .unknown,
+                                    status: .skipped(reason: reason.trimmingCharacters(in: .whitespacesAndNewlines)),
+                                    photos: stop.beforePhotos + stop.afterPhotos, note: stop.visitNote)
+            model.record(visit)
+            visitID = visit.id
+        }
+        s.skip(stop.id, reason: reason, visitID: visitID)
     }
 
     private func beginEditing(_ text: String) {
@@ -918,13 +1193,14 @@ struct DriveModeView: View {
         editingNotes = true
     }
 
-    private func saveInstructions(_ siteID: UUID) {
+    private func saveInstructions(_ s: DriveSession, _ siteID: UUID) {
         if let p = model.edit({ try $0.setSiteInstructions(siteID: siteID, instructions: notesDraft) }) {
             problem = p
             return
         }
         problem = nil
         editingNotes = false
+        s.notePropertyNoteSaved()
     }
 
     /// The client pages' arrival times move on at once when this phone shares its truck (AppModel+LiveETA.swift).
@@ -934,18 +1210,255 @@ struct DriveModeView: View {
     }
 }
 
-/// A numbered stop on the Drive mode map. The stop being driven to is bigger.
+// MARK: - Sheets
+
+/// A small sheet in the app's style: a title, a close button, then cards.
+private struct DriveSheetScaffold<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(title).font(.title3.weight(.semibold)).lineLimit(1)
+                Spacer()
+                CircleButton(icon: "xmark", label: "Close") { dismiss() }
+            }
+            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            AppPage(clearTabBar: false) { content }
+        }
+        .background(Look.sheet.ignoresSafeArea())
+    }
+}
+
+/// Photos and notes at a stop: before and after photos and a note for this visit (they go on the visit when the stop
+/// is completed, and are kept if the app closes), and the property's standing note for every visit.
+private struct DriveStopWorkSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let session: DriveSession
+    let stop: RouteRun.Stop
+
+    @State private var before: [PhotoRef] = []
+    @State private var after: [PhotoRef] = []
+    @State private var note = ""
+    @State private var propertyNote = ""
+    @State private var loaded = false
+
+    private var site: Site? { stop.siteID.flatMap { id in model.data.sites.first { $0.id == id } } }
+    private var canEditProperty: Bool { site != nil && model.data.can(.editClients) }
+    private var canPhoto: Bool { site != nil && model.data.can(.logVisits) }
+
+    private var stampLines: (Date) -> [String] {
+        let address = stop.address, coordinate = session.position
+        return { PhotoStamp.lines(capturedAt: $0, address: address, coordinate: coordinate, weatherNote: "") }
+    }
+
+    var body: some View {
+        DriveSheetScaffold(title: stop.title) {
+            if canPhoto {
+                CardGroup(title: "Photos", footer: "Stamped with the time, address and GPS. They go on the visit when you complete the stop.") {
+                    PhotoCaptureRow(title: "Before", kind: .before, photos: $before, stamp: stampLines)   // PhotoCapture.swift
+                    RowDivider()
+                    PhotoCaptureRow(title: "After", kind: .after, photos: $after, stamp: stampLines)
+                }
+            }
+            CardGroup(title: "This visit", footer: "Saved with the visit in the proof of service.") {
+                PillNotes(label: "Note", placeholder: "What was done, anything the client should know", text: $note)
+            }
+            if canEditProperty {
+                CardGroup(title: "This property", footer: "Shown to anyone who drives here, every visit: gate code, where to pile snow, dogs.") {
+                    PillNotes(label: "Standing instructions", placeholder: "Gate code, where to pile snow...", text: $propertyNote)
+                }
+            } else if let site, !site.instructions.isEmpty {
+                CardGroup(title: "This property") { Text(site.instructions).font(.callout) }
+            }
+            PrimaryActionButton(title: "Done", icon: "checkmark") { dismiss() }
+        }
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            let current = session.run.stop(stop.id) ?? stop
+            before = current.beforePhotos
+            after = current.afterPhotos
+            note = current.visitNote
+            propertyNote = site?.instructions ?? ""
+        }
+        .onDisappear(perform: commit)
+    }
+
+    private func commit() {
+        session.setDrafts(stop.id, before: before, after: after, note: note.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard canEditProperty, let site else { return }
+        let text = propertyNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text != site.instructions else { return }
+        if model.edit({ try $0.setSiteInstructions(siteID: site.id, instructions: text) }) == nil {
+            session.notePropertyNoteSaved()
+        }
+    }
+}
+
+/// Skip stop: why, and whether it goes in the proof of service as a skipped visit.
+private struct DriveSkipSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let stop: RouteRun.Stop
+    let canRecord: Bool
+    let onSkip: (String, Bool) -> Void
+
+    @State private var reason = ""
+    @State private var record = true
+
+    private static let reasons = ["Car or gate blocking the way", "Client asked to skip", "Not enough snow to clear", "Come back later today"]
+    private var clean: String { reason.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        DriveSheetScaffold(title: "Skip \(stop.title)") {
+            CardGroup(title: "Why") {
+                ForEach(Self.reasons, id: \.self) { r in
+                    Button {
+                        reason = r
+                        record = r != "Come back later today"
+                    } label: {
+                        HStack {
+                            Text(r).font(.body.weight(.medium)).foregroundStyle(.primary)
+                            Spacer()
+                            Image(systemName: reason == r ? "checkmark.circle.fill" : "circle").font(.title3)
+                                .foregroundStyle(reason == r ? Color.accentColor : Color.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    RowDivider()
+                }
+                PillField(label: "Other reason", placeholder: "Type the reason", text: $reason)
+            }
+            if canRecord {
+                CardGroup(footer: "A skipped visit goes in the client's proof of service with the reason. It is never billed.") {
+                    Toggle("Record it as a skipped visit", isOn: $record).font(.body.weight(.medium))
+                }
+            }
+            PrimaryActionButton(title: "Skip stop", icon: "forward.fill") {
+                onSkip(clean, record && canRecord)
+                dismiss()
+            }
+            .disabled(clean.isEmpty)
+            .opacity(clean.isEmpty ? 0.5 : 1)
+        }
+    }
+}
+
+/// Every stop on the route with what happened at it. Tap one to drive there next; reorder on iPhone and iPad.
+private struct DriveStopsSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let session: DriveSession
+    #if os(iOS)
+    @State private var editMode: EditMode = .inactive
+    #endif
+
+    private var tint: Color { Theme.accent(model.data.profile.accentColor) }
+
+    var body: some View {
+        let run = session.run
+        let finished = run.stops.filter { !$0.isOpen }.count
+        VStack(spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Stops").font(.title3.weight(.semibold))
+                    Text("\(finished) of \(run.count) finished").font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+                #if os(iOS)
+                Button(editMode == .active ? "Done" : "Reorder") {
+                    withAnimation { editMode = editMode == .active ? .inactive : .active }
+                }
+                .font(.subheadline.weight(.semibold))
+                #endif
+                CircleButton(icon: "xmark", label: "Close") { dismiss() }
+            }
+            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            List {
+                ForEach(run.stops) { stop in
+                    row(run, stop)
+                        .listRowBackground(Look.card)
+                }
+                .onMove { from, to in
+                    guard let f = from.first, run.stops.indices.contains(f) else { return }
+                    session.move(run.stops[f].id, to: to > f ? to - 1 : to)
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            #if os(iOS)
+            .environment(\.editMode, $editMode)
+            #endif
+        }
+        .background(Look.sheet.ignoresSafeArea())
+    }
+
+    private func row(_ run: RouteRun, _ stop: RouteRun.Stop) -> some View {
+        let isCurrent = run.current?.id == stop.id
+        return Button {
+            session.jump(to: stop.id)
+            dismiss()
+        } label: {
+            HStack(spacing: 12) {
+                Text("\(run.number(of: stop.id) ?? 0)").font(.subheadline.weight(.bold)).monospacedDigit()
+                    .foregroundStyle(isCurrent ? Color.white : tint)
+                    .frame(minWidth: 30, minHeight: 30)
+                    .background(isCurrent ? tint : tint.opacity(0.16), in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(stop.title).font(.body.weight(.medium)).foregroundStyle(stop.isOpen ? Color.primary : Color.secondary).lineLimit(1)
+                    Text(stop.state == .skipped ? (stop.skipReason ?? "Skipped") : stop.address)
+                        .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                switch stop.state {
+                case .done: StatusPill(text: "Done", color: .green)
+                case .skipped: StatusPill(text: "Skipped", color: .orange)
+                case .arrived: StatusPill(text: "Here", color: .blue)
+                case .pending: if isCurrent { StatusPill(text: "Next", color: tint) }
+                }
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(stop.state == .done)
+        .accessibilityHint(stop.state == .done ? "" : "Drive here next")
+    }
+}
+
+/// A numbered stop on the Drive mode map. The stop being driven to is bigger; finished stops are grey.
 private struct DrivePin: View {
     let text: String
     let tint: Color
+    let state: RouteRun.StopState
     let current: Bool
+
+    private var fill: Color {
+        if current { return tint }
+        switch state {
+        case .done: return .green.opacity(0.75)
+        case .skipped: return .gray
+        case .pending, .arrived: return tint.opacity(0.85)
+        }
+    }
+
     var body: some View {
-        Text(text).font(.system(size: current ? 16 : 13, weight: .bold)).monospacedDigit().foregroundStyle(Color.white)
-            .padding(.horizontal, text.count > 2 ? 6 : 0)
-            .frame(minWidth: current ? 38 : 28, minHeight: current ? 38 : 28)
-            .background(current ? tint : Color.gray, in: Capsule())
-            .overlay(Capsule().stroke(Color.white, lineWidth: 2))
-            .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
+        Group {
+            if state == .done && !current {
+                Image(systemName: "checkmark").font(.system(size: 12, weight: .bold))
+            } else {
+                Text(text).font(.system(size: current ? 16 : 13, weight: .bold)).monospacedDigit()
+            }
+        }
+        .foregroundStyle(Color.white)
+        .padding(.horizontal, text.count > 2 ? 6 : 0)
+        .frame(minWidth: current ? 38 : 28, minHeight: current ? 38 : 28)
+        .background(fill, in: Capsule())
+        .overlay(Capsule().stroke(Color.white, lineWidth: 2))
+        .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
     }
 }
 #endif

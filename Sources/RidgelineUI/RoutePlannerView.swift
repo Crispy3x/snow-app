@@ -133,6 +133,8 @@ struct RoutePlannerView: View {
     @AppStorage(RouteMapStyle.storageKey) private var mapStyle: RouteMapStyle = .standard
     /// Set by Start route: opens Drive mode (DriveModeView.swift) for this day.
     @State private var drive: DriveRequest?
+    /// A route left running (DriveModeView.swift): offered to resume or end, so it can never get stuck.
+    @State private var savedRun: RouteRun?
     #if canImport(MapKit)
     @State private var camera: MapCameraPosition = .automatic
     #endif
@@ -174,8 +176,10 @@ struct RoutePlannerView: View {
 
     private var panel: some View {
         RoutePlannerPanel(day: $day, sheet: $sheet, detent: $detent, note: $note, provider: provider, working: working,
-                          onOptimize: { Task { await optimize() } }, onStart: startRoute, onClose: close)
-            .driveModeCover(item: $drive)   // DriveModeView.swift
+                          savedRun: savedRun, onOptimize: { Task { await optimize() } }, onStart: startRoute,
+                          onResume: resumeRoute, onEndSaved: endSavedRoute, onClose: close)
+            .driveModeCover(item: $drive, onDismiss: { savedRun = RouteRunStore.load() })   // DriveModeView.swift
+            .onAppear { savedRun = RouteRunStore.load() }
     }
 
     // MARK: map
@@ -296,6 +300,19 @@ struct RoutePlannerView: View {
         drive = DriveRequest(day: day)
     }
 
+    /// Opens the route left running, on its own day.
+    private func resumeRoute() {
+        guard let run = savedRun, !run.isEnded else { return }
+        day = run.date
+        drive = DriveRequest(day: run.date)
+    }
+
+    /// Ends a route left running without opening it. Its jobs stay as they are; nothing is lost from the visit log.
+    private func endSavedRoute() {
+        RouteRunStore.save(nil)
+        savedRun = nil
+    }
+
     private func close() {
         #if os(iOS)
         closing = true
@@ -325,8 +342,11 @@ private struct RoutePlannerPanel: View {
     @Binding var note: String?
     let provider: any DriveTimeProvider
     let working: Bool
+    let savedRun: RouteRun?
     let onOptimize: () -> Void
     let onStart: (DayRoute) -> Void
+    let onResume: () -> Void
+    let onEndSaved: () -> Void
     let onClose: () -> Void
 
     @State private var search = ""
@@ -768,10 +788,45 @@ private struct RoutePlannerPanel: View {
         }
     }
 
-    private func bottomBar(_ r: DayRoute) -> some View {
-        let ready = r.ready
+    /// A route left running: how far it got, Resume and End. An old one (another day, or untouched for hours) says so.
+    private func savedRunRow(_ run: RouteRun) -> some View {
+        let finished = run.stops.filter { !$0.isOpen }.count
+        let stale = run.isStale(now: Date())
+        let title = stale ? "Unfinished route from \(run.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))"
+                          : "Route in progress"
+        return HStack(spacing: 10) {
+            Image(systemName: stale ? "exclamationmark.triangle.fill" : "location.fill").foregroundStyle(stale ? Color.orange : tint)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text("\(finished) of \(run.count) stops finished").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 6)
+            Button("End", action: onEndSaved).font(.subheadline.weight(.semibold)).foregroundStyle(.red).buttonStyle(.borderless)
+            Button("Resume", action: onResume).font(.subheadline.weight(.semibold)).buttonStyle(.borderless)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(Look.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Look.stroke, lineWidth: 1))
+        .padding(.horizontal, 16).padding(.top, 8)
+    }
+
+    @ViewBuilder private func bottomBar(_ r: DayRoute) -> some View {
+        if let run = savedRun, !run.isEnded, run.day != Job.dayKey(day) || run.isStale(now: Date()) {
+            // Another day's route, or one left for hours: Resume or End it, never stuck.
+            VStack(spacing: 0) {
+                savedRunRow(run)
+                startButton(r, resuming: false)
+            }
+            .background(Look.page)
+        } else {
+            startButton(r, resuming: savedRun.map { !$0.isEnded && $0.day == Job.dayKey(day) } ?? false)
+        }
+    }
+
+    private func startButton(_ r: DayRoute, resuming: Bool) -> some View {
+        let ready = r.ready || resuming
         return Button {
-            if ready { onStart(r) } else { onOptimize() }
+            if resuming { onResume() } else if ready { onStart(r) } else { onOptimize() }
         } label: {
             HStack(spacing: 10) {
                 if working {
@@ -779,15 +834,15 @@ private struct RoutePlannerPanel: View {
                 } else {
                     Image(systemName: ready ? "location.fill" : "arrow.triangle.2.circlepath")
                 }
-                Text(working ? "Optimizing..." : (ready ? "Start route" : "Optimize route"))
+                Text(working ? "Optimizing..." : (resuming ? "Resume route" : (ready ? "Start route" : "Optimize route")))
             }
             .font(.title3.weight(.semibold)).foregroundStyle(.white)
             .frame(maxWidth: .infinity).padding(.vertical, 16)
             .background(tint, in: Capsule())
-            .opacity(r.stops.isEmpty ? 0.45 : 1)
+            .opacity(r.stops.isEmpty && !resuming ? 0.45 : 1)
         }
         .buttonStyle(.plain)
-        .disabled(working || r.stops.isEmpty)
+        .disabled(working || (r.stops.isEmpty && !resuming))
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
         .background(Look.page)
     }

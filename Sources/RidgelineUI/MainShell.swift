@@ -192,6 +192,8 @@ struct MainShell: View {
             tutorialChecked = true
             if !model.hasSeenTutorial(role) { tutorialRequired = true; showTutorial = true }
             applyScreenshotMode()
+            // A route left running when the app closed opens again (DriveModeView.swift).
+            if ScreenshotMode.shot == nil, let run = RouteRunStore.resumable { driveShot = DriveRequest(day: run.date) }
         }
     }
 
@@ -202,7 +204,7 @@ struct MainShell: View {
         case "menu": menuOpen = true
         case "assistant": showAssistant = true
         case "route", "routeMap", "routeList": showSmartRoute = true
-        case "drive": driveShot = DriveRequest(day: Date())
+        case "drive", "driveSummary": driveShot = DriveRequest(day: Date())
         case "notifications": showNotifications = true
         case "notificationSettings": screen = .settings      // NotificationSettingsView.swift opens the screen from there
         default:

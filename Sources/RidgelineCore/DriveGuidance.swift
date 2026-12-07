@@ -293,45 +293,238 @@ public struct OffRouteMonitor: Equatable, Sendable {
     }
 }
 
-// MARK: - Stops
+// MARK: - The route being run
 
-/// The order the stops are driven in, and what happened to each: done, skipped for now, or still to do.
-public struct DriveStopQueue: Equatable, Sendable {
-    public private(set) var order: [UUID]
-    /// In the order they were finished.
-    public private(set) var done: [UUID] = []
-    /// In the order they were skipped. They stay open and can be driven to at the end.
-    public private(set) var skipped: [UUID] = []
+/// One day's route while the crew drives it: the stops in the order they are driven, what happened at each (arrived,
+/// done, skipped and why), the photos and note waiting to go on the visit, and when the route started and ended.
+/// The app saves it on the phone after every change, so leaving the app or a restart picks the route up again, and
+/// a route left from another day can always be resumed or ended. Visits themselves go in the visit log as usual.
+public struct RouteRun: Codable, Equatable, Sendable {
+    public enum StopState: String, Codable, Sendable {
+        case pending, arrived, done, skipped
+    }
 
-    public init(order: [UUID], done: [UUID] = []) {
+    public struct Stop: Codable, Equatable, Identifiable, Sendable {
+        /// The job id, or the one-off stop's id (the same id the route planner uses).
+        public let id: UUID
+        public var jobID: UUID?
+        public var siteID: UUID?
+        public var customerID: UUID?
+        /// The client's name, or the street for a one-off stop.
+        public var title: String
+        public var address: String
+        public var coordinate: Coordinate
+        public var state: StopState = .pending
+        public var arrivedAt: Date?
+        public var finishedAt: Date?
+        public var skipReason: String?
+        /// Photos and the visit note taken at the stop, saved on the visit when it is completed.
+        public var beforePhotos: [PhotoRef] = []
+        public var afterPhotos: [PhotoRef] = []
+        public var visitNote: String = ""
+        /// The visit logged when the stop was completed (or skipped with a record).
+        public var visitID: UUID?
+
+        public init(id: UUID, jobID: UUID? = nil, siteID: UUID? = nil, customerID: UUID? = nil, title: String, address: String,
+                    coordinate: Coordinate) {
+            self.id = id
+            self.jobID = jobID
+            self.siteID = siteID
+            self.customerID = customerID
+            self.title = title
+            self.address = address
+            self.coordinate = coordinate
+        }
+
+        public var isOpen: Bool { state == .pending || state == .arrived }
+        public var photoCount: Int { beforePhotos.count + afterPhotos.count }
+    }
+
+    public var id: UUID
+    /// The route's day, like "2027-01-15" (see `Job.dayKey`), and the start of that day.
+    public private(set) var day: String
+    public private(set) var date: Date
+    public private(set) var stops: [Stop]
+    /// A stop the driver picked from the list to go to next.
+    public private(set) var focusID: UUID?
+    public private(set) var startedAt: Date
+    public private(set) var lastActiveAt: Date
+    public private(set) var endedAt: Date?
+    public private(set) var meters: Double = 0
+    /// Property notes (gate codes, standing instructions) saved while driving.
+    public private(set) var propertyNotesSaved: Int = 0
+
+    /// A route hidden this long is offered to resume or end instead of opening by itself.
+    public static let staleAfterSeconds: Double = 12 * 3600
+
+    public init(id: UUID = UUID(), date: Date, stops: [Stop], now: Date, calendar: Calendar = .current) {
         var seen = Set<UUID>()
-        self.order = order.filter { seen.insert($0).inserted }
-        self.done = done.filter { seen.contains($0) }
+        self.id = id
+        self.day = Job.dayKey(date, calendar: calendar)
+        self.date = calendar.startOfDay(for: date)
+        self.stops = stops.filter { seen.insert($0.id).inserted }
+        self.startedAt = now
+        self.lastActiveAt = now
     }
 
-    public var count: Int { order.count }
-    /// The stop being driven to (or worked on): the first in order not done and not skipped.
-    public var current: UUID? { order.first { !done.contains($0) && !skipped.contains($0) } }
-    /// The current stop and the ones after it, still to do.
-    public var upcoming: [UUID] { order.filter { !done.contains($0) && !skipped.contains($0) } }
-    public var isFinished: Bool { current == nil }
+    public var count: Int { stops.count }
+    public var isEnded: Bool { endedAt != nil }
+    /// Every stop done or skipped.
+    public var isFinished: Bool { !stops.contains { $0.isOpen } }
+    public var openStops: [Stop] { stops.filter(\.isOpen) }
 
-    /// "Stop 3 of 14": the stop's place in the day's order.
-    public func number(of id: UUID) -> Int? { order.firstIndex(of: id).map { $0 + 1 } }
-
-    public mutating func markDone(_ id: UUID) {
-        guard order.contains(id), !done.contains(id) else { return }
-        done.append(id)
-        skipped.removeAll { $0 == id }
+    /// The stop being driven to or worked on: the one picked from the list, else the one the crew is at, else the
+    /// first still to do. Nil when the route is finished or ended.
+    public var current: Stop? {
+        guard !isEnded else { return nil }
+        if let f = focusID, let s = stop(f), s.isOpen { return s }
+        return stops.first { $0.state == .arrived } ?? stops.first { $0.state == .pending }
     }
 
-    public mutating func skip(_ id: UUID) {
-        guard order.contains(id), !done.contains(id), !skipped.contains(id) else { return }
-        skipped.append(id)
+    public func stop(_ id: UUID) -> Stop? { stops.first { $0.id == id } }
+    /// "Stop 3 of 12": the stop's place in the drive order.
+    public func number(of id: UUID) -> Int? { stops.firstIndex { $0.id == id }.map { $0 + 1 } }
+
+    /// Older than `staleAfterSeconds` without a change, or from another day.
+    public func isStale(now: Date, calendar: Calendar = .current) -> Bool {
+        !isEnded && (day != Job.dayKey(now, calendar: calendar) || now.timeIntervalSince(lastActiveAt) > Self.staleAfterSeconds)
     }
 
-    /// Puts the skipped stops back on the route, in the day's order.
-    public mutating func revisitSkipped() { skipped = [] }
+    private mutating func change(_ id: UUID, at now: Date, _ edit: (inout Stop) -> Void) {
+        guard !isEnded, let i = stops.firstIndex(where: { $0.id == id }) else { return }
+        edit(&stops[i])
+        lastActiveAt = max(lastActiveAt, now)
+    }
+
+    public mutating func arrive(_ id: UUID, at now: Date) {
+        guard stop(id)?.state == .pending else { return }
+        change(id, at: now) { s in
+            s.state = .arrived
+            s.arrivedAt = now
+        }
+        if !isEnded { focusID = id }
+    }
+
+    public mutating func complete(_ id: UUID, at now: Date, visitID: UUID? = nil) {
+        guard let s = stop(id), s.state != .done else { return }
+        change(id, at: now) { s in
+            s.state = .done
+            if s.arrivedAt == nil { s.arrivedAt = now }
+            s.finishedAt = now
+            s.skipReason = nil
+            if let visitID { s.visitID = visitID }
+        }
+        if focusID == id { focusID = nil }
+    }
+
+    public mutating func skip(_ id: UUID, reason: String, at now: Date, visitID: UUID? = nil) {
+        guard let s = stop(id), s.isOpen else { return }
+        let why = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        change(id, at: now) { s in
+            s.state = .skipped
+            s.skipReason = why.isEmpty ? "Skipped" : String(why.prefix(200))
+            s.finishedAt = now
+            if let visitID { s.visitID = visitID }
+        }
+        if focusID == id { focusID = nil }
+    }
+
+    /// Go to this stop next. A skipped stop comes back on the route; a done stop stays done.
+    public mutating func jump(to id: UUID, at now: Date) {
+        guard !isEnded, let s = stop(id), s.state != .done else { return }
+        if s.state == .skipped {
+            change(id, at: now) { s in
+                s.state = .pending
+                s.skipReason = nil
+                s.finishedAt = nil
+            }
+        }
+        focusID = id
+        lastActiveAt = max(lastActiveAt, now)
+    }
+
+    /// Moves a stop to another place in the drive order.
+    public mutating func move(_ id: UUID, to index: Int, at now: Date) {
+        guard !isEnded, let from = stops.firstIndex(where: { $0.id == id }) else { return }
+        let s = stops.remove(at: from)
+        stops.insert(s, at: min(max(index, 0), stops.count))
+        lastActiveAt = max(lastActiveAt, now)
+    }
+
+    /// Puts every skipped stop back on the route, in the drive order.
+    public mutating func revisitSkipped(at now: Date) {
+        for s in stops where s.state == .skipped { jump(to: s.id, at: now) }
+        focusID = nil
+    }
+
+    /// Saves the photos and note waiting to go on the stop's visit.
+    public mutating func setDrafts(_ id: UUID, before: [PhotoRef], after: [PhotoRef], note: String, at now: Date) {
+        change(id, at: now) { s in
+            s.beforePhotos = before
+            s.afterPhotos = after
+            s.visitNote = note
+        }
+    }
+
+    public mutating func notePropertyNoteSaved(at now: Date) {
+        guard !isEnded else { return }
+        propertyNotesSaved += 1
+        lastActiveAt = max(lastActiveAt, now)
+    }
+
+    /// Distance driven, from the phone's positions.
+    public mutating func addDistance(_ meters: Double) {
+        guard !isEnded, meters.isFinite, meters > 0 else { return }
+        self.meters += meters
+    }
+
+    /// Stops added to the day after the route started go on the end, still to do.
+    public mutating func addNewStops(_ more: [Stop], at now: Date) {
+        guard !isEnded else { return }
+        let have = Set(stops.map(\.id))
+        let fresh = more.filter { !have.contains($0.id) }
+        guard !fresh.isEmpty else { return }
+        stops += fresh
+        lastActiveAt = max(lastActiveAt, now)
+    }
+
+    /// Ends the route. Stops still to do are marked skipped ("Not reached") when `skipRemaining` is true, otherwise
+    /// they are left unvisited (their jobs stay open either way).
+    public mutating func end(at now: Date, skipRemaining: Bool) {
+        guard !isEnded else { return }
+        if skipRemaining {
+            for i in stops.indices where stops[i].isOpen {
+                stops[i].state = .skipped
+                stops[i].skipReason = "Not reached"
+                stops[i].finishedAt = now
+            }
+        }
+        focusID = nil
+        endedAt = now
+        lastActiveAt = max(lastActiveAt, now)
+    }
+
+    public func summary(now: Date) -> RouteRunSummary {
+        RouteRunSummary(done: stops.filter { $0.state == .done }.count,
+                        skipped: stops.filter { $0.state == .skipped }.count,
+                        unvisited: stops.filter(\.isOpen).count,
+                        elapsedSeconds: max((endedAt ?? now).timeIntervalSince(startedAt), 0),
+                        meters: meters,
+                        photos: stops.filter { $0.state != .pending }.reduce(0) { $0 + $1.photoCount },
+                        notes: stops.filter { $0.state == .done && !$0.visitNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count
+                            + propertyNotesSaved)
+    }
+}
+
+/// What the end-of-route card shows.
+public struct RouteRunSummary: Equatable, Sendable {
+    public let done: Int
+    public let skipped: Int
+    public let unvisited: Int
+    public let elapsedSeconds: Double
+    public let meters: Double
+    public let photos: Int
+    public let notes: Int
 }
 
 // MARK: - Arrival and text

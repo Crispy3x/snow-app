@@ -120,8 +120,8 @@ enum ScreenshotMode {
                               durationMinutes: 45, now: Date())
         }
         if let first = d.jobs.first { try? d.setJobStatus(.done, id: first.id) }
-        if shot.hasPrefix("route") || shot == "drive" { addRouteDay(&d, today: today, at: at) }
-        if shot == "drive" { addDriveNotes(&d, today: today) }
+        if shot.hasPrefix("route") || shot.hasPrefix("drive") { addRouteDay(&d, today: today, at: at) }
+        if shot.hasPrefix("drive") { addDriveNotes(&d, today: today) }
         _ = try? d.addJob(title: "Order more salt", start: at(0, 15), isTask: true, now: Date())
         let prices = d.priceList
         for (i, c) in d.customers.prefix(3).enumerated() where !prices.isEmpty {

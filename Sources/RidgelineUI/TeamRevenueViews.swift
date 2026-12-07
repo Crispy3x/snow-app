@@ -534,7 +534,13 @@ struct RevenueView: View {
                             MoreRow(icon: "doc.text.fill", tint: Theme.accent(model.data.profile.accentColor), title: "Invoices", subtitle: drafts > 0 ? "\(drafts) draft\(drafts == 1 ? "" : "s") to look at" : "\(model.data.invoices.count) invoice\(model.data.invoices.count == 1 ? "" : "s")", badge: drafts)
                         }
                         Divider().padding(.leading, 70)
-                        NavigationLink { ReportsView().environment(\.embeddedInStack, true).circleBack() } label: {
+                        if model.data.isOwnerSession {
+                            NavigationLink { ReportsView().environment(\.embeddedInStack, true).circleBack() } label: {
+                                MoreRow(icon: "chart.bar.xaxis", tint: .indigo, title: "Reports", subtitle: "Clients, storms, jobs, tips, tax and profit", badge: 0)
+                            }
+                            Divider().padding(.leading, 70)
+                        }
+                        NavigationLink { JobCostsView().environment(\.embeddedInStack, true).circleBack() } label: {
                             MoreRow(icon: "chart.bar.fill", tint: .green, title: "Job costs", subtitle: "Which sites make money", badge: 0)
                         }
                         if model.data.isOwnerSession {
