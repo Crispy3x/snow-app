@@ -351,6 +351,19 @@ final class DriveSession: NSObject, CLLocationManagerDelegate {
         save()
     }
 
+    /// Takes the office's update to the run (new order after the current stop, stops other drivers took) while the
+    /// screen stays open (DriveOfficeSync.swift), says it, and drives on to whatever is current now.
+    /// Always saves, so the phone's stored run matches this screen (the model lines the stored run up after each sync too).
+    func adopt(_ update: DriveOfficeUpdate) {
+        guard !run.isEnded else { return }
+        if update.run != run {
+            run = update.run
+            goToCurrent()
+        }
+        save()
+        if let notice = update.notice { say(notice) }
+    }
+
     func notePropertyNoteSaved() {
         run.notePropertyNoteSaved(at: Date())
         save()
@@ -591,6 +604,9 @@ struct DriveModeView: View {
     @State private var editingNotes = false
     @State private var notesDraft = ""
     @State private var problem: String?
+    /// "Office changed the order", "Taken by Sam": shown under the banner for a few seconds after a sync.
+    @State private var officeNotice: String?
+    @State private var officeNoticeTask: Task<Void, Never>?
     @State private var idleBefore = false
     /// With Google Maps, Waze or the Apple Maps app: open the next stop there right after Done.
     @AppStorage("driveAutoOpenNext") private var autoOpenNext = true
@@ -614,6 +630,7 @@ struct DriveModeView: View {
             if phase == .active { session?.resume() } else { session?.pause() }
         }
         .onChange(of: muted) { _, on in session?.muted = on }
+        .onChange(of: officeKey) { _, _ in pickUpOfficeChanges() }   // after each team sync during a storm
         .onChange(of: session?.arrived ?? false) { _, now in
             // The GPS says the truck is at the stop: the same check-in as Arrived.
             if now, let s = session, let stop = s.currentStop, stop.state == .pending {
@@ -638,6 +655,18 @@ struct DriveModeView: View {
             map(s).ignoresSafeArea()
             VStack(spacing: 10) {
                 if !s.run.isEnded { banner(s) }
+                if let officeNotice, !s.run.isEnded {
+                    Label(officeNotice, systemImage: "arrow.triangle.2.circlepath")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
+                        .lineLimit(2).multilineTextAlignment(.leading)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.orange, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                        .onTapGesture { withAnimation { self.officeNotice = nil } }
+                        .accessibilityAddTraits(.isStaticText)
+                }
                 // The map buttons float in the space between the banner and the stop card, so a tall card never pushes
                 // the banner up under the status bar. With little room they fold down to the finish time, break and menu.
                 Color.clear
@@ -1346,6 +1375,13 @@ struct DriveModeView: View {
         if shot == "driveSummary" { run = Self.demoSummary(run) }
         if shot == "driveHere" || shot == "driveDetails" { run = Self.demoAtStop(run, d, now: now) }
         if shot == "driveBreak" { _ = run.startBreak(at: now.addingTimeInterval(-12 * 60)) }   // the break card
+        if shot == "driveOffice", run.stops.count > 2 {   // a storm route the office changed: the second stop taken
+            run.skip(run.stops[1].id, reason: StormRouteOrder.takenPrefix + "Sam Ortiz", at: now)
+            let taken = run.stops[1].title
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                showOfficeNotice("Office changed the order. \(taken): taken by Sam Ortiz.")
+            }
+        }
         let s = DriveSession(run: run, start: d.routeStartCoordinate)
         s.muted = muted
         s.metric = metric
@@ -1435,6 +1471,42 @@ struct DriveModeView: View {
         editingNotes = false
         session?.endRoute(skipRemaining: skipRemaining)
         if let s = session { saveRecord(s) }   // the finished record: every stop, the whole trail, the breaks
+    }
+
+    /// What the office can change under an open storm route: the route's plan (order, stops) and the stop claims and
+    /// visits team sync brings. Drive mode lines up when it changes.
+    private struct DriveOfficeKey: Equatable {
+        var plan: StormRoutePlan?
+        var claims: [StormStopClaim]
+        var visits: Int
+    }
+
+    private var officeKey: DriveOfficeKey {
+        guard let routeID = session?.run.savedRouteID, let stormRun = d.activeStormRun, let plan = d.activeStormRoute(routeID) else {
+            return DriveOfficeKey(plan: nil, claims: [], visits: 0)
+        }
+        return DriveOfficeKey(plan: plan, claims: d.stormStopClaims(runID: stormRun.id), visits: d.visitLog.entries.count)
+    }
+
+    /// A storm route open here: take the office's new order for the stops after the current one, and mark stops other
+    /// drivers took, without leaving the screen. Done and skipped stops and the stop in hand do not move.
+    private func pickUpOfficeChanges() {
+        guard let s = session, !s.isDemo, !s.run.isEnded,
+              let update = d.driveOfficeUpdate(for: s.run, me: model.stormClaimant, now: Date()) else { return }
+        s.adopt(update)
+        guard update.changed else { return }
+        refreshLiveETA()
+        if let text = update.notice { showOfficeNotice(text) }
+    }
+
+    private func showOfficeNotice(_ text: String) {
+        officeNoticeTask?.cancel()
+        withAnimation { officeNotice = text }
+        officeNoticeTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation { officeNotice = nil }
+        }
     }
 
     /// Saves the route run's record now (RouteRunRecord.swift), merged with the one saved before. Never in screenshots.

@@ -208,7 +208,7 @@ struct MainShell: View {
         case "menu": menuOpen = true
         case "assistant", "aiRoute": showAssistant = true
         case "route", "routeMap", "routeList", "savedRoutes": showSmartRoute = true
-        case "drive", "driveSummary", "driveHere", "driveDetails", "driveBreak": driveShot = DriveRequest(day: Date())
+        case "drive", "driveSummary", "driveHere", "driveDetails", "driveBreak", "driveOffice": driveShot = DriveRequest(day: Date())
         case "notifications": showNotifications = true
         case "notificationSettings": screen = .settings      // NotificationSettingsView.swift opens the screen from there
         default:
