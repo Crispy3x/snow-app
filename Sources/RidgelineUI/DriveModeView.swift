@@ -647,6 +647,11 @@ struct DriveModeView: View {
                             ViewThatFits(in: .vertical) {
                                 mapButtons(s, compact: false)
                                 mapButtons(s, compact: true)
+                                HStack(spacing: 8) {   // one row: the finish time, break and the menu
+                                    finishChip(s)
+                                    breakButton(s)
+                                    overflowMenu(s)
+                                }
                                 overflowMenu(s)
                             }
                         }
@@ -659,16 +664,20 @@ struct DriveModeView: View {
         }
     }
 
+    private func breakButton(_ s: DriveSession) -> some View {
+        Button { s.run.onBreakSince == nil ? s.startBreak() : s.endBreak(); saveRecord(s) } label: {
+            MapFloatingButton(icon: "cup.and.saucer.fill", active: s.run.onBreakSince != nil)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(s.run.onBreakSince == nil ? "Start break" : "End break")
+    }
+
     /// The floating buttons on the right of the map. Compact keeps the finish time, break and the menu (map style,
     /// voice and the rest are in the menu or wait for more room).
     private func mapButtons(_ s: DriveSession, compact: Bool) -> some View {
         VStack(alignment: .trailing, spacing: 10) {
             finishChip(s)
-            Button { s.run.onBreakSince == nil ? s.startBreak() : s.endBreak(); saveRecord(s) } label: {
-                MapFloatingButton(icon: "cup.and.saucer.fill", active: s.run.onBreakSince != nil)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(s.run.onBreakSince == nil ? "Start break" : "End break")
+            breakButton(s)
             if !compact {
                 MapStyleButton(style: $mapStyle)   // RouteMapStyle.swift
                 Button { muted.toggle() } label: {
