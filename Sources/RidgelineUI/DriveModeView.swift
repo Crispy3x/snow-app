@@ -688,7 +688,10 @@ struct DriveModeView: View {
         ZStack(alignment: .top) {
             map(s).ignoresSafeArea()
             VStack(spacing: 10) {
-                if let current = currentPane(s) { paneSwitch(current) }
+                if let current = currentPane(s) {
+                    // Over the map the switch gets a frosted backing, so it reads on streets and satellite tiles.
+                    paneSwitch(current).padding(6).background(.regularMaterial, in: Capsule())
+                }
                 if !s.run.isEnded { banner(s) }
                 // The map buttons float in the space between the banner and the stop card, so a tall card never pushes
                 // the banner up under the status bar. With little room they fold down to the finish time, break and menu.

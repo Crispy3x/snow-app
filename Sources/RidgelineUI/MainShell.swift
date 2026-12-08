@@ -442,7 +442,7 @@ private struct SideMenu: View {
                 HStack(alignment: .top) {
                     Button(action: onProfile) {
                         HStack(spacing: 14) {
-                            IconTile(icon: "snowflake", tint: Theme.accent(model.data.profile.accentColor), size: 56)
+                            PaywallBrandTile(size: 52)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(title).font(.title3.bold()).foregroundStyle(.primary).lineLimit(1)
                                 Text(workspace).font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(.secondary)
@@ -451,8 +451,7 @@ private struct SideMenu: View {
                     }
                     .buttonStyle(.plain)
                     Spacer()
-                    Button(action: onClose) { Image(systemName: "xmark").foregroundStyle(.secondary) }
-                        .buttonStyle(.plain).accessibilityLabel("Close menu")
+                    RoundIconButton(icon: "xmark", label: "Close menu", action: onClose)
                 }
                 .padding(.bottom, 18)
                 ScrollView {

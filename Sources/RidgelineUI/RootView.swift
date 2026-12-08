@@ -63,7 +63,10 @@ struct SubscriptionBanner: View {
             switch model.subscriptionState {
             case .trial(let days):
                 Text("Free trial: \(days) day\(days == 1 ? "" : "s") left. All features unlocked.")
-                    .font(.footnote).frame(maxWidth: .infinity).padding(6).background(.blue.opacity(0.15))
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Look.sectionText)
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+                    .background(Look.chipFill, in: Capsule())
+                    .frame(maxWidth: .infinity).padding(.top, 4)
             case .free, .active:
                 EmptyView()      // Free is a plan, not a warning: locked features say so where they are opened
             }

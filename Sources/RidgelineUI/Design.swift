@@ -474,6 +474,8 @@ struct AppPage<Content: View>: View {
     var icon: String?
     var trailing: String = ""
     var clearTabBar = true
+    /// False when the screen around it already draws the page and its glow (the storm board), so there is one glow.
+    var drawsBackdrop = true
     @ViewBuilder var content: Content
     var body: some View {
         ScrollView {
@@ -487,7 +489,7 @@ struct AppPage<Content: View>: View {
         }
         .defaultScrollAnchor(ScreenshotMode.anchor)   // nil in normal use; debug screenshots can start part-way down a page
         .scrollDismissesKeyboard(.interactively)
-        .background(PageBackdrop())
+        .background { if drawsBackdrop { PageBackdrop() } }
     }
 }
 
@@ -627,25 +629,28 @@ struct PageBackdrop: View {
     @Environment(\.pageGlow) private var environmentGlow
     @Environment(\.colorScheme) private var scheme
     @Environment(AppModel.self) private var model
-    @State private var top: CGFloat = 0
 
     var body: some View {
         let g = glow ?? environmentGlow
         let color = g == .storm ? Look.storm : Theme.accent(model.data.profile.accentColor)
         let strength: Double = scheme == .dark ? (g == .storm ? 0.22 : 0.26) : (g == .storm ? 0.16 : 0.13)
-        Look.page
-            .overlay(alignment: .top) {
-                if g != .none {
+        // Read during layout (no state), so the glow is lined up with the screen's top on the first frame.
+        GeometryReader { proxy in
+            let top = max(0, proxy.frame(in: .global).minY)
+            ZStack(alignment: .top) {
+                Look.page
+                if g != .none && top < Look.glowHeight {
                     LinearGradient(colors: [color.opacity(strength), color.opacity(0)], startPoint: .top, endPoint: .bottom)
                         .frame(height: Look.glowHeight)
                         .offset(y: -top)
                 }
             }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
             .clipped()
-            .ignoresSafeArea()
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top = max(0, $0) }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

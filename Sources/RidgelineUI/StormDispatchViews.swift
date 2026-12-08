@@ -296,7 +296,7 @@ struct StormBoardView: View {
             }
             .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 4)
             TimelineView(.periodic(from: Date(), by: 30)) { context in
-                AppPage(clearTabBar: false) {
+                AppPage(clearTabBar: false, drawsBackdrop: false) {
                     if let run = model.data.activeStormRun {
                         content(run, now: context.date)
                     } else {
