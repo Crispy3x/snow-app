@@ -295,6 +295,8 @@ public struct QBOSyncOutcome: Equatable, Sendable {
     public var conflicts: Int = 0
     public var errors: Int = 0
 
+    public init() {}
+
     public var message: String {
         if sent == 0 { return "Everything is already in QuickBooks." }
         var parts: [String] = []
