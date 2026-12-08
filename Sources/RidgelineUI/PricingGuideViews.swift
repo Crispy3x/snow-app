@@ -128,8 +128,8 @@ struct PGRangeBar: View {
         let hi = Double(max(range.high, yours ?? range.high))
         // The bar runs from low to high so the labels under it line up with its ends; with your own price on it,
         // it widens to take that in, with a little room on each side.
-        var pad = yours == nil ? 0 : (hi - lo) * 0.08
-        if hi - lo + 2 * pad <= 0 { pad = 1 }
+        let wanted = yours == nil ? 0 : (hi - lo) * 0.08
+        let pad = hi - lo + 2 * wanted > 0 ? wanted : 1   // one price only (low = high): a dot in the middle
         let start = lo - pad, span = (hi + pad) - (lo - pad)
         let x: (Int, CGFloat) -> CGFloat = { cents, width in CGFloat((Double(cents) - start) / span) * width }
         VStack(spacing: 6) {
