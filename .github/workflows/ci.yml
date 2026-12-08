@@ -127,6 +127,7 @@ jobs:
           shoot planLocked; shoot planSeatLimit; shoot planClientLimit; shoot planSettings; shoot planReadOnly
           # The plan screen: Crew yearly (paywall), Solo, the Winter pass, the billing timeline and the legal footer.
           SUFFIX="-solo"; shoot paywall -uiPaywallTier solo
+          SUFFIX="-solo-mid"; shoot paywall -uiPaywallTier solo -uiAnchor 0.45
           SUFFIX="-winter"; shoot paywall -uiPaywallOption winter
           SUFFIX="-winter-mid"; shoot paywall -uiPaywallOption winter -uiAnchor 0.6
           SUFFIX="-mid"; shoot paywall -uiAnchor 0.6

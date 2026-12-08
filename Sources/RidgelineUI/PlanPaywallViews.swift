@@ -37,7 +37,7 @@ struct SubscriptionView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 28) {
+            VStack(spacing: 24) {
                 tierSwitch
                 hero
                 benefits
@@ -48,7 +48,7 @@ struct SubscriptionView: View {
                 timeline
                 footer
             }
-            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 24)
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
         }
@@ -56,6 +56,7 @@ struct SubscriptionView: View {
         .scrollIndicators(.hidden)
         .background(backdrop)
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        .overlay(alignment: .top) { topFade }
         .overlay(alignment: .topLeading) {
             if showsClose { closeButton.padding(.leading, 16).padding(.top, 12) }
         }
@@ -90,6 +91,20 @@ struct SubscriptionView: View {
         .ignoresSafeArea()
     }
 
+    /// Content scrolling up fades out under the status bar instead of running into it.
+    private var topFade: some View {
+        ZStack { Look.page; tint.opacity(0.28) }
+            .frame(height: 16)
+            .ignoresSafeArea(edges: .top)
+            .mask {
+                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.55), .init(color: .clear, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea(edges: .top)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
     private var closeButton: some View {
         Button { dismiss() } label: {
             Image(systemName: "xmark").font(.system(size: 20, weight: .semibold)).foregroundStyle(.primary)
@@ -113,9 +128,9 @@ struct SubscriptionView: View {
     }
 
     private var hero: some View {
-        VStack(spacing: 12) {
-            PaywallBrandTile(size: 84)
-            Text(content.label).font(.headline).foregroundStyle(tint).padding(.top, 6)
+        VStack(spacing: 10) {
+            PaywallBrandTile(size: 72)
+            Text(content.label).font(.headline).foregroundStyle(tint).padding(.top, 4)
             Text(content.headline)
                 .font(.largeTitle.bold()).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -131,7 +146,7 @@ struct SubscriptionView: View {
     }
 
     private var benefits: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             ForEach(content.benefits, id: \.self) { line in
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
                     Image(systemName: "checkmark.circle.fill")
@@ -314,10 +329,10 @@ struct SubscriptionView: View {
     private var footer: some View {
         VStack(spacing: 18) {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { restoreLink; dot; termsLink; dot; privacyLink }
+                HStack(spacing: 6) { restoreLink; dot; termsLink; dot; privacyLink }
                 VStack(spacing: 6) { restoreLink; termsLink; privacyLink }
             }
-            .font(.callout.weight(.semibold))
+            .font(.subheadline.weight(.semibold))
             .foregroundStyle(tint)
             .tint(tint)
             Text(disclosure).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -380,7 +395,7 @@ struct SubscriptionView: View {
                 .fixedSize(horizontal: false, vertical: true)
             continueButton
             Text(option == .winter ? "One payment. Doesn't renew." : "Renews automatically. Cancel anytime in your Apple ID settings.")
-                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             if let message = storeMessage {
                 Text(message).font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
             }
