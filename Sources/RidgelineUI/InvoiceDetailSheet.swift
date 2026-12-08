@@ -29,68 +29,123 @@ struct InvoiceDetailSheet: View {
     private var invoice: Invoice? { model.data.invoices.first { $0.number == number } }
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 0) {
+            // Close, the invoice number and Share, like the paywall's top bar.
             HStack {
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
+                RoundIconButton(icon: "xmark", label: "Close") { dismiss() }
                 Spacer()
-                Text(number).font(.title3.weight(.semibold))
+                Text("Invoice \(number)").font(.headline).foregroundStyle(Look.sectionText).lineLimit(1)
                 Spacer()
-                Color.clear.frame(width: 50, height: 50)
+                if let inv = invoice, !inv.isVoid, let pdf = model.data.invoicePDF(number: inv.number) {
+                    ShareLink(item: InvoiceFile(name: pdf.filename, data: pdf.data), preview: SharePreview(pdf.filename)) {
+                        Image(systemName: "square.and.arrow.up").font(.system(size: 18, weight: .semibold)).foregroundStyle(.primary)
+                            .frame(width: Look.roundButton, height: Look.roundButton)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().stroke(Look.stroke, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Share the PDF")
+                } else {
+                    Color.clear.frame(width: Look.roundButton, height: Look.roundButton)
+                }
             }
-            if let inv = invoice { content(inv) } else { Text("This invoice no longer exists.").foregroundStyle(.secondary); Spacer() }
+            .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 4)
+            if let inv = invoice { content(inv) } else { Text("This invoice no longer exists.").foregroundStyle(.secondary).padding(.top, 40); Spacer() }
         }
-        .padding(.horizontal, 18).padding(.top, 16)
+        .pinnedBottomBar(isPresented: invoice.map { !$0.isVoid && $0.balance.cents > 0 } ?? false) {
+            if let inv = invoice { emailBar(inv) }
+        }
         .background(PageBackdrop())
+    }
+
+    /// The main action pinned at the bottom: email the PDF with the pay links, or why it cannot be emailed yet.
+    @ViewBuilder private func emailBar(_ inv: Invoice) -> some View {
+        switch model.data.invoiceEmail(number: inv.number) {
+        case .ready(let m):
+            PrimaryActionButton(title: working ? "Sending..." : "Email invoice as PDF", icon: "paperplane.fill") { confirming = true }
+                .disabled(working)
+                .alert("Email invoice \(inv.number)?", isPresented: $confirming) {
+                    Button("Send") { send(inv.number) }
+                    Button("Cancel", role: .cancel) {}
+                } message: { Text("It goes to \(m.to) as a PDF with your pay links.") }
+            Text(model.data.profile.payLink == nil ? "Add your payment link in Settings so it carries Pay online." : "The PDF and message include your pay link.")
+                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        case .problem(let why):
+            Label(why, systemImage: "info.circle").font(.callout).foregroundStyle(Look.stormText).multilineTextAlignment(.center)
+        }
+    }
+
+    private func statusTone(_ status: InvoiceStatus) -> ChipTone {
+        switch status {
+        case .paid: return .good
+        case .overdue: return .storm
+        case .draft, .sent, .partiallyPaid, .void: return .neutral
+        }
+    }
+
+    /// Where the invoice stands: made, sent, each payment, then due or paid in full.
+    private func steps(_ inv: Invoice, status: InvoiceStatus) -> [TimelineStep] {
+        func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day()) }
+        var out: [TimelineStep] = [TimelineStep(label: day(inv.issueDate), title: "Invoice made", detail: "\(inv.lines.count) line\(inv.lines.count == 1 ? "" : "s")",
+                                                icon: "doc.text.fill", emphasis: .tinted)]
+        if let sent = inv.sentAt {
+            out.append(TimelineStep(label: day(sent), title: "Sent to the client", icon: "paperplane.fill", emphasis: .tinted))
+        } else if !inv.isVoid {
+            out.append(TimelineStep(label: "Not yet", title: "Send it to the client", detail: "Email the PDF or mark it sent", icon: "paperplane", emphasis: .muted))
+        }
+        for p in inv.payments.sorted(by: { $0.date < $1.date }) {
+            out.append(TimelineStep(label: day(p.date), title: "Paid \(p.amount.formatted)", icon: "dollarsign", emphasis: .tinted))
+        }
+        if inv.isVoid {
+            out.append(TimelineStep(label: "Void", title: "Voided", detail: "Kept on record, no longer owed", icon: "xmark", emphasis: .muted))
+        } else if inv.balance.cents <= 0 {
+            out.append(TimelineStep(label: "Done", title: "Paid in full", icon: "checkmark", emphasis: .filled, labelColor: Look.good))
+        } else {
+            let late = status == .overdue
+            out.append(TimelineStep(label: day(inv.dueDate), title: late ? "Past due" : "Due", detail: "\(inv.balance.formatted) to pay",
+                                    icon: late ? "exclamationmark" : "calendar", emphasis: late ? .ring : .muted,
+                                    labelColor: late ? Look.stormText : nil))
+        }
+        if let i = out.indices.last(where: { out[$0].emphasis == .tinted }), !inv.isVoid, inv.balance.cents > 0 {
+            out[i].emphasis = .filled   // the latest thing that happened
+        }
+        return out
     }
 
     @ViewBuilder private func content(_ inv: Invoice) -> some View {
         let client = model.data.customers.first { $0.id == inv.customerID }
         let place = model.data.sites.first { $0.id == inv.siteID }?.address ?? ""
-        let plan = model.data.invoiceEmail(number: inv.number)
+        let status = inv.status(now: Date())
+        let name = client?.name ?? "Client"
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Card {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack { Text(client?.name ?? "Client").font(.title2.bold()); Spacer(); StatusPill(text: inv.status(now: Date()).title, color: inv.status(now: Date()).tint).fixedSize() }
-                        if !place.isEmpty { Text(place).font(.callout).foregroundStyle(.secondary) }
-                        Divider()
-                        ForEach(inv.lines) { l in HStack(alignment: .top) { Text(l.description).font(.callout); Spacer(); Text(l.amount.formatted).font(.callout.monospacedDigit()) } }
-                        Divider()
+            VStack(alignment: .leading, spacing: 18) {
+                HeroHeader(label: name, title: (inv.balance.cents > 0 ? inv.balance : inv.total).formatted,
+                           chip: "\(status.title) · Due \(inv.dueDate.formatted(date: .abbreviated, time: .omitted))",
+                           chipTone: statusTone(status)) {
+                    Text(InitialsBadge.initials(name)).font(.title2.weight(.heavy)).foregroundStyle(.white)
+                        .frame(width: 64, height: 64)
+                        .background(LinearGradient(colors: [Theme.accent(model.data.profile.accentColor), Theme.accent(model.data.profile.accentColor).opacity(0.45)],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .accessibilityHidden(true)
+                }
+                if !place.isEmpty { Text(place).font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity).multilineTextAlignment(.center) }
+                Card(padding: 18) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(inv.lines) { l in HStack(alignment: .top) { Text(l.description).font(.body); Spacer(); Text(l.amount.formatted).font(.body.weight(.semibold).monospacedDigit()) } }
+                        RowDivider()
                         TaxSummaryRows(totals: inv.totals)   // subtotal, discount, tax (TaxCurrencySettingsView.swift)
                         HStack { Text("Total").font(.headline); Spacer(); Text(inv.total.formatted).font(.headline) }
-                        if inv.paid.cents > 0 { HStack { Text("Paid").foregroundStyle(.secondary); Spacer(); Text("-" + inv.paid.formatted).foregroundStyle(.green) } }
+                        if inv.paid.cents > 0 { HStack { Text("Paid").foregroundStyle(.secondary); Spacer(); Text("-" + inv.paid.formatted).foregroundStyle(Look.good) } }
                         HStack { Text("Balance due").font(.headline); Spacer(); Text(inv.balance.formatted).font(.headline) }
-                        Text("Due \(inv.dueDate.formatted(date: .abbreviated, time: .omitted))").font(.footnote).foregroundStyle(.secondary)
                     }
+                }
+                VStack(alignment: .leading, spacing: 14) {
+                    SectionLabel(text: "Where it stands")
+                    StepTimeline(steps: steps(inv, status: status), dot: 40)
                 }
                 InvoiceTaxCard(invoiceID: inv.id)   // discount, tax and per-line tax switches while editable (TaxCurrencySettingsView.swift)
-                if model.data.profile.payLink == nil {
-                    Label("Add your payment link in Settings so this invoice carries a Pay online link.", systemImage: "link").font(.callout).foregroundStyle(.orange)
-                } else {
-                    Label("The emailed PDF and message include your pay link.", systemImage: "link").font(.callout).foregroundStyle(.secondary)
-                }
                 if !inv.isVoid && inv.balance.cents > 0 {
-                    switch plan {
-                    case .ready(let m):
-                        Button { confirming = true } label: {
-                            Label(working ? "Sending..." : "Email invoice as PDF", systemImage: "paperplane.fill").font(.title3.weight(.semibold)).foregroundStyle(.white)
-                                .frame(maxWidth: .infinity).padding(.vertical, 18).background(Theme.accent(model.data.profile.accentColor), in: Capsule())
-                        }
-                        .buttonStyle(.plain).disabled(working)
-                        .alert("Email invoice \(inv.number)?", isPresented: $confirming) {
-                            Button("Send") { send(inv.number) }
-                            Button("Cancel", role: .cancel) {}
-                        } message: { Text("It goes to \(m.to) as a PDF with your pay links.") }
-                    case .problem(let why):
-                        Label(why, systemImage: "info.circle").font(.callout).foregroundStyle(.orange)
-                    }
-                    if let pdf = model.data.invoicePDF(number: inv.number) {
-                        ShareLink(item: InvoiceFile(name: pdf.filename, data: pdf.data), preview: SharePreview(pdf.filename)) {
-                            Label("Share the PDF another way", systemImage: "square.and.arrow.up").font(.title3.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 16)
-                                .background(Look.pill, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
                     HStack(spacing: 12) {
                         if inv.sentAt == nil {
                             smallButton("Mark sent") { message = model.updateInvoice(id: inv.id) { try $0.markSent(at: Date()) } }
@@ -120,25 +175,17 @@ struct InvoiceDetailSheet: View {
                     } else {
                         // Centred with a full-height tap area, like Void this invoice below it.
                         Button { showingPart = true } label: {
-                            Text("Record a part payment").font(.callout.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 12)
+                            Text("Record a part payment").font(.callout.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain).foregroundStyle(Theme.accent(model.data.profile.accentColor))
+                        .buttonStyle(.plain).foregroundStyle(Theme.accentText(model.data.profile.accentColor))
                     }
                 }
-                // A paid invoice can still be shared, for a client who asks for a copy or a receipt.
-                if !inv.isVoid && inv.balance.cents <= 0, let pdf = model.data.invoicePDF(number: inv.number) {
-                    ShareLink(item: InvoiceFile(name: pdf.filename, data: pdf.data), preview: SharePreview(pdf.filename)) {
-                        Label("Share the PDF", systemImage: "square.and.arrow.up").font(.title3.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 16)
-                            .background(Look.pill, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-                if inv.status(now: Date()) == .paid { ReviewAskButton(customerID: inv.customerID, happyNow: true) }
+                if status == .paid { ReviewAskButton(customerID: inv.customerID, happyNow: true) }
                 // The only way to take back an invoice made by mistake (or made twice). It stays on record, marked void.
                 if !inv.isVoid {
                     Button { confirmingVoid = true } label: {
-                        Text("Void this invoice").font(.callout.weight(.semibold)).foregroundStyle(.red).frame(maxWidth: .infinity).padding(.vertical, 12)
+                        Text("Void this invoice").font(.callout.weight(.semibold)).foregroundStyle(.red).frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.plain)
                     .confirmationDialog("Void invoice \(inv.number)?", isPresented: $confirmingVoid, titleVisibility: .visible) {
@@ -150,13 +197,15 @@ struct InvoiceDetailSheet: View {
                 }
                 if let message { Text(message).font(.callout).foregroundStyle(.secondary) }
             }
-            .padding(.bottom, 30)
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
         }
+        .defaultScrollAnchor(ScreenshotMode.anchor)
     }
 
     private func smallButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(title).font(.callout.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 14).background(Look.field, in: Capsule()).overlay(Capsule().stroke(Look.fieldStroke, lineWidth: 1)) }
-            .buttonStyle(.plain)
+        SecondaryActionButton(title: title, action: action)
     }
 
     private func send(_ number: String) {
