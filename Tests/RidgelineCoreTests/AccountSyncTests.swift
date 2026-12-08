@@ -371,7 +371,7 @@ final class AccountSyncTests: XCTestCase {
         }
         XCTAssertEqual(status(false).title, "Only on this phone")
         XCTAssertEqual(status().title, "Synced")
-        XCTAssertEqual(status().detail, "Synced 2 min ago")
+        XCTAssertEqual(status().detail, "Everything is saved. Last synced 2 min ago")
         XCTAssertEqual(status(pending: 3).title, "Waiting to sync")
         XCTAssertEqual(status(pending: 1).detail, "1 change waiting. Sending in a moment.")
         XCTAssertEqual(status(offline: true, pending: 2).title, "Offline")

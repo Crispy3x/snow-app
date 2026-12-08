@@ -113,6 +113,7 @@ struct TeamView: View {
                 }
                 .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 20)
             }
+            .defaultScrollAnchor(ScreenshotMode.anchor)
             if model.data.can(.manageTeam) {
                 PrimaryBar(title: "Add team member") { showAdd = true }
                     .padding(.horizontal, 16).padding(.bottom, Look.tabBarClearance)

@@ -478,7 +478,8 @@ public struct AccountSyncStatus: Equatable, Sendable {
         if lastSyncAt == nil {
             return AccountSyncStatus(title: "Not synced yet", detail: "Sending in a moment.", tone: .waiting, icon: "clock.arrow.circlepath")
         }
-        return AccountSyncStatus(title: "Synced", detail: synced + (lastError.map { ". " + $0 } ?? ""), tone: .good, icon: "checkmark.icloud.fill")
+        let last = synced.replacingOccurrences(of: "Synced", with: "Everything is saved. Last synced")
+        return AccountSyncStatus(title: "Synced", detail: last + (lastError.map { ". " + $0 } ?? ""), tone: .good, icon: "checkmark.icloud.fill")
     }
 }
 
