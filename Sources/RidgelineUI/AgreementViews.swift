@@ -296,6 +296,8 @@ struct AgreementQuoteEditor: View {
 struct AgreementLineCard: View {
     @Binding var line: AgreementLine
     let remove: () -> Void
+    /// Bumped when the pricing guide fills the price, so the price field shows the new amount.
+    @State private var filled = 0
 
     private func intDouble(_ get: @escaping () -> Int, _ set: @escaping (Int) -> Void) -> Binding<Double> {
         Binding(get: { Double(get()) }, set: { set(Int($0.rounded())) })
@@ -312,7 +314,7 @@ struct AgreementLineCard: View {
                         .buttonStyle(.plain).foregroundStyle(.red).frame(minWidth: 44, minHeight: 44).accessibilityLabel("Remove this line")
                 }
                 PillField(label: "Name on the quote", placeholder: line.kind.title, text: $line.title)
-                switch line.kind {
+                Group { switch line.kind {
                 case .seasonal:
                     AgreementMoneyField(label: "Season price", amount: $line.amount)
                 case .perPush:
@@ -332,6 +334,13 @@ struct AgreementLineCard: View {
                 case .extra:
                     AgreementMoneyField(label: "Price", amount: $line.amount)
                     Toggle("Charge every storm (not once)", isOn: $line.perStorm).font(.title3)
+                } }
+                .id(filled)
+                if [.seasonal, .perPush, .perEvent, .hourly, .extra].contains(line.kind) {
+                    PGRecommendedLink(matchFor: line.title.isEmpty ? line.kind.title : line.title) { money, _ in   // PricingGuideViews.swift
+                        line.amount = money
+                        filled += 1
+                    }
                 }
                 Toggle("Customer chooses (optional item)", isOn: $line.isOptional).font(.callout)
                 if line.isOptional { Toggle("Ticked to start with", isOn: $line.isSelected).font(.callout) }

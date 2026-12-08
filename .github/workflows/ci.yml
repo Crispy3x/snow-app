@@ -133,6 +133,13 @@ jobs:
           SUFFIX="-end"; shoot paywall -uiAnchor 1; shoot planReadOnly -uiAnchor 1
           SUFFIX="-light-solo"; shoot paywall -uiLight YES -uiPaywallTier solo
           SUFFIX=""
+          # Pricing guide: home, snow prices (in three parts), one price from a price field, a lesson, the calculator
+          # (in two parts), and the guide in light mode.
+          shoot pricingGuide; shoot pricingSnow; shoot pricingDetail; shoot pricingLesson; shoot pricingCalculator
+          SUFFIX="-mid"; shoot pricingSnow -uiAnchor 0.5; shoot pricingGuide -uiAnchor 1
+          SUFFIX="-end"; shoot pricingSnow -uiAnchor 1; shoot pricingCalculator -uiAnchor 1; shoot pricingDetail -uiAnchor 1
+          SUFFIX="-light"; shoot pricingGuide -uiLight YES; shoot pricingSnow -uiLight YES; shoot pricingCalculator -uiLight YES -uiAnchor 1
+          SUFFIX=""
           SUFFIX="-optimize"; shoot routeList -uiOptimize YES
           SUFFIX="-mid"; shoot routeList -uiAnchor 0.35
           SUFFIX=""

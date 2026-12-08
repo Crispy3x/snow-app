@@ -102,6 +102,7 @@ enum ScreenshotMode {
 
     /// Screens shown on their own, outside the main shell.
     static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "crewClockIn", "memberPin", "timesheetEdit", "reports", "transactions", "customers", "broadcast", "taxCurrency", "propertyDetails", "stormFromRoutes", "stormBoard", "stormRouteStops", "crewMap", "quoteEditor", "stormBatch", "stripeSettings", "proofWeather", "claimPacket", "claimPacketPDF", "noticeSettings", "reportQueue", "subMyPay", "subPay", "timesheetApproval", "timesheetPDF", "bulkImportMap", "bulkImportCheck", "stormReports", "propertyReport", "quickBooks", "planLocked", "planSeatLimit", "planClientLimit", "planSettings", "planReadOnly"]
+        .union(pricingShots)
 
     @MainActor static func prepare(_ model: AppModel) {
         guard let shot else { return }
@@ -407,6 +408,7 @@ enum ScreenshotMode {
         case "claimPacketPDF": ClaimPacketPagePreview(page: pdfPage)
         case "subMyPay", "subPay", "timesheetApproval", "timesheetPDF": phase7View(model)   // ScreenshotMode+Phase7.swift
         case "bulkImportMap", "bulkImportCheck", "stormReports", "propertyReport", "quickBooks": phase8View(model)   // ScreenshotMode+Phase8.swift
+        case "pricingGuide", "pricingSnow", "pricingDetail", "pricingLesson", "pricingCalculator": pricingView(model)   // ScreenshotMode+Pricing.swift
         case "propertyDetails":
             if let c = model.data.customers.first, let site = model.data.sites.first(where: { $0.customerID == c.id }) {
                 PropertyDetailsSheet(siteID: site.id, showMoney: true)

@@ -1,0 +1,1771 @@
+{
+  "disclaimer" : "These are market ranges from published cost guides and industry surveys, not guarantees or quotes. Prices in your town can be lower or higher. Price from your own costs first, then check against these.",
+  "items" : [
+    {
+      "confidence" : "sourced",
+      "group" : "Driveways",
+      "id" : "snow.drive.1car",
+      "keywords" : [
+        "driveway",
+        "plow",
+        "plowing",
+        "small",
+        "single",
+        "push"
+      ],
+      "name" : "Driveway plow, 1 car",
+      "note" : "Single-car or short driveway, up to about 6 in. of snow. Typical is the middle of the range most guides give.",
+      "range" : {
+        "high" : 7500,
+        "low" : 4000,
+        "typical" : 5500
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "hcpSnow",
+        "llSnow",
+        "fixrSnow"
+      ],
+      "unit" : "push"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Driveways",
+      "id" : "snow.drive.2car",
+      "keywords" : [
+        "driveway",
+        "plow",
+        "plowing",
+        "double",
+        "medium",
+        "push"
+      ],
+      "name" : "Driveway plow, 2 cars",
+      "note" : "The most common residential job. Some contractors quoted about $50; guides put most at $75 to $125.",
+      "range" : {
+        "high" : 12500,
+        "low" : 5000,
+        "typical" : 7500
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "hcpSnow",
+        "llSnow",
+        "fixrSnow"
+      ],
+      "unit" : "push"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Driveways",
+      "id" : "snow.drive.large",
+      "keywords" : [
+        "driveway",
+        "plow",
+        "plowing",
+        "long",
+        "large",
+        "rural",
+        "gravel",
+        "push"
+      ],
+      "name" : "Driveway plow, large or long",
+      "note" : "Four cars or more, long rural drives, steep or gravel drives sit at the top.",
+      "range" : {
+        "high" : 25000,
+        "low" : 8000,
+        "typical" : 15000
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "hcpSnow",
+        "llSnow",
+        "fixrSnow"
+      ],
+      "unit" : "push"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Driveways",
+      "id" : "snow.inch.first6",
+      "keywords" : [
+        "inch",
+        "depth",
+        "per inch"
+      ],
+      "name" : "Per-inch rate, first 6 in.",
+      "note" : "For per-inch billing on a typical driveway. Most bill a minimum for light snow instead.",
+      "range" : {
+        "high" : 2500,
+        "low" : 1250,
+        "typical" : 1800
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "fixrSnow",
+        "hcpSnow"
+      ],
+      "unit" : "inch"
+    },
+    {
+      "confidence" : "mixed",
+      "group" : "Driveways",
+      "id" : "snow.inch.extra",
+      "keywords" : [
+        "inch",
+        "depth",
+        "deep",
+        "heavy"
+      ],
+      "name" : "Extra depth past 6 in.",
+      "note" : "Two guides say $5 to $8.50 an inch; one says up to $20. Deep storms (over 12 in.) are often billed by the hour.",
+      "range" : {
+        "high" : 2000,
+        "low" : 500,
+        "typical" : 800
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "fixrSnow",
+        "hcpSnow",
+        "llSnow"
+      ],
+      "unit" : "inch"
+    },
+    {
+      "confidence" : "mixed",
+      "group" : "Seasonal contracts",
+      "id" : "snow.season.1car",
+      "keywords" : [
+        "season",
+        "seasonal",
+        "contract",
+        "driveway",
+        "small"
+      ],
+      "name" : "Season, 1-car driveway",
+      "note" : "Unlimited pushes over the trigger for the season, in a typical snow area.",
+      "range" : {
+        "high" : 40000,
+        "low" : 25000,
+        "typical" : 35000
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "hcpSnow",
+        "fixrSnow"
+      ],
+      "unit" : "season"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Seasonal contracts",
+      "id" : "snow.season.2car",
+      "keywords" : [
+        "season",
+        "seasonal",
+        "contract",
+        "driveway"
+      ],
+      "name" : "Season, 2-car driveway",
+      "note" : "One guide's average season price is $545. Heavy-snow areas sit higher, light-snow areas lower.",
+      "range" : {
+        "high" : 60000,
+        "low" : 40000,
+        "typical" : 50000
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "hcpSnow",
+        "llSnow"
+      ],
+      "unit" : "season"
+    },
+    {
+      "confidence" : "estimate",
+      "group" : "Seasonal contracts",
+      "id" : "snow.season.large",
+      "keywords" : [
+        "season",
+        "seasonal",
+        "contract",
+        "driveway",
+        "large",
+        "long"
+      ],
+      "name" : "Season, large driveway",
+      "note" : "Only one guide gives this size. Check it against your per-push price times your expected pushes.",
+      "range" : {
+        "high" : 100000,
+        "low" : 60000,
+        "typical" : 80000
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "hcpSnow"
+      ],
+      "unit" : "season"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Walks, steps and ice",
+      "id" : "snow.walk.visit",
+      "keywords" : [
+        "sidewalk",
+        "walk",
+        "walkway",
+        "steps",
+        "shovel",
+        "shoveling"
+      ],
+      "name" : "Walks and steps shoveled",
+      "note" : "On its own. Added to a driveway push, many charge a small add-on instead (one contractor: $15).",
+      "range" : {
+        "high" : 8000,
+        "low" : 4000,
+        "typical" : 5500
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "fixrSnow",
+        "hcpSnow"
+      ],
+      "unit" : "visit"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Walks, steps and ice",
+      "id" : "snow.shovel.hour",
+      "keywords" : [
+        "shovel",
+        "snowblower",
+        "blowing",
+        "hourly",
+        "hand"
+      ],
+      "name" : "Shoveling or snow blowing",
+      "note" : "Per person. Use for odd jobs, decks and anything hard to measure.",
+      "range" : {
+        "high" : 7500,
+        "low" : 2500,
+        "typical" : 5000
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "fixrSnow",
+        "hcpSnow",
+        "llSnow"
+      ],
+      "unit" : "hour"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Walks, steps and ice",
+      "id" : "snow.salt.res",
+      "keywords" : [
+        "salt",
+        "salting",
+        "ice",
+        "melt",
+        "deice",
+        "de-icing",
+        "sand"
+      ],
+      "name" : "Salt or ice melt, home",
+      "note" : "Driveway and walks, material included.",
+      "range" : {
+        "high" : 4700,
+        "low" : 2000,
+        "typical" : 3200
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "hcpSnow",
+        "fixrSnow",
+        "llSnow"
+      ],
+      "unit" : "application"
+    },
+    {
+      "confidence" : "mixed",
+      "group" : "Walks, steps and ice",
+      "id" : "snow.minimum",
+      "keywords" : [
+        "minimum",
+        "trip",
+        "call out"
+      ],
+      "name" : "Minimum charge per visit",
+      "note" : "The least you bill for showing up, however small the job. Guides show $25 to $100.",
+      "range" : {
+        "high" : 10000,
+        "low" : 2500,
+        "typical" : 4500
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "llSnow",
+        "jobberSnow"
+      ],
+      "unit" : "visit"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Commercial, by the hour",
+      "id" : "snow.hr.pickup",
+      "keywords" : [
+        "truck",
+        "pickup",
+        "plow",
+        "commercial",
+        "lot",
+        "hourly"
+      ],
+      "name" : "Pickup truck with plow",
+      "note" : "Survey average $144. Firms losing money averaged $123; some posted rate sheets show $185 to $205.",
+      "range" : {
+        "high" : 20500,
+        "low" : 12300,
+        "typical" : 14400
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "sima25",
+        "rateSheets"
+      ],
+      "unit" : "hour"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Commercial, by the hour",
+      "id" : "snow.hr.skid",
+      "keywords" : [
+        "skid",
+        "steer",
+        "bobcat",
+        "pusher",
+        "commercial",
+        "lot",
+        "hourly"
+      ],
+      "name" : "Skid steer",
+      "note" : "Survey average $154. Posted rate sheets run $145 to $230.",
+      "range" : {
+        "high" : 23000,
+        "low" : 13500,
+        "typical" : 15400
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "sima25",
+        "rateSheets"
+      ],
+      "unit" : "hour"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Commercial, by the hour",
+      "id" : "snow.hr.loader",
+      "keywords" : [
+        "loader",
+        "wheel",
+        "pusher",
+        "commercial",
+        "lot",
+        "hourly",
+        "stacking"
+      ],
+      "name" : "Wheel loader",
+      "note" : "Survey average $197. One posted rate sheet shows $265.",
+      "range" : {
+        "high" : 26500,
+        "low" : 17800,
+        "typical" : 19700
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "sima25",
+        "rateSheets"
+      ],
+      "unit" : "hour"
+    },
+    {
+      "confidence" : "mixed",
+      "group" : "Commercial, by the hour",
+      "id" : "snow.hr.dump",
+      "keywords" : [
+        "dump",
+        "truck",
+        "haul",
+        "hauling",
+        "relocation",
+        "remove"
+      ],
+      "name" : "Dump truck, plowing or hauling",
+      "note" : "Survey average $155. Large dump trucks for hauling snow off site run up to $285, plus dump fees.",
+      "range" : {
+        "high" : 28500,
+        "low" : 13900,
+        "typical" : 15500
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "sima25",
+        "rateSheets"
+      ],
+      "unit" : "hour"
+    },
+    {
+      "confidence" : "estimate",
+      "group" : "Commercial, by the hour",
+      "id" : "snow.hr.blower",
+      "keywords" : [
+        "snowblower",
+        "walk",
+        "sidewalk",
+        "crew",
+        "commercial"
+      ],
+      "name" : "Walk crew with snowblower",
+      "note" : "The survey gives only an average ($110 an hour for snowblowers and attachments), so there is no range yet.",
+      "range" : {
+        "high" : 11000,
+        "low" : 11000,
+        "typical" : 11000
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "sima25"
+      ],
+      "unit" : "hour"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Commercial lots and salt",
+      "id" : "snow.salt.ton",
+      "keywords" : [
+        "salt",
+        "bulk",
+        "ton",
+        "rock",
+        "commercial",
+        "deice"
+      ],
+      "name" : "Bulk salt, spread",
+      "note" : "Survey average $273 a ton. Firms losing money charged about $200; the most profitable about $327.",
+      "range" : {
+        "high" : 40000,
+        "low" : 20000,
+        "typical" : 27300
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "sima25",
+        "arborSalt"
+      ],
+      "unit" : "ton"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Commercial lots and salt",
+      "id" : "snow.salt.treated",
+      "keywords" : [
+        "salt",
+        "treated",
+        "ton",
+        "commercial",
+        "deice"
+      ],
+      "name" : "Treated salt, spread",
+      "note" : "Survey average $373 a ton; the most profitable firms charged about $484.",
+      "range" : {
+        "high" : 48400,
+        "low" : 24900,
+        "typical" : 37300
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "sima25"
+      ],
+      "unit" : "ton"
+    },
+    {
+      "confidence" : "estimate",
+      "group" : "Commercial lots and salt",
+      "id" : "snow.salt.acre",
+      "keywords" : [
+        "salt",
+        "lot",
+        "parking",
+        "acre",
+        "commercial"
+      ],
+      "name" : "Lot salting, about 1 acre",
+      "note" : "From one software vendor's sample. Build your own from tons spread times your price per ton.",
+      "range" : {
+        "high" : 40000,
+        "low" : 25000,
+        "typical" : 32500
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "arborSalt"
+      ],
+      "unit" : "application"
+    },
+    {
+      "confidence" : "mixed",
+      "group" : "Commercial lots and salt",
+      "id" : "snow.lot.small",
+      "keywords" : [
+        "lot",
+        "parking",
+        "commercial",
+        "small",
+        "plow",
+        "event",
+        "storm"
+      ],
+      "name" : "Small lot plow, under 1 acre",
+      "note" : "Plowing only at the low end; with salting it moves to the top. Price bigger lots from equipment hours.",
+      "range" : {
+        "high" : 40000,
+        "low" : 7500,
+        "typical" : 17500
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "fixrSnow",
+        "hcpSnow",
+        "llSnow"
+      ],
+      "unit" : "push"
+    },
+    {
+      "confidence" : "mixed",
+      "group" : "Commercial lots and salt",
+      "id" : "snow.season.commercial",
+      "keywords" : [
+        "season",
+        "seasonal",
+        "contract",
+        "commercial",
+        "lot",
+        "business"
+      ],
+      "name" : "Small commercial season",
+      "note" : "Very wide because sites differ so much. Build yours from hours a storm times expected storms, plus salt.",
+      "range" : {
+        "high" : 700000,
+        "low" : 50000,
+        "typical" : 200000
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "hcpSnow",
+        "llSnow"
+      ],
+      "unit" : "season"
+    },
+    {
+      "confidence" : "estimate",
+      "group" : "Commercial lots and salt",
+      "id" : "snow.dumpfee",
+      "keywords" : [
+        "dump",
+        "haul",
+        "hauling",
+        "relocation",
+        "disposal"
+      ],
+      "name" : "Snow dump fee",
+      "note" : "Only one posted rate sheet gives this: $15 a cubic yard on top of truck hours. No range yet.",
+      "range" : {
+        "high" : 1500,
+        "low" : 1500,
+        "typical" : 1500
+      },
+      "section" : "snow",
+      "sourceIDs" : [
+        "rateSheets"
+      ],
+      "unit" : "cubicYard"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Mowing",
+      "id" : "lawn.mow.quarter",
+      "keywords" : [
+        "mow",
+        "mowing",
+        "lawn",
+        "cut",
+        "grass",
+        "small",
+        "quarter"
+      ],
+      "name" : "Mowing, up to 1/4 acre",
+      "note" : "Weekly or every-other-week service, trimming and blowing included. Most quarter-acre lots land near $50.",
+      "range" : {
+        "high" : 8500,
+        "low" : 3000,
+        "typical" : 5000
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "hcpMow",
+        "homeguide"
+      ],
+      "unit" : "visit"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Mowing",
+      "id" : "lawn.mow.half",
+      "keywords" : [
+        "mow",
+        "mowing",
+        "lawn",
+        "cut",
+        "grass",
+        "half"
+      ],
+      "name" : "Mowing, 1/2 acre",
+      "note" : "Recurring service. One-time or overgrown first cuts cost more.",
+      "range" : {
+        "high" : 10000,
+        "low" : 5000,
+        "typical" : 7500
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "hcpMow",
+        "homeguide"
+      ],
+      "unit" : "visit"
+    },
+    {
+      "confidence" : "mixed",
+      "group" : "Mowing",
+      "id" : "lawn.mow.acre",
+      "keywords" : [
+        "mow",
+        "mowing",
+        "lawn",
+        "cut",
+        "grass",
+        "acre",
+        "large"
+      ],
+      "name" : "Mowing, 1 acre",
+      "note" : "Guides say $60 to $150, one says $150 to $200 an acre. Open, flat acres mow far faster than broken-up yards.",
+      "range" : {
+        "high" : 20000,
+        "low" : 6000,
+        "typical" : 11000
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "hcpMow",
+        "fixrLawn",
+        "homeguide"
+      ],
+      "unit" : "visit"
+    },
+    {
+      "confidence" : "estimate",
+      "group" : "Mowing",
+      "id" : "lawn.mow.hour",
+      "keywords" : [
+        "mow",
+        "mowing",
+        "hourly",
+        "overgrown"
+      ],
+      "name" : "Mowing by the hour",
+      "note" : "For overgrown lawns and one-time jobs that are hard to estimate.",
+      "range" : {
+        "high" : 6800,
+        "low" : 3200,
+        "typical" : 5000
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "hcpMow"
+      ],
+      "unit" : "hour"
+    },
+    {
+      "confidence" : "mixed",
+      "group" : "Cleanups and leaves",
+      "id" : "lawn.clean.spring",
+      "keywords" : [
+        "spring",
+        "cleanup",
+        "clean",
+        "yard",
+        "debris"
+      ],
+      "name" : "Spring cleanup, about 1/4 acre",
+      "note" : "Debris, beds, first trim. One guide's one-time average is about $170 to $200.",
+      "range" : {
+        "high" : 30000,
+        "low" : 10000,
+        "typical" : 18000
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "angiHA",
+        "lawnstarter"
+      ],
+      "unit" : "visit"
+    },
+    {
+      "confidence" : "mixed",
+      "group" : "Cleanups and leaves",
+      "id" : "lawn.clean.fall",
+      "keywords" : [
+        "fall",
+        "autumn",
+        "cleanup",
+        "clean",
+        "yard",
+        "leaves"
+      ],
+      "name" : "Fall cleanup, about 1/4 acre",
+      "note" : "Costs more than spring: more leaves, dump fees and peak demand. 2025 figures top out at $500, 2026 at $600.",
+      "range" : {
+        "high" : 60000,
+        "low" : 20000,
+        "typical" : 35000
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "angiHA"
+      ],
+      "unit" : "visit"
+    },
+    {
+      "confidence" : "estimate",
+      "group" : "Cleanups and leaves",
+      "id" : "lawn.leaf.quarter",
+      "keywords" : [
+        "leaf",
+        "leaves",
+        "removal",
+        "rake",
+        "blow",
+        "quarter"
+      ],
+      "name" : "Leaf removal, 1/4 acre",
+      "note" : "Bagging or hauling adds about $5 to $10 a bag. Most pros keep a minimum of about $80.",
+      "range" : {
+        "high" : 29000,
+        "low" : 16000,
+        "typical" : 22500
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "lawnstarter"
+      ],
+      "unit" : "visit"
+    },
+    {
+      "confidence" : "estimate",
+      "group" : "Cleanups and leaves",
+      "id" : "lawn.leaf.half",
+      "keywords" : [
+        "leaf",
+        "leaves",
+        "removal",
+        "rake",
+        "blow",
+        "half"
+      ],
+      "name" : "Leaf removal, 1/2 acre",
+      "note" : "",
+      "range" : {
+        "high" : 47500,
+        "low" : 23000,
+        "typical" : 35000
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "lawnstarter"
+      ],
+      "unit" : "visit"
+    },
+    {
+      "confidence" : "mixed",
+      "group" : "Cleanups and leaves",
+      "id" : "lawn.leaf.acre",
+      "keywords" : [
+        "leaf",
+        "leaves",
+        "removal",
+        "rake",
+        "blow",
+        "acre"
+      ],
+      "name" : "Leaf removal, 1 acre",
+      "note" : "Heavy tree cover pushes it to the top.",
+      "range" : {
+        "high" : 92500,
+        "low" : 40000,
+        "typical" : 65000
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "lawnstarter",
+        "angiHA"
+      ],
+      "unit" : "visit"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Cleanups and leaves",
+      "id" : "lawn.gutter.one",
+      "keywords" : [
+        "gutter",
+        "gutters",
+        "downspout",
+        "single"
+      ],
+      "name" : "Gutter cleaning, 1 story",
+      "note" : "A common add-on to fall cleanups. One national average is about $167.",
+      "range" : {
+        "high" : 25000,
+        "low" : 9000,
+        "typical" : 16000
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "gutterGuides",
+        "angiHA"
+      ],
+      "unit" : "visit"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Cleanups and leaves",
+      "id" : "lawn.gutter.two",
+      "keywords" : [
+        "gutter",
+        "gutters",
+        "downspout",
+        "two"
+      ],
+      "name" : "Gutter cleaning, 2 stories",
+      "note" : "Each extra story adds about $100 in most guides.",
+      "range" : {
+        "high" : 37500,
+        "low" : 12000,
+        "typical" : 22500
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "gutterGuides"
+      ],
+      "unit" : "visit"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Lawn care",
+      "id" : "lawn.aerate.quarter",
+      "keywords" : [
+        "aeration",
+        "aerate",
+        "core",
+        "plug",
+        "quarter"
+      ],
+      "name" : "Core aeration, 1/4 acre",
+      "note" : "Small lots are often a flat $100 to $150. The national average is about $140.",
+      "range" : {
+        "high" : 17000,
+        "low" : 10000,
+        "typical" : 14000
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "fixrLawn"
+      ],
+      "unit" : "visit"
+    },
+    {
+      "confidence" : "estimate",
+      "group" : "Lawn care",
+      "id" : "lawn.aerate.half",
+      "keywords" : [
+        "aeration",
+        "aerate",
+        "core",
+        "plug",
+        "half"
+      ],
+      "name" : "Core aeration, 1/2 acre",
+      "note" : "",
+      "range" : {
+        "high" : 32500,
+        "low" : 24000,
+        "typical" : 28000
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "fixrLawn"
+      ],
+      "unit" : "visit"
+    },
+    {
+      "confidence" : "estimate",
+      "group" : "Lawn care",
+      "id" : "lawn.aerate.acre",
+      "keywords" : [
+        "aeration",
+        "aerate",
+        "core",
+        "plug",
+        "acre"
+      ],
+      "name" : "Core aeration, 1 acre",
+      "note" : "",
+      "range" : {
+        "high" : 65000,
+        "low" : 48000,
+        "typical" : 56500
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "fixrLawn"
+      ],
+      "unit" : "visit"
+    },
+    {
+      "confidence" : "mixed",
+      "group" : "Lawn care",
+      "id" : "lawn.overseed.quarter",
+      "keywords" : [
+        "overseed",
+        "overseeding",
+        "seed",
+        "seeding",
+        "aeration"
+      ],
+      "name" : "Aeration and overseeding, 1/4 acre",
+      "note" : "One guide's per-acre price works out to $175 to $350 for a quarter acre; another puts the average job at $200 to $800.",
+      "range" : {
+        "high" : 80000,
+        "low" : 17500,
+        "typical" : 35000
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "fixrLawn",
+        "homeguide"
+      ],
+      "unit" : "visit"
+    },
+    {
+      "confidence" : "estimate",
+      "group" : "Lawn care",
+      "id" : "lawn.fert.program",
+      "keywords" : [
+        "fertilizer",
+        "fertilize",
+        "fertilization",
+        "weed",
+        "feed",
+        "program",
+        "treatment"
+      ],
+      "name" : "Fertilizer, program visit",
+      "note" : "Each visit of a yearly plan (often 4 to 6 a year) on a lawn up to about 1/4 acre.",
+      "range" : {
+        "high" : 10000,
+        "low" : 5000,
+        "typical" : 7500
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "fixrLawn"
+      ],
+      "unit" : "application"
+    },
+    {
+      "confidence" : "mixed",
+      "group" : "Lawn care",
+      "id" : "lawn.fert.once",
+      "keywords" : [
+        "fertilizer",
+        "fertilize",
+        "fertilization",
+        "weed",
+        "feed",
+        "one-time"
+      ],
+      "name" : "Fertilizer, one-time visit",
+      "note" : "National average about $225. One guide prices a single quarter-acre visit at $300 to $400.",
+      "range" : {
+        "high" : 39500,
+        "low" : 7200,
+        "typical" : 22500
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "angiHA",
+        "fixrLawn"
+      ],
+      "unit" : "application"
+    },
+    {
+      "confidence" : "mixed",
+      "group" : "Beds and shrubs",
+      "id" : "lawn.mulch.installed",
+      "keywords" : [
+        "mulch",
+        "mulching",
+        "bed",
+        "beds",
+        "yard"
+      ],
+      "name" : "Mulch, installed",
+      "note" : "Mulch, delivery and spreading. One guide says $210 to $400 a yard; that looks like premium mulch and is left out.",
+      "range" : {
+        "high" : 17000,
+        "low" : 7200,
+        "typical" : 9000
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "angiHA",
+        "lawnstarter",
+        "fixrLawn"
+      ],
+      "unit" : "cubicYard"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Beds and shrubs",
+      "id" : "lawn.mulch.labor",
+      "keywords" : [
+        "mulch",
+        "mulching",
+        "spread",
+        "labor"
+      ],
+      "name" : "Mulch spreading, labor only",
+      "note" : "When the client buys the mulch. A two-person crew spreads about 2 to 3 yards an hour.",
+      "range" : {
+        "high" : 6000,
+        "low" : 2000,
+        "typical" : 4000
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "angiHA",
+        "homeguide"
+      ],
+      "unit" : "cubicYard"
+    },
+    {
+      "confidence" : "sourced",
+      "group" : "Beds and shrubs",
+      "id" : "lawn.hedge.hour",
+      "keywords" : [
+        "hedge",
+        "hedges",
+        "shrub",
+        "shrubs",
+        "bush",
+        "trim",
+        "trimming",
+        "prune"
+      ],
+      "name" : "Hedge and shrub trimming",
+      "note" : "Hauling clippings away often adds $25 to $100.",
+      "range" : {
+        "high" : 10000,
+        "low" : 4000,
+        "typical" : 6500
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "homeguide",
+        "angiHA",
+        "llLawn"
+      ],
+      "unit" : "hour"
+    },
+    {
+      "confidence" : "mixed",
+      "group" : "Beds and shrubs",
+      "id" : "lawn.shrub.each",
+      "keywords" : [
+        "shrub",
+        "shrubs",
+        "bush",
+        "trim",
+        "each"
+      ],
+      "name" : "Shrub trimming, each",
+      "note" : "For shrubs about 2 to 6 ft. Bigger jobs get a lower price each.",
+      "range" : {
+        "high" : 2000,
+        "low" : 500,
+        "typical" : 1000
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "homeguide",
+        "angiHA"
+      ],
+      "unit" : "shrub"
+    },
+    {
+      "confidence" : "mixed",
+      "group" : "Beds and shrubs",
+      "id" : "lawn.crew.hour",
+      "keywords" : [
+        "labor",
+        "crew",
+        "hourly",
+        "man hour",
+        "landscaping",
+        "general"
+      ],
+      "name" : "Crew labor, general",
+      "note" : "Billed per person per hour, equipment included. Design and build firms run up to $145. Crew pay itself is about $19 an hour (BLS median).",
+      "range" : {
+        "high" : 10000,
+        "low" : 5000,
+        "typical" : 7500
+      },
+      "section" : "landscaping",
+      "sourceIDs" : [
+        "aspire",
+        "bls"
+      ],
+      "unit" : "manHour"
+    }
+  ],
+  "lastReviewed" : "2026-12",
+  "lessons" : [
+    {
+      "id" : "models",
+      "paragraphs" : [
+        "Per push: one price each time you plow. Simple for clients to understand, and you earn more in a big winter. In a light winter you earn little. Small companies bill this way most: about a third of their snow revenue in the 2025 SIMA survey.",
+        "Per inch: the price climbs with depth, for example one price up to 6 in. and more for each inch after. Fair in deep storms, but clients find it harder to budget, and profitable firms in the survey used it least.",
+        "Per storm (per event): one price for the whole storm, however many times you come back. Good for commercial sites. Set a depth cap, and bill extra past it.",
+        "Seasonal: one price for the winter, often paid in installments. You get steady money even with little snow, the client gets a fixed bill. A big winter can cost you, so add a cap on pushes or storms, with a price for each one past it.",
+        "- Many owners mix them: seasonal for homes, per storm or hourly for lots, a per-push rate for extras.",
+        "- Whatever you choose, write it into the agreement with the trigger and what counts as one visit."
+      ],
+      "sourceIDs" : [
+        "sima25",
+        "hcpSnow",
+        "aspire"
+      ],
+      "summary" : "The four ways to bill snow, and who each one suits",
+      "title" : "Per push, per inch, per storm or by the season"
+    },
+    {
+      "id" : "triggers",
+      "paragraphs" : [
+        "The trigger is the snow depth that sends you out. It decides how many times you plow in a winter, so it is part of the price.",
+        "- 1 in.: common for businesses that must be open early, like clinics and shops. More visits, so price it higher or bill per visit.",
+        "- 2 in.: the usual choice for homes. It is the app's default.",
+        "- 3 in. or more: fewer visits and a lower season price, for clients who can drive over a little snow.",
+        "Salting usually has its own trigger: any ice, or a freezing forecast, often with no depth at all.",
+        "Put the trigger in writing, and log the depth at each visit. The app saves each property's trigger and the verified weather for every visit, which settles most 'why did you come?' questions."
+      ],
+      "sourceIDs" : [
+        "hcpSnow",
+        "sima25"
+      ],
+      "summary" : "1, 2 or 3 inches, and why it changes your price",
+      "title" : "Triggers: when you go out"
+    },
+    {
+      "id" : "minimums",
+      "paragraphs" : [
+        "Every visit costs drive time, fuel and wear before the blade touches the ground. A minimum charge covers that, even for a 10-minute job.",
+        "Guides show minimums of about $25 to $100. Work yours out: minutes of driving and setup times your hourly cost, plus your margin.",
+        "Use the minimum for light snow, a quick salt run, or a client far off your route. Tell clients the minimum up front so the bill is never a surprise."
+      ],
+      "sourceIDs" : [
+        "llSnow",
+        "jobberSnow"
+      ],
+      "summary" : "Never drive out for less than it costs to show up",
+      "title" : "Minimum charges"
+    },
+    {
+      "id" : "commercial",
+      "paragraphs" : [
+        "A lot price starts with how long each machine takes. Time a storm or two, or estimate from the lot's size, layout and where snow can be stacked. Tight lots with islands and curbs take far longer than open ones of the same size.",
+        "Then multiply by your hourly rates. In the 2025 SIMA survey the average firm charged about $144 an hour for a pickup with a plow, $154 for a skid steer and $197 for a loader. Firms losing money charged 11% to 17% less per hour.",
+        "Salt is priced by the ton spread: about $273 a ton on average for bulk salt, and more for treated salt. Profitable firms charged far more for salt than unprofitable ones, so do not give it away.",
+        "For a season price: hours per storm times your rates, times the storms you expect, plus salt. Cover your fixed costs even in a light winter, and add a cap with a per-storm price past it.",
+        "Add walks, hauling and stacking as their own lines, so the client sees what they pay for."
+      ],
+      "sourceIDs" : [
+        "sima25",
+        "rateSheets"
+      ],
+      "summary" : "Price from equipment hours, not a guess at the lot",
+      "title" : "Pricing commercial lots"
+    },
+    {
+      "id" : "margin",
+      "paragraphs" : [
+        "Add up what one job costs: crew time (wages plus taxes and insurance on them), truck and equipment time, fuel, and materials. Then add overhead: insurance, phone, software, the yard and your own office time.",
+        "Margin is the share of the price you keep. To get a price from a cost: price = cost / (1 - margin). A job that costs $60 at a 25% margin is $80, not $75. Adding 25% to cost is markup, and it leaves only a 20% margin.",
+        "What others earn: snow companies in the 2025 SIMA survey averaged about 20% profit before interest, tax and depreciation, and two in five made 25% or more. Lawn maintenance runs leaner, often 10% to 15% net; one 2024 landscape benchmark found about 7% operating income.",
+        "- Aim for 15% to 20% net on lawn maintenance, more on snow, which carries more risk.",
+        "- Check your price against the market range. Under the low end, you may be leaving money on the table. Over the high end, look at your costs."
+      ],
+      "sourceIDs" : [
+        "sima25",
+        "llMargin",
+        "bls"
+      ],
+      "summary" : "Start from what a job costs you, then add profit",
+      "title" : "Covering your costs and margin"
+    },
+    {
+      "id" : "raising",
+      "paragraphs" : [
+        "Costs climb every year. Snow companies in the 2025 SIMA survey said labor costs rose about 8% a year, equipment about 10%, and insurance premiums about 6% in one year.",
+        "Raise prices a little each year, before the season, when clients renew. Give them notice in writing, a month or more ahead, with a short reason.",
+        "Start with clients who cost you the most for what they pay: far off your route, slow sites, extra demands. The Job costs tool shows which sites make money.",
+        "Most good clients stay for a fair raise. Losing a few of the least profitable ones can leave you with more profit and less work."
+      ],
+      "sourceIDs" : [
+        "sima25"
+      ],
+      "summary" : "A small raise every year beats a big one every five",
+      "title" : "Raising your prices"
+    },
+    {
+      "id" : "liability",
+      "paragraphs" : [
+        "When someone slips on a lot or walk you service, the property owner and the snow contractor are often named in the claim. Insurance is one of the biggest costs in snow work: about 11% of costs in the 2025 SIMA survey, and rising.",
+        "- Carry general liability insurance that covers snow and ice work, and ask your agent what it excludes.",
+        "- Use a written agreement: the trigger, what you service, response times and what is the owner's job (like keeping drains clear).",
+        "- Be careful with hold-harmless clauses that put all the risk on you. Read before you sign.",
+        "- Log every visit: time, depth, salt spread and photos. The app's proof of service and verified weather are made for this.",
+        "This is general information, not legal advice. Talk to your insurance agent or a lawyer about your contracts."
+      ],
+      "sourceIDs" : [
+        "sima25"
+      ],
+      "summary" : "Commercial snow work carries real risk: price it in",
+      "title" : "Slip-and-fall liability"
+    },
+    {
+      "id" : "seasonal",
+      "paragraphs" : [
+        "A season price starts from your per-push price and the number of plowable storms in a normal winter where you work. Look at 10 to 15 years of local snowfall, not just last year.",
+        "Season price = per-push price x expected pushes, less a discount (often about 10%) for the commitment. Example: $55 a push x 10 pushes, less 10%, is $495.",
+        "The guide's snowfall for your state is only a starting guess. Lake-effect and mountain towns can get two or three times more storms than the rest of their state.",
+        "Protect yourself with a cap: for example, up to 15 pushes included and each one after billed at your per-push price."
+      ],
+      "sourceIDs" : [
+        "aspire",
+        "hcpSnow"
+      ],
+      "summary" : "Expected pushes times your price, less a little",
+      "title" : "Working out a season price"
+    }
+  ],
+  "regionNote" : "Prices are moved up or down by your state's cost of living (the US government's Regional Price Parities, 2024), kept within 15% either way. Real local prices can spread wider than that, so treat the adjusted range as a starting point.",
+  "regions" : [
+    {
+      "area" : "south",
+      "code" : "AL",
+      "name" : "Alabama",
+      "rpp" : 88.8,
+      "snow" : "none"
+    },
+    {
+      "area" : "pacific",
+      "code" : "AK",
+      "name" : "Alaska",
+      "rpp" : 102.4,
+      "snow" : "heavy"
+    },
+    {
+      "area" : "mountainWest",
+      "code" : "AZ",
+      "name" : "Arizona",
+      "rpp" : 100.7,
+      "snow" : "none"
+    },
+    {
+      "area" : "south",
+      "code" : "AR",
+      "name" : "Arkansas",
+      "rpp" : 86.9,
+      "snow" : "light"
+    },
+    {
+      "area" : "pacific",
+      "code" : "CA",
+      "name" : "California",
+      "rpp" : 110.7,
+      "snow" : "none"
+    },
+    {
+      "area" : "mountainWest",
+      "code" : "CO",
+      "name" : "Colorado",
+      "rpp" : 103.1,
+      "snow" : "heavy"
+    },
+    {
+      "area" : "northeast",
+      "code" : "CT",
+      "name" : "Connecticut",
+      "rpp" : 103.6,
+      "snow" : "moderate"
+    },
+    {
+      "area" : "south",
+      "code" : "DE",
+      "name" : "Delaware",
+      "rpp" : 99.8,
+      "snow" : "light"
+    },
+    {
+      "area" : "south",
+      "code" : "DC",
+      "name" : "District of Columbia",
+      "rpp" : 109.9,
+      "snow" : "light"
+    },
+    {
+      "area" : "south",
+      "code" : "FL",
+      "name" : "Florida",
+      "rpp" : 103.4,
+      "snow" : "none"
+    },
+    {
+      "area" : "south",
+      "code" : "GA",
+      "name" : "Georgia",
+      "rpp" : 96.3,
+      "snow" : "none"
+    },
+    {
+      "area" : "pacific",
+      "code" : "HI",
+      "name" : "Hawaii",
+      "rpp" : 110,
+      "snow" : "none"
+    },
+    {
+      "area" : "mountainWest",
+      "code" : "ID",
+      "name" : "Idaho",
+      "rpp" : 95.5,
+      "snow" : "moderate"
+    },
+    {
+      "area" : "midwest",
+      "code" : "IL",
+      "name" : "Illinois",
+      "rpp" : 100,
+      "snow" : "moderate"
+    },
+    {
+      "area" : "midwest",
+      "code" : "IN",
+      "name" : "Indiana",
+      "rpp" : 93.3,
+      "snow" : "moderate"
+    },
+    {
+      "area" : "midwest",
+      "code" : "IA",
+      "name" : "Iowa",
+      "rpp" : 87.8,
+      "snow" : "moderate"
+    },
+    {
+      "area" : "midwest",
+      "code" : "KS",
+      "name" : "Kansas",
+      "rpp" : 90.1,
+      "snow" : "light"
+    },
+    {
+      "area" : "south",
+      "code" : "KY",
+      "name" : "Kentucky",
+      "rpp" : 90.2,
+      "snow" : "light"
+    },
+    {
+      "area" : "south",
+      "code" : "LA",
+      "name" : "Louisiana",
+      "rpp" : 88.2,
+      "snow" : "none"
+    },
+    {
+      "area" : "northeast",
+      "code" : "ME",
+      "name" : "Maine",
+      "rpp" : 97.1,
+      "snow" : "heavy"
+    },
+    {
+      "area" : "south",
+      "code" : "MD",
+      "name" : "Maryland",
+      "rpp" : 105,
+      "snow" : "light"
+    },
+    {
+      "area" : "northeast",
+      "code" : "MA",
+      "name" : "Massachusetts",
+      "rpp" : 105.8,
+      "snow" : "moderate"
+    },
+    {
+      "area" : "midwest",
+      "code" : "MI",
+      "name" : "Michigan",
+      "rpp" : 96.2,
+      "snow" : "heavy"
+    },
+    {
+      "area" : "midwest",
+      "code" : "MN",
+      "name" : "Minnesota",
+      "rpp" : 98.6,
+      "snow" : "heavy"
+    },
+    {
+      "area" : "south",
+      "code" : "MS",
+      "name" : "Mississippi",
+      "rpp" : 87,
+      "snow" : "none"
+    },
+    {
+      "area" : "midwest",
+      "code" : "MO",
+      "name" : "Missouri",
+      "rpp" : 90.8,
+      "snow" : "light"
+    },
+    {
+      "area" : "mountainWest",
+      "code" : "MT",
+      "name" : "Montana",
+      "rpp" : 94.6,
+      "snow" : "heavy"
+    },
+    {
+      "area" : "midwest",
+      "code" : "NE",
+      "name" : "Nebraska",
+      "rpp" : 90.1,
+      "snow" : "moderate"
+    },
+    {
+      "area" : "mountainWest",
+      "code" : "NV",
+      "name" : "Nevada",
+      "rpp" : 100,
+      "snow" : "light"
+    },
+    {
+      "area" : "northeast",
+      "code" : "NH",
+      "name" : "New Hampshire",
+      "rpp" : 104.2,
+      "snow" : "heavy"
+    },
+    {
+      "area" : "northeast",
+      "code" : "NJ",
+      "name" : "New Jersey",
+      "rpp" : 108.8,
+      "snow" : "moderate"
+    },
+    {
+      "area" : "mountainWest",
+      "code" : "NM",
+      "name" : "New Mexico",
+      "rpp" : 92.2,
+      "snow" : "light"
+    },
+    {
+      "area" : "northeast",
+      "code" : "NY",
+      "name" : "New York",
+      "rpp" : 107.9,
+      "snow" : "moderate"
+    },
+    {
+      "area" : "south",
+      "code" : "NC",
+      "name" : "North Carolina",
+      "rpp" : 94.3,
+      "snow" : "light"
+    },
+    {
+      "area" : "midwest",
+      "code" : "ND",
+      "name" : "North Dakota",
+      "rpp" : 89,
+      "snow" : "heavy"
+    },
+    {
+      "area" : "midwest",
+      "code" : "OH",
+      "name" : "Ohio",
+      "rpp" : 92.8,
+      "snow" : "moderate"
+    },
+    {
+      "area" : "south",
+      "code" : "OK",
+      "name" : "Oklahoma",
+      "rpp" : 87.8,
+      "snow" : "light"
+    },
+    {
+      "area" : "pacific",
+      "code" : "OR",
+      "name" : "Oregon",
+      "rpp" : 103.4,
+      "snow" : "light"
+    },
+    {
+      "area" : "northeast",
+      "code" : "PA",
+      "name" : "Pennsylvania",
+      "rpp" : 97.6,
+      "snow" : "moderate"
+    },
+    {
+      "area" : "northeast",
+      "code" : "RI",
+      "name" : "Rhode Island",
+      "rpp" : 102.3,
+      "snow" : "moderate"
+    },
+    {
+      "area" : "south",
+      "code" : "SC",
+      "name" : "South Carolina",
+      "rpp" : 93.7,
+      "snow" : "none"
+    },
+    {
+      "area" : "midwest",
+      "code" : "SD",
+      "name" : "South Dakota",
+      "rpp" : 88.6,
+      "snow" : "moderate"
+    },
+    {
+      "area" : "south",
+      "code" : "TN",
+      "name" : "Tennessee",
+      "rpp" : 91.9,
+      "snow" : "light"
+    },
+    {
+      "area" : "south",
+      "code" : "TX",
+      "name" : "Texas",
+      "rpp" : 97.1,
+      "snow" : "none"
+    },
+    {
+      "area" : "mountainWest",
+      "code" : "UT",
+      "name" : "Utah",
+      "rpp" : 98.9,
+      "snow" : "moderate"
+    },
+    {
+      "area" : "northeast",
+      "code" : "VT",
+      "name" : "Vermont",
+      "rpp" : 98,
+      "snow" : "heavy"
+    },
+    {
+      "area" : "south",
+      "code" : "VA",
+      "name" : "Virginia",
+      "rpp" : 101.1,
+      "snow" : "light"
+    },
+    {
+      "area" : "pacific",
+      "code" : "WA",
+      "name" : "Washington",
+      "rpp" : 107,
+      "snow" : "light"
+    },
+    {
+      "area" : "south",
+      "code" : "WV",
+      "name" : "West Virginia",
+      "rpp" : 89.5,
+      "snow" : "moderate"
+    },
+    {
+      "area" : "midwest",
+      "code" : "WI",
+      "name" : "Wisconsin",
+      "rpp" : 94.1,
+      "snow" : "heavy"
+    },
+    {
+      "area" : "mountainWest",
+      "code" : "WY",
+      "name" : "Wyoming",
+      "rpp" : 92.7,
+      "snow" : "heavy"
+    }
+  ],
+  "schema" : 1,
+  "sources" : [
+    {
+      "accessed" : "2026-12-08",
+      "id" : "sima25",
+      "name" : "SIMA Foundation 2025 snow and ice economics survey (161 firms, 2024-25 season)",
+      "published" : "2025",
+      "url" : "https://show.sima.org/hubfs/2025%20Symposium%20Speaker%20Presentations/Presentation%20-%20Financial%20Benchmarking%20for%20Success%20Wolf.pdf"
+    },
+    {
+      "accessed" : "2026-12-08",
+      "id" : "hcpSnow",
+      "name" : "Housecall Pro, snow removal price guide",
+      "published" : "Updated Oct 2026",
+      "url" : "https://www.housecallpro.com/resources/snow-removal-prices/"
+    },
+    {
+      "accessed" : "2026-12-08",
+      "id" : "fixrSnow",
+      "name" : "Fixr, snow removal service cost",
+      "published" : "Updated Jan 2025",
+      "url" : "https://www.fixr.com/costs/snow-removal-service"
+    },
+    {
+      "accessed" : "2026-12-08",
+      "id" : "llSnow",
+      "name" : "Lawn Love, snow removal cost",
+      "published" : "Updated Dec 2026",
+      "url" : "https://lawnlove.com/blog/snow-removal-cost"
+    },
+    {
+      "accessed" : "2026-12-08",
+      "id" : "jobberSnow",
+      "name" : "Jobber Academy, how much to charge for snow removal",
+      "published" : "Updated Nov 2026",
+      "url" : "https://getjobber.com/academy/snow-removal/how-much-to-charge-for-snow-removal"
+    },
+    {
+      "accessed" : "2026-12-08",
+      "id" : "arborSalt",
+      "name" : "Arborgold, how to price salting services (software vendor)",
+      "published" : "",
+      "url" : "https://arborgold.com/blog/build-your-business/how-to-price-salting-services/"
+    },
+    {
+      "accessed" : "2026-12-08",
+      "id" : "rateSheets",
+      "name" : "Published contractor rate sheets: Lewis and Clark County MT snow contractors 2023-25; an Illinois landscaper's 2024-25 winter rates",
+      "published" : "2023-2025",
+      "url" : "https://www.lccountymt.gov/files/assets/county/v/3/public-works/special-districts/rid_snow-plow-contractors_23.24.pdf"
+    },
+    {
+      "accessed" : "2026-12-08",
+      "id" : "hcpMow",
+      "name" : "Housecall Pro, lawn mowing prices",
+      "published" : "Updated Oct 2026",
+      "url" : "https://www.housecallpro.com/resources/how-much-charge-lawn-mowing/"
+    },
+    {
+      "accessed" : "2026-12-08",
+      "id" : "homeguide",
+      "name" : "HomeGuide cost guides (mowing, mulch, hedge trimming, overseeding)",
+      "published" : "",
+      "url" : "https://www.homeguide.com/costs/lawn-mowing-prices"
+    },
+    {
+      "accessed" : "2026-12-08",
+      "id" : "fixrLawn",
+      "name" : "Fixr cost guides (lawn maintenance, aeration, fertilization, mulching, seeding, gutters)",
+      "published" : "Updated Jan 2025",
+      "url" : "https://www.fixr.com/costs/lawn-aeration"
+    },
+    {
+      "accessed" : "2026-12-08",
+      "id" : "angiHA",
+      "name" : "Angi and HomeAdvisor cost guides (mulch, cleanup, fertilizing, shrubs, gutters)",
+      "published" : "2025-2026",
+      "url" : "https://www.angi.com/articles/how-much-does-gutter-cleaning-cost.htm"
+    },
+    {
+      "accessed" : "2026-12-08",
+      "id" : "lawnstarter",
+      "name" : "LawnStarter cost guides (leaf removal, yard cleanup, mulch)",
+      "published" : "Updated Nov 2026",
+      "url" : "https://www.lawnstarter.com/blog/cost/leaf-removal-price/"
+    },
+    {
+      "accessed" : "2026-12-08",
+      "id" : "llLawn",
+      "name" : "Lawn Love cost guides (shrub trimming, seeding)",
+      "published" : "2025-2026",
+      "url" : "https://lawnlove.com/blog/shrub-and-bush-removal-cost"
+    },
+    {
+      "accessed" : "2026-12-08",
+      "id" : "gutterGuides",
+      "name" : "Gutter cleaning guides: Fixr, HomeAdvisor, Yelp, Housecall Pro",
+      "published" : "2025-2026",
+      "url" : "https://www.housecallpro.com/resources/gutter-cleaning-prices/"
+    },
+    {
+      "accessed" : "2026-12-08",
+      "id" : "aspire",
+      "name" : "Aspire, landscaping man-hour pricing and snow contract articles (software vendor)",
+      "published" : "2026",
+      "url" : "https://www.youraspire.com/blog/landscaping-man-hour-pricing"
+    },
+    {
+      "accessed" : "2026-12-08",
+      "id" : "bls",
+      "name" : "US Bureau of Labor Statistics, grounds maintenance workers pay (May 2024 and May 2025)",
+      "published" : "2025",
+      "url" : "https://www.bls.gov/ooh/building-and-grounds-cleaning/grounds-maintenance-workers.htm"
+    },
+    {
+      "accessed" : "2026-12-08",
+      "id" : "llMargin",
+      "name" : "Lawn & Landscape, Wilson 360 2024 industry benchmark; Service Autopilot margin guide",
+      "published" : "2024",
+      "url" : "https://www.lawnandlandscape.com/article/wilson-360-2024-landscape-industry-benchmark"
+    },
+    {
+      "accessed" : "2026-12-08",
+      "id" : "beaRPP",
+      "name" : "US Bureau of Economic Analysis, Regional Price Parities by state, 2024 (released Feb 2026)",
+      "published" : "Feb 2026",
+      "url" : "https://www.bea.gov/data/prices-inflation/regional-price-parities-state-and-metro-area"
+    }
+  ],
+  "version" : 1
+}

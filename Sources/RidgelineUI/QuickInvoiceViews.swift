@@ -329,6 +329,9 @@ struct ServicePricesCard: View {
             PillMenu(label: "Charged", options: unitOptions, selection: Binding<PriceUnit>(
                 get: { current(s.id)?.unit ?? PriceUnit.visit },
                 set: { value in model.updateService(id: s.id) { $0.unit = value } }))
+            PGRecommendedLink(matchFor: current(s.id)?.name ?? "") { money, item in   // PricingGuideViews.swift
+                model.updateService(id: s.id) { $0.price = money; $0.unit = item.unit.priceUnit }
+            }
             HStack(spacing: 12) {
                 SecondaryActionButton(title: "Remove", icon: "trash") {
                     editing = nil

@@ -4,6 +4,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY *.mjs ./
+COPY pricing-guide.json ./
 COPY assets ./assets
 ENV PORT=8080 NODE_ENV=production
 USER node

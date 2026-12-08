@@ -249,6 +249,9 @@ struct PropertyDetailsSheet: View {
                     .background(Look.field, in: Capsule())
                     .overlay(Capsule().stroke(Look.fieldStroke, lineWidth: 1))
                     .accessibilityLabel("Price for \(service.name)")
+                PGRecommendedLink(matchFor: service.name) { money, _ in   // PricingGuideViews.swift
+                    priceTexts[service.id] = Currency.current.plainAmount(money.cents)
+                }
             }
         }
     }
