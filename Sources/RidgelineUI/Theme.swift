@@ -105,10 +105,10 @@ struct StatusPill: View {
     var color: Color = .accentColor
 
     var body: some View {
-        Text(text).font(.caption.bold())
+        Text(text).font(.footnote.bold())
             .foregroundStyle(color)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(color.opacity(0.14), in: Capsule())
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(color.opacity(0.16), in: Capsule())
     }
 }
 #endif

@@ -107,7 +107,7 @@ struct TimeClockView: View {
                     namePicker
                 }
                 if let message {
-                    Label(message, systemImage: "checkmark.circle.fill").font(.callout.weight(.medium)).foregroundStyle(.green)
+                    Label(message, systemImage: "checkmark.circle.fill").font(.callout.weight(.medium)).foregroundStyle(Look.good)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
                 }
                 if let problem {
@@ -262,7 +262,14 @@ struct TimeClockView: View {
     @ViewBuilder private func punchCard(_ p: Puncher) -> some View {
         let name = clockName(p)
         let open = openEntry(name)
-        CardGroup(title: open == nil ? "Ready to start" : "On the clock") {
+        TimelineView(.periodic(from: Date(), by: 60)) { context in
+            HeroHeader(label: name.isEmpty ? "Time clock" : name, labelColor: open == nil ? nil : Look.good,
+                       title: open == nil ? "Ready to start" : "On the clock",
+                       chip: open.map { "Since \($0.start.formatted(date: .omitted, time: .shortened)) · \(String(format: "%.2f", $0.hours(now: context.date))) h" },
+                       chipIcon: open == nil ? nil : "clock.fill", chipTone: open == nil ? .neutral : .good)
+        }
+        .padding(.top, 6)
+        CardGroup(title: open == nil ? "Clock in" : "Shift") {
             if p == .owner && accountName.isEmpty {
                 PillField(label: "Your name", placeholder: "Name", text: $ownerName)
             } else {

@@ -190,23 +190,20 @@ struct ClientDetailView: View {
     private func header(_ c: Customer, _ snap: ClientSnapshot) -> some View {
         let contactLine = [c.phone, c.email].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }.joined(separator: " \u{B7} ")
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 14) {
-                AvatarView(name: c.name, size: 64)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(c.name.isEmpty ? "Client" : c.name).font(.largeTitle.bold()).lineLimit(2).minimumScaleFactor(0.6)
-                    if !contactLine.isEmpty {
-                        Text(contactLine).font(.callout).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
-                    }
-                    // Under the name, lined up with it, rather than on their own row under the avatar.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 6) { statusPills(c, snap) }
-                        VStack(alignment: .leading, spacing: 4) { statusPills(c, snap) }
-                    }
-                    .padding(.top, 2)
+        return VStack(spacing: 14) {
+            // The paywall's hero: the avatar, the name as the headline, contact and status under it.
+            VStack(spacing: 8) {
+                HeroHeader(title: c.name.isEmpty ? "Client" : c.name) { AvatarView(name: c.name, size: 64) }
+                if !contactLine.isEmpty {
+                    Text(contactLine).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).lineLimit(2).textSelection(.enabled)
                 }
-                Spacer(minLength: 0)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { statusPills(c, snap) }
+                    VStack(spacing: 4) { statusPills(c, snap) }
+                }
+                .padding(.top, 2)
             }
+            .frame(maxWidth: .infinity)
             quickActions(c, snap.sites)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

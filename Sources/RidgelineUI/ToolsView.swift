@@ -142,13 +142,13 @@ struct ToolsView: View {
     private var list: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .center) {
-                    Text("Tools").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    if model.data.can(.manageSettings) {
-                        CircleButton(icon: "gearshape.fill", label: "Settings") { openScreen(.settings) }
+                HeroHeader(title: "Tools", chip: "Everything else, in one place")
+                    .overlay(alignment: .topTrailing) {
+                        if model.data.can(.manageSettings) {
+                            RoundIconButton(icon: "gearshape.fill", label: "Settings") { openScreen(.settings) }
+                        }
                     }
-                }
+                    .padding(.top, 6)
                 SearchField(prompt: "Search tools", text: $search)
                 if groups.isEmpty {
                     EmptyCard(icon: "magnifyingglass", title: "No tools match", message: "Try another word, like invoice, route or photos.")
@@ -280,12 +280,8 @@ struct ToolsView: View {
     private func titled<V: View>(_ id: ToolID, @ViewBuilder _ view: () -> V) -> some View {
         let info = ToolCatalog.info(id)
         return VStack(spacing: 0) {
-            HStack(spacing: 14) {
-                ToolIcon(icon: id.icon, tint: id.tint)
-                Text(info.title).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.7)
-                Spacer()
-            }
-            .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8)
+            HeroHeader(title: info.title) { ToolIcon(icon: id.icon, tint: id.tint) }
+                .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8)
             view()
         }
         .environment(\.embeddedInStack, true).circleBack().pageBackground()

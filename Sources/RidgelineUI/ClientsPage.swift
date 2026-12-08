@@ -224,20 +224,22 @@ struct ClientsTabView: View {
 
     @ViewBuilder private var bottomBar: some View {
         if selecting {
-            HStack(spacing: 10) {
-                Button("Cancel") { toggleSelecting() }
-                    .font(.title3.weight(.medium)).foregroundStyle(.primary)
-                    .padding(.horizontal, 22).padding(.vertical, 18).background(Look.pill, in: Capsule())
-                    .buttonStyle(.plain)
-                PrimaryBar(title: selected.isEmpty ? "Pick clients to email" : "Email \(selected.count) selected") {
-                    openBlast(ids: Array(selected), name: "\(selected.count) selected client\(selected.count == 1 ? "" : "s")")
+            PinnedBottomBar(clearTabBar: true) {
+                HStack(spacing: 10) {
+                    Button("Cancel") { toggleSelecting() }
+                        .font(.headline).foregroundStyle(.primary)
+                        .padding(.horizontal, 22).frame(minHeight: Look.primaryHeight).background(Look.pill, in: Capsule())
+                        .buttonStyle(.plain)
+                    PrimaryBar(title: selected.isEmpty ? "Pick clients to email" : "Email \(selected.count) selected") {
+                        openBlast(ids: Array(selected), name: "\(selected.count) selected client\(selected.count == 1 ? "" : "s")")
+                    }
+                    .disabled(selected.isEmpty).opacity(selected.isEmpty ? 0.5 : 1)
                 }
-                .disabled(selected.isEmpty).opacity(selected.isEmpty ? 0.5 : 1)
             }
-            .padding(.horizontal, 16).padding(.bottom, Look.tabBarClearance)
         } else if model.data.can(.editClients) {
-            PrimaryBar(title: "Create Client") { showNewClient = true }
-                .padding(.horizontal, 16).padding(.bottom, Look.tabBarClearance)
+            PinnedBottomBar(clearTabBar: true) {
+                PrimaryBar(title: "Create Client") { showNewClient = true }
+            }
         } else {
             Color.clear.frame(height: Look.tabBarClearance)
         }

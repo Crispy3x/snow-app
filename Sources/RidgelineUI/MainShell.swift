@@ -547,6 +547,7 @@ private struct PageScreen: View {
         case .fieldWork: MenuHub(screen: screen, items: fieldItems)
         case .business: MenuHub(screen: screen, items: businessItems)
         case .profit: ProfitView()   // ExpensesViews.swift
+        case .timeClock: TimeClockView()   // its own hero: on the clock or ready to start
         default:
             VStack(spacing: 0) {
                 ScreenHeader(icon: screen.icon, title: screen.title, trailing: "")
