@@ -11,8 +11,8 @@ import AuthenticationServices
 extension AccountSyncStatus.Tone {
     var color: Color {
         switch self {
-        case .good: return .green
-        case .waiting: return .orange
+        case .good: return Look.good
+        case .waiting: return Look.stormText
         case .problem: return .red
         case .off: return .secondary
         }

@@ -22,11 +22,83 @@ struct TeamView: View {
         return "\(usage)\(unlimited ? ", no limit" : "") on your \(planName) plan, subcontractors included. Employees never pay: you pay for the plan."
     }
 
+    /// "2 clocked in · 1 sub · 1 waiting to sign in", or the head count when none of those apply.
+    private var crewLine: String {
+        let onClock = model.data.team.filter { model.data.openShift(for: $0.name) != nil }.count
+        let subs = model.data.team.filter { $0.role.isSubcontractor }.count
+        var parts: [String] = []
+        if onClock > 0 { parts.append("\(onClock) clocked in") }
+        if subs > 0 { parts.append("\(subs) sub\(subs == 1 ? "" : "s")") }
+        if !invited.isEmpty { parts.append("\(invited.count) waiting to sign in") }
+        if parts.isEmpty { return "\(model.data.team.count) member\(model.data.team.count == 1 ? "" : "s")" }
+        return parts.joined(separator: " · ")
+    }
+
+    private var syncTone: ChipTone {
+        switch model.accountSyncStatus.tone {
+        case .good: return .good
+        case .waiting, .problem: return .storm
+        case .off: return .neutral
+        }
+    }
+
+    /// A member's status on the right, in words: on the clock (green), invited, off.
+    @ViewBuilder private func memberStatus(_ m: TeamMember) -> some View {
+        switch m.status {
+        case .invited: Text("Invited").font(.footnote.weight(.bold)).foregroundStyle(Theme.accentText(model.data.profile.accentColor))
+        case .disabled: Text("Off").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+        case .active:
+            if model.data.openShift(for: m.name) != nil {
+                Text("On the clock").font(.footnote.weight(.bold)).foregroundStyle(Look.good)
+            } else {
+                Text("Active").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            }
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 14) {
-                    ScreenHeader(icon: "person.2.fill", title: "Team", trailing: "\(model.data.team.count) member\(model.data.team.count == 1 ? "" : "s")")
+                    HeroHeader(label: "Ridgeline \(planName)", title: model.data.team.isEmpty ? "Your team" : "Your crew", chip: crewLine) {
+                        if model.accountSyncStatus.tone != .off {
+                            StatusChip(text: model.accountSyncStatus.title, icon: model.accountSyncStatus.icon, tone: syncTone)
+                        }
+                    }
+                    .padding(.top, 4).padding(.bottom, 6)
+                    if model.data.team.isEmpty {
+                        EmptyCard(icon: "person.2", title: "No team members yet", message: "Add your first employee to this business.")
+                    } else {
+                        ForEach(model.data.team) { m in
+                            NavigationLink { MemberDetailView(memberID: m.id).environment(\.embeddedInStack, true).circleBack() } label: {
+                                Card(padding: 16) {
+                                    HStack(spacing: 14) {
+                                        InitialsBadge(name: m.name, tint: m.status == .invited ? .gray : (m.role.isSubcontractor ? Look.storm : Theme.accent(model.data.profile.accentColor)), size: 46)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(m.name).font(.headline).foregroundStyle(.primary)
+                                            Text(m.company.map { "\(m.role.title), \($0)" } ?? m.role.title).font(.subheadline).foregroundStyle(.secondary)
+                                            if model.teamSyncOn {
+                                                // When their phone last reached the account (AccountSync.swift, migration 0008).
+                                                let seen = model.data.teamSync?.memberLastSeen[m.id.uuidString] != nil
+                                                Label(TeamSync.memberPhoneText(m, state: model.data.teamSync, now: Date()), systemImage: seen ? "checkmark.icloud" : "iphone.slash")
+                                                    .font(.footnote).foregroundStyle(seen ? Look.good : Color.secondary)
+                                            }
+                                        }
+                                        Spacer(minLength: 4)
+                                        memberStatus(m)
+                                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                                    }
+                                }
+                                .overlay {
+                                    if m.status == .invited {
+                                        RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous)
+                                            .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 4])).foregroundStyle(Color.secondary.opacity(0.5))
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
                     TeamSyncCard()                           // TeamSyncViews.swift: hidden when team sync is off
                     NavigationLink { TimesheetsView().environment(\.embeddedInStack, true).circleBack() } label: {
                         TeamRowCard(icon: "clock", tint: .green, title: "Timesheets", badge: 0, chevron: "chevron.right")
@@ -77,49 +149,18 @@ struct TeamView: View {
                             }
                         }
                     }
-                    if model.data.team.isEmpty {
-                        EmptyCard(icon: "person.2", title: "No team members yet", message: "Add your first employee to this business.")
-                    } else {
-                        ForEach(model.data.team) { m in
-                            NavigationLink { MemberDetailView(memberID: m.id).environment(\.embeddedInStack, true).circleBack() } label: {
-                                Card(padding: 12) {
-                                    HStack(spacing: 14) {
-                                        AvatarView(name: m.name, size: 46)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(m.name).font(.headline).foregroundStyle(.primary)
-                                            Text(m.company.map { "\(m.role.title), \($0)" } ?? m.role.title).font(.footnote).foregroundStyle(.secondary)
-                                            if model.teamSyncOn {
-                                                // When their phone last reached the account (AccountSync.swift, migration 0008).
-                                                let seen = model.data.teamSync?.memberLastSeen[m.id.uuidString] != nil
-                                                Label(TeamSync.memberPhoneText(m, state: model.data.teamSync, now: Date()), systemImage: seen ? "checkmark.icloud" : "iphone.slash")
-                                                    .font(.footnote).foregroundStyle(seen ? Color.green : Color.secondary)
-                                            }
-                                        }
-                                        Spacer()
-                                        switch m.status {
-                                        case .invited: StatusPill(text: "Invited", color: .orange)
-                                        case .active: StatusPill(text: "Active", color: .green)
-                                        case .disabled: StatusPill(text: "Off", color: .gray)
-                                        }
-                                        Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
                     Text(seatLine)
                         .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
                 }
-                .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 20)
+                .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, model.data.can(.manageTeam) ? 20 : Look.tabBarClearance)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
             }
             .defaultScrollAnchor(ScreenshotMode.anchor)
-            if model.data.can(.manageTeam) {
-                PrimaryBar(title: "Add team member") { showAdd = true }
-                    .padding(.horizontal, 16).padding(.bottom, Look.tabBarClearance)
-            } else {
-                Color.clear.frame(height: Look.tabBarClearance)
-            }
+        }
+        .pinnedBottomBar(isPresented: model.data.can(.manageTeam), clearTabBar: true) {
+            PrimaryActionButton(title: "Add team member", icon: "person.badge.plus") { showAdd = true }
+            Text("You make their login. They clock in on their own phone.").font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
         .sheet(isPresented: $showAdd) { AddMemberSheet() }
     }
@@ -135,7 +176,7 @@ private struct TeamRowCard: View {
     var body: some View {
         Card(padding: 12) {
             HStack(spacing: 14) {
-                IconTile(icon: icon, tint: tint, size: 52)
+                IconTile(icon: icon, tint: tint, size: 44)
                 Text(title).font(.title3.weight(.semibold)).foregroundStyle(.primary)
                 Spacer()
                 if badge > 0 || showZero {
