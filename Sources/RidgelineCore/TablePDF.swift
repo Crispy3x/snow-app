@@ -84,10 +84,12 @@ public enum TablePDF {
                     ensure(Double(lines.count) * (size + 3))
                     for l in lines { text(left, y, size, "F1", l); y -= size + 3 }
                 case .table(let cols, let rows):
+                    // A left-aligned column right after a right-aligned one starts a little in, so the two never touch.
+                    func pad(_ i: Int) -> Double { i > 0 && cols[i - 1].right ? 8 : 0 }
                     func header() {
                         var x = left
-                        for c in cols {
-                            if c.right { rightText(x + c.width - 10, y, 8.5, "F2", c.title.uppercased()) } else { text(x, y, 8.5, "F2", c.title.uppercased()) }
+                        for (i, c) in cols.enumerated() {
+                            if c.right { rightText(x + c.width - 10, y, 8.5, "F2", c.title.uppercased()) } else { text(x + pad(i), y, 8.5, "F2", c.title.uppercased()) }
                             x += c.width
                         }
                         y -= 5; rule(y); y -= 12
@@ -103,7 +105,7 @@ public enum TablePDF {
                         var x = left
                         for (i, c) in cols.enumerated() {
                             for (j, l) in wrapped[i].enumerated() {
-                                if c.right { rightText(x + c.width - 10, y - Double(j) * 11, 9, "F1", l) } else { text(x, y - Double(j) * 11, 9, "F1", l) }
+                                if c.right { rightText(x + c.width - 10, y - Double(j) * 11, 9, "F1", l) } else { text(x + pad(i), y - Double(j) * 11, 9, "F1", l) }
                             }
                             x += c.width
                         }
