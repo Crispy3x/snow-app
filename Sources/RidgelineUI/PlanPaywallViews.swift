@@ -115,7 +115,7 @@ struct SubscriptionView: View {
                         CapsLabel(text: Self.limitLabel(kind))
                         Spacer()
                         Text(model.data.planUsageText(kind, now: Date())).font(.title3.weight(.semibold))
-                            .foregroundStyle(model.data.planRoom(kind, now: Date()) == 0 ? Color.orange : Color.primary)
+                            .foregroundStyle(model.data.planRoom(kind, now: Date()) == 0 && model.data.planUsage(kind) > 0 ? Color.orange : Color.primary)
                     }
                 }
             }

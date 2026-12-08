@@ -166,6 +166,8 @@ final class PlanConfigTests: XCTestCase {
             XCTAssertEqual($0 as? PlanLimitError, PlanLimitError(kind: .property, limit: 20, tier: .free))
         }
         XCTAssertEqual(d.sites.count, 60)
+        XCTAssertEqual(d.planUsageText(.seat, now: now), "Owner only")               // never "0 of 0"
+        XCTAssertEqual(d.planUsageText(.client, now: now), "30 of 15 clients")
         // Existing properties still edit.
         XCTAssertNoThrow(try d.setSiteTags(siteID: d.sites[0].id, tags: ["corner lot"]))
         // Upgrading lifts it.

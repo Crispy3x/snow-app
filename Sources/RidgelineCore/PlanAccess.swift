@@ -99,6 +99,7 @@ extension AppData {
     public func planUsageText(_ kind: PlanLimitKind, now: Date) -> String {
         let used = planUsage(kind)
         guard let limit = planLimit(kind, now: now) else { return "\(used) \(kind.noun(used))" }
+        if limit == 0 { return used == 0 ? "Owner only" : "\(used) \(kind.noun(used)), owner only on this plan" }
         return "\(used) of \(limit) \(kind.noun(limit))"
     }
 }
