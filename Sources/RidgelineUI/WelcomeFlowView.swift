@@ -40,7 +40,7 @@ struct WelcomeFlowView: View {
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
         }
-        .background(Look.page.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 
     // MARK: pieces

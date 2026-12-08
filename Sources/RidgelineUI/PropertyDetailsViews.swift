@@ -161,7 +161,7 @@ struct PropertyDetailsSheet: View {
                 PrimaryActionButton(title: "Save", icon: "checkmark") { save() }
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf, .image]) { result in
             switch result {
             case .success(let url): addDocument(from: url)

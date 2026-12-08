@@ -311,7 +311,7 @@ struct AddLeadSheet: View {
                 .opacity(canSave ? 1 : 0.5)
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 }
 #endif

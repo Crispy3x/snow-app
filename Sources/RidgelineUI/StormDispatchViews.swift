@@ -128,7 +128,7 @@ struct StormFromRoutesSheet: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .onAppear(perform: load)
     }
 
@@ -295,7 +295,7 @@ struct StormBoardView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .sheet(item: $openRoute) { StormRouteStopsSheet(routeID: $0.id) }
         .sheet(item: Binding(get: { billing.map { StormBatchOpenInvoice(number: $0) } }, set: { billing = $0?.number })) {
             StormBatchReviewSheet(stormName: $0.number)          // AgreementViews.swift: draft the whole storm, review, send all
@@ -433,7 +433,7 @@ struct StormRouteStopsSheet: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .driveModeCover(item: $drive, onDismiss: { model.pickUpStormRouteChanges() })   // DriveModeView.swift
         .confirmationDialog("Replace the route in progress?", isPresented: $confirmReplace, titleVisibility: .visible) {
             Button("Drive this route instead", role: .destructive) { drive = model.prepareStormRouteDrive(routeID) }

@@ -13,7 +13,7 @@ struct WelcomeRoleView: View {
 
     var body: some View {
         ZStack {
-            Look.page.ignoresSafeArea()
+            PageBackdrop()
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     Spacer(minLength: 24)
@@ -156,7 +156,7 @@ struct OwnerAccessView: View {
                 }
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .alert("Erase this app's records?", isPresented: $confirmErase) {
             Button("Erase everything", role: .destructive) { model.deleteAccountAndData(); dismiss() }
             Button("Cancel", role: .cancel) {}
@@ -265,7 +265,7 @@ struct EmployeeSignInView: View {
                     .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 }
 

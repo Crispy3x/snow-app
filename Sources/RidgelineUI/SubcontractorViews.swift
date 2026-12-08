@@ -275,7 +275,7 @@ struct SubPayTermsSheet: View {
                 if let problem { Text(problem).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading) }
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .onAppear(perform: load)
     }
 
@@ -594,7 +594,7 @@ struct MarkSubPaidSheet: View {
                 if let problem { Text(problem).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading) }
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .onAppear {
             guard !loaded else { return }
             loaded = true

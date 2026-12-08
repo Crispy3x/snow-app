@@ -84,7 +84,7 @@ struct InvoicesView: View {
         .contentMargins(.bottom, Look.tabBarClearance, for: .scrollContent)
         .defaultScrollAnchor(ScreenshotMode.anchor)
         .scrollDismissesKeyboard(.interactively)
-        .background(Look.page.ignoresSafeArea())
+        .background(PageBackdrop())
         .animation(.default, value: filter)
         .animation(.default, value: sort)
         .sheet(isPresented: Binding(get: { openedInvoice != nil }, set: { if !$0 { openedInvoice = nil } })) {

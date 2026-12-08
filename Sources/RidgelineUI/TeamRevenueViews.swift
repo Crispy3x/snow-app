@@ -348,7 +348,7 @@ struct AddMemberSheet: View {
             }
         }
         .padding(.horizontal, 18).padding(.top, 16)
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 }
 
@@ -440,7 +440,7 @@ struct ResetPasswordSheet: View {
                 }
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 }
 

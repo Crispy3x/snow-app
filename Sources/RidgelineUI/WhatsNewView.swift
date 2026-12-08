@@ -178,7 +178,7 @@ struct WhatsNewView: View {
                     .overlay(alignment: .top) { Rectangle().fill(Look.stroke).frame(height: 1) }
             }
         }
-        .background(Look.page.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 
     private func tapped(_ destination: ReleaseNote.Destination) {

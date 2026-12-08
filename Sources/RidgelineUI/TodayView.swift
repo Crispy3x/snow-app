@@ -270,7 +270,7 @@ struct VisitSheet: View {
                     .opacity(skipped && reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.5 : 1)
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 
     private func checkLocation() {

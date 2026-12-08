@@ -1179,7 +1179,7 @@ private struct PlannerSheetScaffold<Content: View>: View {
             .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
             AppPage(clearTabBar: false) { content }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 }
 

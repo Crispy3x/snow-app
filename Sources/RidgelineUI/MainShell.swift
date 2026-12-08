@@ -144,16 +144,25 @@ struct MainShell: View {
 
     private var notificationCount: Int { Notifications.badgeCount(for: model.data, now: Date()) }
 
+    /// Orange while a storm is running and Home is showing; the accent everywhere else.
+    private var homeGlow: PageGlow { screen == nil && tab == .home && model.data.activeStormRun != nil ? .storm : .accent }
+
+    private var companyName: String {
+        let n = model.data.companyName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return n.isEmpty ? "Ridgeline Ops" : n
+    }
+
     var body: some View {
         ZStack {
-            Look.page.ignoresSafeArea()
+            // The paywall's glow at the top of every page: orange on Home while a storm is running.
+            PageBackdrop(glow: homeGlow)
             VStack(spacing: 0) {
                 StatusBanners()
                 if let screen, !screen.isPage {
                     SecondaryScreen(screen: screen) { self.screen = nil }
                 } else {
                     topBar
-                    if let screen { PageScreen(screen: screen) { self.screen = $0 } } else { content }
+                    if let screen { PageScreen(screen: screen) { self.screen = $0 } } else { content.environment(\.pageGlow, homeGlow) }
                 }
             }
             VStack {
@@ -220,15 +229,19 @@ struct MainShell: View {
 
     // MARK: pieces
 
+    /// Menu, the brand tile with the company name, and Notifications, clear over the glow like the paywall's top bar.
     private var topBar: some View {
-        HStack {
-            PillButton(title: "Menu", icon: "line.3.horizontal") { menuOpen = true }
-            Spacer()
-            PillButton(title: "Notifications", icon: "bell", badge: notificationCount) { showNotifications = true }
+        HStack(spacing: 12) {
+            RoundIconButton(icon: "line.3.horizontal", label: "Menu") { menuOpen = true }
+            HStack(spacing: 10) {
+                PaywallBrandTile(size: 36)
+                Text(companyName).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 8)
+            RoundIconButton(icon: "bell", label: "Notifications", badge: notificationCount) { showNotifications = true }
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        .background(Look.card.opacity(0.6))
-        .overlay(alignment: .bottom) { Rectangle().fill(Look.stroke).frame(height: 1) }
+        .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 6)
     }
 
     @ViewBuilder private var content: some View {
@@ -470,7 +483,7 @@ private struct SideMenu: View {
             .padding(20)
             .frame(width: 330)
             .frame(maxHeight: .infinity, alignment: .top)
-            .background(Look.page.ignoresSafeArea())
+            .background(PageBackdrop(glow: .accent))
             .overlay(alignment: .trailing) { Rectangle().fill(Look.stroke).frame(width: 1).ignoresSafeArea() }
         }
     }
@@ -496,7 +509,7 @@ private struct SecondaryScreen: View {
                 ScreenTopBar(title: screen == .subscription ? screen.title : "", onBack: onClose)
                 destination.pageBackground()
             }
-            .background(Look.page.ignoresSafeArea())
+            .background(PageBackdrop(glow: .accent))
             .environment(\.embeddedInStack, true)
             .hideNavBar()
         }
@@ -521,7 +534,7 @@ private struct PageScreen: View {
     var body: some View {
         NavigationStack {
             content
-                .background(Look.page.ignoresSafeArea())
+                .background(PageBackdrop(glow: .accent))
                 .environment(\.embeddedInStack, true)
                 .hideNavBar()
         }
@@ -611,7 +624,7 @@ private struct MenuHub: View {
             }
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, Look.tabBarClearance)
         }
-        .background(Look.page)
+        .background(PageBackdrop())
     }
 
     @ViewBuilder private func destination(_ s: ShellScreen) -> some View {
@@ -672,7 +685,7 @@ struct NotificationsSheet: View {
                 }
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .onAppear {
             // Client activity and weather seen here no longer count on the badge.
             guard ScreenshotMode.shot == nil else { return }

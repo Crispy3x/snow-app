@@ -234,7 +234,7 @@ struct StartStormSheet: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .onAppear(perform: load)
         .onChange(of: inches) { _, _ in chosen = Set(suggested.map(\.id)) }
         .sheet(isPresented: $showMessage, onDismiss: { dismiss() }) {
@@ -335,7 +335,7 @@ struct FinishStormSheet: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .onAppear { if preview == nil && finished == nil { preview = model.data.previewFinishStorm(now: Date()) } }
         .sheet(isPresented: $showInvoices) { DraftInvoicesSheet() }
         .sheet(item: Binding(get: { batchStorm.map { StormBatchOpenInvoice(number: $0) } }, set: { batchStorm = $0?.number })) {
@@ -401,7 +401,7 @@ private struct DraftInvoicesSheet: View {
             .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
             InvoicesView()
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 }
 #endif

@@ -22,14 +22,39 @@ extension Color {
 }
 
 enum Look {
-    static let page = Color(light: Color(red: 0.95, green: 0.95, blue: 0.97), dark: Color(red: 0.105, green: 0.105, blue: 0.115))
-    static let card = Color(light: .white, dark: Color(red: 0.17, green: 0.17, blue: 0.185))
-    static let pill = Color(light: Color(red: 0.89, green: 0.89, blue: 0.92), dark: Color(red: 0.2, green: 0.2, blue: 0.215))
-    static let stroke = Color(light: Color.black.opacity(0.08), dark: Color.white.opacity(0.08))
+    /// Near-black (#111316) at night, a soft grey by day.
+    static let page = Color(light: Color(red: 0.95, green: 0.95, blue: 0.97), dark: Color(red: 0.067, green: 0.075, blue: 0.086))
+    /// Cards and rows (#1E2126).
+    static let card = Color(light: .white, dark: Color(red: 0.118, green: 0.129, blue: 0.149))
+    /// Secondary buttons and quiet fills (#26292F).
+    static let pill = Color(light: Color(red: 0.89, green: 0.9, blue: 0.93), dark: Color(red: 0.149, green: 0.161, blue: 0.184))
+    static let stroke = Color(light: Color.black.opacity(0.08), dark: Color.white.opacity(0.07))
     static let sparkle = Color(red: 0.49, green: 0.23, blue: 0.93)
-    static let cardCorner: CGFloat = 20
+    static let cardCorner: CGFloat = 22
     /// Space kept free at the bottom so content is never hidden behind the floating tab bar.
     static let tabBarClearance: CGFloat = 104
+
+    // The paywall's look, shared by every screen.
+
+    /// Storm and urgent (#F28C26): the storm glow, the Live tag, a crew running behind.
+    static let storm = Color(red: 0.949, green: 0.549, blue: 0.149)
+    /// Storm-colored text: light orange at night, a deep orange by day, both at least 4.5:1 on the page.
+    static let stormText = Color(light: Color(red: 0.62, green: 0.31, blue: 0.0), dark: Color(red: 0.949, green: 0.651, blue: 0.353))
+    /// Good status (synced, on the clock, ahead), at least 4.5:1 on the page and on cards.
+    static let good = Color(light: Color(red: 0.08, green: 0.45, blue: 0.2), dark: Color(red: 0.435, green: 0.816, blue: 0.549))
+    /// Section headings above cards ("This visit", "Crews").
+    static let sectionText = Color(light: Color(red: 0.22, green: 0.24, blue: 0.28), dark: Color(red: 0.78, green: 0.8, blue: 0.82))
+    /// The neutral status chip under a hero headline.
+    static let chipText = Color(light: Color(red: 0.25, green: 0.27, blue: 0.3), dark: Color(red: 0.78, green: 0.8, blue: 0.82))
+    static let chipFill = Color(light: Color.black.opacity(0.06), dark: Color.white.opacity(0.08))
+    /// How far the accent glow reaches down the page.
+    static let glowHeight: CGFloat = 360
+    /// The pinned primary button: 58 pt, 64 pt in Drive mode.
+    static let primaryHeight: CGFloat = 58
+    static let drivePrimaryHeight: CGFloat = 64
+    static let secondaryHeight: CGFloat = 50
+    /// Round back, close and action buttons.
+    static let roundButton: CGFloat = 44
 }
 
 /// A rounded card on the page.
@@ -114,18 +139,15 @@ struct IconTile: View {
     }
 }
 
-/// The big title row on Jobs and Clients: an icon tile, the title and a short count on the right.
+/// The big title on Jobs, Clients and the menu pages, drawn as the paywall's hero: one bold centred headline and the
+/// short count in a rounded chip under it. `icon` is kept for callers; the hero has no tile.
 struct ScreenHeader: View {
     let icon: String
     let title: String
     let trailing: String
     var body: some View {
-        HStack(spacing: 14) {
-            IconTile(icon: icon, size: 54)
-            Text(title).font(.largeTitle.bold())
-            Spacer()
-            Text(trailing).font(.callout).foregroundStyle(.secondary)
-        }
+        HeroHeader(title: title, chip: trailing.isEmpty ? nil : trailing)
+            .padding(.bottom, 4)
     }
 }
 
@@ -164,19 +186,11 @@ struct EmptyCard: View {
     }
 }
 
-/// The wide blue button at the bottom of Jobs and Clients.
+/// The wide accent button at the bottom of Jobs and Clients.
 struct PrimaryBar: View {
     let title: String
     let action: () -> Void
-    @Environment(AppModel.self) private var model
-    var body: some View {
-        Button(action: action) {
-            Text(title).font(.title3.weight(.semibold)).foregroundStyle(.white)
-                .frame(maxWidth: .infinity).padding(.vertical, 18)
-                .background(Theme.accent(model.data.profile.accentColor), in: Capsule())
-        }
-        .buttonStyle(.plain)
-    }
+    var body: some View { PrimaryActionButton(title: title, action: action) }
 }
 
 extension JobStatus {
@@ -199,41 +213,33 @@ extension DateFormatter {
 // MARK: - The newer look: circle buttons, pill fields, step-by-step sheets
 
 extension Look {
-    static let field = Color(light: .white, dark: Color(red: 0.2, green: 0.2, blue: 0.215))
-    static let fieldStroke = Color(light: Color.blue.opacity(0.25), dark: Color(red: 0.24, green: 0.32, blue: 0.5))
-    static let sheet = Color(light: Color(red: 0.97, green: 0.97, blue: 0.985), dark: Color(red: 0.165, green: 0.165, blue: 0.175))
+    static let field = Color(light: .white, dark: Color(red: 0.149, green: 0.161, blue: 0.184))
+    static let fieldStroke = Color(light: Color.black.opacity(0.12), dark: Color.white.opacity(0.14))
+    /// Kept for sheets that still paint a flat color: the same page color, so they meet the glow without a seam.
+    static let sheet = page
 }
 
-/// A round button with one icon: back, close, next.
+/// A round button with one icon: back, close, next. Same as `RoundIconButton`.
 struct CircleButton: View {
     let icon: String
     let label: String
     let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.system(size: 20, weight: .semibold)).foregroundStyle(.primary)
-                .frame(width: 50, height: 50).background(Look.pill, in: Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-    }
+    var body: some View { RoundIconButton(icon: icon, label: label, action: action) }
 }
 
-/// The top bar of a screen that is opened on its own: a round back button and a centred title.
+/// The top bar of a screen that is opened on its own: a round back button and a centred title, clear over the glow.
 struct ScreenTopBar: View {
     let title: String
     let onBack: () -> Void
     var body: some View {
         HStack {
-            CircleButton(icon: "chevron.left", label: "Back", action: onBack)
+            RoundIconButton(icon: "chevron.left", label: "Back", action: onBack)
             Spacer()
-            Text(title).font(.title3.weight(.semibold)).lineLimit(1)
+            Text(title).font(.headline).foregroundStyle(Look.sectionText).lineLimit(1)
             Spacer()
-            Color.clear.frame(width: 50, height: 50)
+            Color.clear.frame(width: Look.roundButton, height: Look.roundButton)
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        .background(Look.card.opacity(0.6))
-        .overlay(alignment: .bottom) { Rectangle().fill(Look.stroke).frame(height: 1) }
+        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 8)
     }
 }
 
@@ -255,9 +261,10 @@ struct CircleBackModifier: ViewModifier {
 extension View {
     func circleBack(_ action: (() -> Void)? = nil) -> some View { modifier(CircleBackModifier(action: action)) }
 
-    /// A dark page behind a list or form, so the standard controls sit on the same background as everything else.
+    /// The page behind a list or form, with the accent glow at the top, so the standard controls sit on the same
+    /// background as everything else.
     func pageBackground() -> some View {
-        scrollContentBackground(.hidden).background(Look.page)
+        scrollContentBackground(.hidden).background(PageBackdrop())
     }
 
     @ViewBuilder func hideNavBar() -> some View {
@@ -386,10 +393,10 @@ struct PillChoice<T: Hashable>: View {
                         if let icon = o.icon { Image(systemName: icon) }
                         Text(o.title).font(compact ? .callout.weight(.semibold) : .title3.weight(.medium)).lineLimit(1).minimumScaleFactor(0.6)
                     }
-                    .foregroundStyle(on ? tint : Color.primary)
+                    .foregroundStyle(on ? Theme.accentText(model.data.profile.accentColor) : Color.primary)
                     .padding(.horizontal, compact ? 4 : 10)
-                    .frame(maxWidth: .infinity).padding(.vertical, compact ? 13 : 16)
-                    .background(on ? tint.opacity(0.16) : Look.field, in: Capsule())
+                    .frame(maxWidth: .infinity, minHeight: Look.roundButton).padding(.vertical, compact ? 4 : 6)
+                    .background(on ? tint.opacity(0.16) : Look.pill, in: Capsule())
                     .overlay(Capsule().stroke(on ? tint : Look.fieldStroke, lineWidth: on ? 2 : 1))
                 }
                 .buttonStyle(.plain)
@@ -399,12 +406,12 @@ struct PillChoice<T: Hashable>: View {
     }
 }
 
-/// The heading above a card, in the same type as "Today's jobs" on Home. It stays in the text color, not the accent:
-/// on iPhone colored text reads as something to tap.
+/// The heading above a card ("This visit", "Crews"), like "How billing works" on the paywall. It stays in a text
+/// color, not the accent: on iPhone colored text reads as something to tap.
 struct SectionLabel: View {
     let text: String
     var body: some View {
-        Text(text).font(.title2.bold()).foregroundStyle(.primary).accessibilityAddTraits(.isHeader)
+        Text(text).font(.title3.bold()).foregroundStyle(Look.sectionText).accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -455,7 +462,7 @@ struct WizardScaffold<Content: View>: View {
             .defaultScrollAnchor(ScreenshotMode.anchor)   // nil in normal use
         }
         .padding(.horizontal, 18).padding(.top, 16)
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 }
 
@@ -471,7 +478,7 @@ struct AppPage<Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                if let title, let icon { ScreenHeader(icon: icon, title: title, trailing: trailing) }
+                if let title, let icon { ScreenHeader(icon: icon, title: title, trailing: trailing).padding(.top, 10) }
                 content
             }
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, clearTabBar ? Look.tabBarClearance : 24)
@@ -480,7 +487,7 @@ struct AppPage<Content: View>: View {
         }
         .defaultScrollAnchor(ScreenshotMode.anchor)   // nil in normal use; debug screenshots can start part-way down a page
         .scrollDismissesKeyboard(.interactively)
-        .background(Look.page.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 }
 
@@ -542,27 +549,40 @@ struct FactRow: View {
     }
 }
 
-/// The main action at the bottom of a card or page: a filled capsule.
+/// The main action: a full-width accent pill, 58 pt tall like the paywall's Continue (64 pt in Drive mode).
 struct PrimaryActionButton: View {
     let title: String
     var icon: String?
     var destructive = false
+    var height: CGFloat = Look.primaryHeight
+    /// Shows a spinner in place of the title.
+    var busy = false
+    var tint: Color?
     let action: () -> Void
     @Environment(AppModel.self) private var model
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                if let icon { Image(systemName: icon) }
-                Text(title).font(.title3.weight(.semibold))
+            ZStack {
+                if busy {
+                    ProgressView().tint(.white)
+                } else {
+                    HStack(spacing: 10) {
+                        if let icon { Image(systemName: icon).fontWeight(.bold) }
+                        Text(title).font(.title3.bold()).multilineTextAlignment(.center)
+                    }
+                }
             }
-            .foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 16)
-            .background(destructive ? Color.red : Theme.accent(model.data.profile.accentColor), in: Capsule())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: height)
+            .background(destructive ? Color.red : (tint ?? Theme.accent(model.data.profile.accentColor)), in: Capsule())
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
     }
 }
 
-/// A quieter button: a pill with a tinted outline.
+/// A quieter button: a dark filled pill, 50 pt tall.
 struct SecondaryActionButton: View {
     let title: String
     var icon: String?
@@ -571,12 +591,453 @@ struct SecondaryActionButton: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if let icon { Image(systemName: icon) }
-                Text(title).font(.title3.weight(.medium))
+                Text(title).font(.headline).multilineTextAlignment(.center)
             }
-            .foregroundStyle(.primary).frame(maxWidth: .infinity).padding(.vertical, 14)
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 14).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: Look.secondaryHeight)
             .background(Look.pill, in: Capsule())
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - The paywall's look, shared: glow, hero, chips, check rows, selectable cards, timeline, pinned bar
+
+/// Which glow sits at the top of the page: the accent (normal), orange (a storm in progress) or none.
+enum PageGlow: Sendable { case accent, storm, none }
+
+private struct PageGlowKey: EnvironmentKey { static let defaultValue: PageGlow = .accent }
+
+extension EnvironmentValues {
+    /// The glow pages draw behind their top. Storm screens set `.storm`.
+    var pageGlow: PageGlow {
+        get { self[PageGlowKey.self] }
+        set { self[PageGlowKey.self] = newValue }
+    }
+}
+
+/// The page color with a soft glow at the top, like the paywall: the accent (#0E2A4D into the page over about
+/// 360 pt with the default blue) or orange for a storm in progress (#3A2410). The glow is lined up with the top of the
+/// screen, not of the view, so a page under the Home top bar or a list inside a sheet continues it without a seam.
+struct PageBackdrop: View {
+    /// Nil follows `\.pageGlow`.
+    var glow: PageGlow?
+    @Environment(\.pageGlow) private var environmentGlow
+    @Environment(\.colorScheme) private var scheme
+    @Environment(AppModel.self) private var model
+    @State private var top: CGFloat = 0
+
+    var body: some View {
+        let g = glow ?? environmentGlow
+        let color = g == .storm ? Look.storm : Theme.accent(model.data.profile.accentColor)
+        let strength: Double = scheme == .dark ? (g == .storm ? 0.22 : 0.26) : (g == .storm ? 0.16 : 0.13)
+        Look.page
+            .overlay(alignment: .top) {
+                if g != .none {
+                    LinearGradient(colors: [color.opacity(strength), color.opacity(0)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Look.glowHeight)
+                        .offset(y: -top)
+                }
+            }
+            .clipped()
+            .ignoresSafeArea()
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top = max(0, $0) }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// Puts the glowing page behind this view (a sheet, a full-screen cover, a screen of its own).
+    func pageBackdrop(_ glow: PageGlow? = nil) -> some View { background(PageBackdrop(glow: glow)) }
+
+    /// A primary button (and optional lines) pinned to the bottom of the screen over a fade of the page color, like
+    /// the paywall's price and Continue. `clearTabBar` lifts it above the floating tab bar.
+    func pinnedBottomBar<Bar: View>(isPresented: Bool = true, clearTabBar: Bool = false, @ViewBuilder _ bar: () -> Bar) -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) {
+            if isPresented { PinnedBottomBar(clearTabBar: clearTabBar) { bar() } }
+        }
+    }
+}
+
+/// The bottom bar itself. Prefer `.pinnedBottomBar { }`.
+struct PinnedBottomBar<Content: View>: View {
+    var clearTabBar = false
+    var spacing: CGFloat = 10
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(spacing: spacing) { content }
+            .padding(.horizontal, 20).padding(.top, 12)
+            .padding(.bottom, clearTabBar ? Look.tabBarClearance - 22 : 6)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
+            .background {
+                Look.page
+                    .overlay(alignment: .top) {
+                        LinearGradient(colors: [Look.page.opacity(0), Look.page], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 22).offset(y: -22).allowsHitTesting(false)
+                    }
+                    .ignoresSafeArea(edges: .bottom)
+            }
+    }
+}
+
+/// A round 44 pt button on a material circle: back, close, notifications, share.
+struct RoundIconButton: View {
+    let icon: String
+    let label: String
+    var badge: Int = 0
+    var size: CGFloat = Look.roundButton
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(.primary)
+                .frame(width: size, height: size)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().stroke(Look.stroke, lineWidth: 1))
+                .overlay(alignment: .topTrailing) {
+                    if badge > 0 {
+                        Text(badge > 99 ? "99+" : "\(badge)").font(.caption2.bold()).foregroundStyle(.white)
+                            .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
+                            .background(Color.red, in: Capsule())
+                            .offset(x: 4, y: -4)
+                    }
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(badge > 0 ? "\(label), \(badge) new" : label)
+    }
+}
+
+/// The tone of a status chip.
+enum ChipTone: Sendable { case neutral, accent, good, storm, live }
+
+/// The rounded status chip under a hero headline ("Due Dec 20 · 3 storms this month"), or a status tag in a top bar.
+struct StatusChip: View {
+    let text: String
+    var icon: String?
+    var tone: ChipTone = .neutral
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let accent = Theme.accent(model.data.profile.accentColor)
+        let (fg, iconColor, fill): (Color, Color, Color) = {
+            switch tone {
+            case .neutral: return (Look.chipText, Look.chipText, Look.chipFill)
+            case .accent: return (Theme.accentText(model.data.profile.accentColor), Theme.accentText(model.data.profile.accentColor), accent.opacity(0.16))
+            case .good: return (Look.good, Look.good, Color.green.opacity(0.16))
+            case .storm: return (Color.primary, Look.stormText, Look.storm.opacity(0.18))
+            case .live: return (Look.liveText, Look.liveText, Look.liveFill)
+            }
+        }()
+        HStack(spacing: 7) {
+            if tone == .live && icon == nil {
+                Circle().fill(Look.liveText).frame(width: 8, height: 8).accessibilityHidden(true)
+            }
+            if let icon { Image(systemName: icon).font(.footnote.weight(.bold)).foregroundStyle(iconColor).accessibilityHidden(true) }
+            Text(text).font(tone == .live ? .subheadline.weight(.bold) : .subheadline.weight(.medium)).foregroundStyle(fg)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 7)
+        .background(fill, in: Capsule())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension Look {
+    /// The filled Live tag: dark text on orange, readable in sun and at night.
+    static let liveFill = Color(light: storm, dark: Color(red: 0.949, green: 0.651, blue: 0.353))
+    static let liveText = Color(red: 0.067, green: 0.075, blue: 0.086)
+}
+
+/// The hero at the top of a main screen, like the paywall's: an optional brand tile or badge, a small colored label,
+/// one big bold centred headline (the screen's key fact) and one status chip.
+struct HeroHeader<Top: View>: View {
+    var label: String?
+    /// Nil: the accent. Storm screens pass `Look.stormText`.
+    var labelColor: Color?
+    let title: String
+    var chip: String?
+    var chipIcon: String?
+    var chipTone: ChipTone = .neutral
+    /// Makes the chip a button (the Home weather chip opens Weather).
+    var chipAction: (() -> Void)?
+    /// A long headline (the paywall's) in a smaller size.
+    var compact = false
+    @ViewBuilder var top: Top
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 10) {
+            top
+            if let label, !label.isEmpty {
+                Text(label).font(.headline)
+                    .foregroundStyle(labelColor ?? Theme.accentText(model.data.profile.accentColor))
+                    .multilineTextAlignment(.center)
+            }
+            Text(title)
+                .font(compact ? .title.bold() : .largeTitle.weight(.heavy))
+                .multilineTextAlignment(.center)
+                .lineLimit(3).minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let chip, !chip.isEmpty {
+                if let chipAction {
+                    Button(action: chipAction) {
+                        HStack(spacing: 4) {
+                            StatusChip(text: chip, icon: chipIcon, tone: chipTone)
+                        }
+                        .frame(minHeight: Look.roundButton)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    StatusChip(text: chip, icon: chipIcon, tone: chipTone).padding(.top, 2)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+extension HeroHeader where Top == EmptyView {
+    init(label: String? = nil, labelColor: Color? = nil, title: String, chip: String? = nil, chipIcon: String? = nil,
+         chipTone: ChipTone = .neutral, chipAction: (() -> Void)? = nil, compact: Bool = false) {
+        self.init(label: label, labelColor: labelColor, title: title, chip: chip, chipIcon: chipIcon, chipTone: chipTone,
+                  chipAction: chipAction, compact: compact) { EmptyView() }
+    }
+}
+
+/// A line with a tinted circle check in front, like the paywall's benefits.
+struct CheckRow: View {
+    let text: String
+    var icon: String = "checkmark.circle.fill"
+    /// Nil: the accent.
+    var tint: Color?
+    /// The paywall's benefits use `.title3`.
+    var font: Font = .body
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        let t = tint ?? Theme.accent(model.data.profile.accentColor)
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Image(systemName: icon)
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(t, t.opacity(0.22))
+                .font(.title3.weight(.semibold))
+                .accessibilityHidden(true)
+            Text(text).font(font).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The circle in front of a selectable card: an accent check when selected, an empty ring when not.
+struct SelectionMark: View {
+    let selected: Bool
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        let tint = Theme.accent(model.data.profile.accentColor)
+        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(selected ? Color.white : Color.secondary, selected ? tint : Color.secondary)
+            .font(.title2)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The background of a big selectable card: a 22 pt rounded card, a 2 pt accent outline and tint when selected, and
+/// an optional badge pill on its top edge ("Save 16%", "Runs first").
+struct SelectableCardBackground: ViewModifier {
+    let selected: Bool
+    var badge: String?
+    @Environment(AppModel.self) private var model
+    func body(content: Content) -> some View {
+        let tint = Theme.accent(model.data.profile.accentColor)
+        let shape = RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous)
+        content
+            .background {
+                shape.fill(Look.card)
+                    .overlay(shape.fill(selected ? tint.opacity(0.12) : Color.clear))
+            }
+            .overlay(shape.stroke(selected ? tint : Look.stroke, lineWidth: selected ? 2 : 1))
+            .overlay(alignment: .topTrailing) {
+                if let badge {
+                    Text(badge).font(.footnote.bold()).foregroundStyle(.white)
+                        .padding(.horizontal, 11).padding(.vertical, 4)
+                        .background(tint, in: Capsule())
+                        .offset(x: -18, y: -12)
+                }
+            }
+            .contentShape(shape)
+            .padding(.top, badge == nil ? 0 : 6)
+    }
+}
+
+extension View {
+    func selectableCard(selected: Bool, badge: String? = nil) -> some View {
+        modifier(SelectableCardBackground(selected: selected, badge: badge))
+    }
+}
+
+/// A big rounded card you pick, like the paywall's plan rows: the selection circle, a title and detail, and a value on
+/// the right. The caller adds its own accessibility label where the parts need joining in a different order.
+struct SelectableCard: View {
+    let selected: Bool
+    var badge: String?
+    let title: String
+    var detail: String?
+    var value: String?
+    var valueDetail: String?
+    /// Shows the selection circle (off for cards that open something instead of being picked).
+    var showsMark = true
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                if showsMark { SelectionMark(selected: selected) }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.title3.weight(.semibold)).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+                    if let detail, !detail.isEmpty {
+                        Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if value != nil || valueDetail != nil {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        if let value { Text(value).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(.primary) }
+                        if let valueDetail { Text(valueDetail).font(.callout).foregroundStyle(.secondary) }
+                    }
+                }
+            }
+            .padding(.horizontal, 18).padding(.vertical, 16)
+            .frame(maxWidth: .infinity, minHeight: 76)
+            .selectableCard(selected: selected, badge: badge)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// How a timeline step's circle is drawn: filled (done or now), tinted (done), a ring (now, in Drive mode) or grey (next).
+enum TimelineEmphasis: Sendable { case filled, tinted, ring, muted }
+
+/// One step of a vertical timeline, like the paywall's "How billing works".
+struct TimelineStep: Identifiable {
+    var id: String { label + "|" + title }
+    let label: String
+    let title: String
+    var detail: String?
+    var icon: String?
+    var emphasis: TimelineEmphasis = .tinted
+    /// Nil: the accent (grey for a muted step). "Now" passes `Look.stormText`.
+    var labelColor: Color?
+}
+
+/// A vertical timeline: a circle per step joined by a line, with a small colored label, a bold title and a detail line.
+struct StepTimeline: View {
+    let steps: [TimelineStep]
+    var dot: CGFloat = 44
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                row(step, last: i == steps.count - 1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func row(_ step: TimelineStep, last: Bool) -> some View {
+        let tint = Theme.accent(model.data.profile.accentColor)
+        let muted = step.emphasis == .muted
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(step.label).font(.subheadline.weight(.semibold))
+                .foregroundStyle(step.labelColor ?? (muted ? Color.secondary : Theme.accentText(model.data.profile.accentColor)))
+            Text(step.title).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+            if let detail = step.detail, !detail.isEmpty {
+                Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.leading, dot + 18).padding(.bottom, last ? 0 : 22)
+        .frame(maxWidth: .infinity, minHeight: dot, alignment: .topLeading)
+        .background(alignment: .topLeading) {
+            VStack(spacing: 6) {
+                ZStack {
+                    switch step.emphasis {
+                    case .filled: Circle().fill(tint)
+                    case .tinted: Circle().fill(tint.opacity(0.18))
+                    case .ring: Circle().fill(Look.pill).overlay(Circle().strokeBorder(tint, lineWidth: 2))
+                    case .muted: Circle().fill(Look.pill)
+                    }
+                    if let icon = step.icon {
+                        Image(systemName: icon).font(.system(size: dot * 0.4, weight: .semibold))
+                            .foregroundStyle(step.emphasis == .filled ? Color.white : (muted ? Color.secondary : tint))
+                    }
+                }
+                .frame(width: dot, height: dot)
+                if !last { Capsule().fill(muted ? Look.stroke : tint.opacity(0.35)).frame(width: 2) }
+            }
+            .frame(width: dot)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Round initials, for crew members and clients.
+struct InitialsBadge: View {
+    let name: String
+    var tint: Color = .accentColor
+    var size: CGFloat = 44
+    var body: some View {
+        Text(Self.initials(name)).font(.system(size: size * 0.36, weight: .bold))
+            .foregroundStyle(tint)
+            .frame(width: size, height: size)
+            .background(tint.opacity(0.2), in: Circle())
+            .accessibilityHidden(true)
+    }
+
+    static func initials(_ name: String) -> String {
+        let words = name.split(whereSeparator: { $0 == " " || $0 == "-" }).prefix(2)
+        let letters = words.compactMap(\.first).map { String($0).uppercased() }.joined()
+        return letters.isEmpty ? "?" : letters
+    }
+}
+
+/// A small number with a caption under it, three to a row ("3 crews out", "1.1 t salt down").
+struct MiniStat: View {
+    let value: String
+    let caption: String
+    var body: some View {
+        VStack(spacing: 2) {
+            Text(value).font(.title2.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.6)
+            Text(caption).font(.footnote).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.center)
+        }
+        .padding(.vertical, 14).padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Look.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A thick rounded progress bar on a dark track.
+struct PillProgress: View {
+    let value: Double
+    var tint: Color = .accentColor
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Look.pill)
+                Capsule().fill(tint).frame(width: max(8, geo.size.width * min(max(value, 0), 1)))
+            }
+        }
+        .frame(height: 8)
+        .accessibilityHidden(true)
     }
 }
 

@@ -377,7 +377,7 @@ struct ExpenseSheet: View {
                 }
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .onAppear { load() }
         .onChange(of: receipts.count) {
             if receipts.count > 1, let newest = receipts.last { receipts = [newest] }

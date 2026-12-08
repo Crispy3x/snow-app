@@ -74,7 +74,7 @@ struct ReportsView: View {
         }
         .defaultScrollAnchor(ScreenshotMode.anchor)
         .clipped()                                   // cards stop at the sticky period bar instead of showing under the status bar
-        .background(Look.page.ignoresSafeArea())
+        .background(PageBackdrop())
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: period)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: showSample)
         .onChange(of: showSample) { _, on in

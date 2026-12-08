@@ -179,7 +179,7 @@ struct ToolsView: View {
         }
         .defaultScrollAnchor(ScreenshotMode.anchor)   // nil in normal use; debug screenshots can start part-way down
         .scrollDismissesKeyboard(.interactively)
-        .background(Look.page)
+        .background(PageBackdrop())
     }
 
     private func row(_ tool: ToolInfo) -> some View {

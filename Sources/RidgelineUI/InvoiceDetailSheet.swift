@@ -40,7 +40,7 @@ struct InvoiceDetailSheet: View {
             if let inv = invoice { content(inv) } else { Text("This invoice no longer exists.").foregroundStyle(.secondary); Spacer() }
         }
         .padding(.horizontal, 18).padding(.top, 16)
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 
     @ViewBuilder private func content(_ inv: Invoice) -> some View {

@@ -229,7 +229,7 @@ struct AccountSignInSheet: View {
                 }
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 }
 

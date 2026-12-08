@@ -85,23 +85,11 @@ struct SubscriptionView: View {
 
     // MARK: background and close
 
-    /// The page color with a soft wash of the accent behind the headline, in dark and light.
-    private var backdrop: some View {
-        ZStack(alignment: .top) {
-            Look.page
-            LinearGradient(colors: [tint.opacity(0.28), tint.opacity(0)], startPoint: .top, endPoint: .bottom)
-                .frame(height: 460)
-        }
-        .ignoresSafeArea()
-    }
+    /// The page color with a soft wash of the accent behind the headline, in dark and light (shared: Design.swift).
+    private var backdrop: some View { PageBackdrop(glow: .accent) }
 
     private var closeButton: some View {
-        Button { dismiss() } label: {
-            Image(systemName: "xmark").font(.system(size: 20, weight: .semibold)).foregroundStyle(.primary)
-                .frame(width: 50, height: 50).background(.ultraThinMaterial, in: Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Close")
+        RoundIconButton(icon: "xmark", label: "Close") { dismiss() }
     }
 
     // MARK: top: plan switch, hero, benefits
@@ -115,7 +103,7 @@ struct SubscriptionView: View {
                 .frame(maxWidth: 260)
                 .frame(maxWidth: .infinity)
             // Keeps the switch centred.
-            Color.clear.frame(width: showsClose ? 50 : 0, height: 1)
+            Color.clear.frame(width: showsClose ? Look.roundButton : 0, height: 1)
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
         .frame(maxWidth: 640)
@@ -131,33 +119,15 @@ struct SubscriptionView: View {
     }
 
     private var hero: some View {
-        VStack(spacing: 8) {
+        HeroHeader(label: content.label, title: content.headline, chip: model.data.paywallStatusLine(now: Date()), compact: true) {
             PaywallBrandTile(size: 64)
-            Text(content.label).font(.headline).foregroundStyle(tint).padding(.top, 2)
-            Text(content.headline)
-                .font(.title.bold()).multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            if let status = model.data.paywallStatusLine(now: Date()) {
-                Text(status).font(.callout.weight(.medium)).foregroundStyle(.secondary)
-                    .padding(.horizontal, 14).padding(.vertical, 7)
-                    .background(Look.pill, in: Capsule())
-                    .padding(.top, 2)
-            }
         }
-        .frame(maxWidth: .infinity)
     }
 
     private var benefits: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(content.benefits, id: \.self) { line in
-                HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(tint, tint.opacity(0.2))
-                        .font(.title3.weight(.semibold))
-                    Text(line).font(.title3).fixedSize(horizontal: false, vertical: true)
-                }
+                CheckRow(text: line, font: .title3)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -169,45 +139,11 @@ struct SubscriptionView: View {
     private func planRow(_ o: PaywallOption) -> some View {
         let on = option == o
         let save = o == .yearly ? savings : nil
-        return Button { option = o } label: {
-            HStack(spacing: 14) {
-                Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(on ? Color.white : Color.secondary, on ? tint : Color.secondary)
-                    .font(.title2)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(rowTitle(o)).font(.title3.weight(.semibold))
-                    Text(rowDetail(o)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(priceText(o)).font(.title3.weight(.bold)).monospacedDigit()
-                    Text(perText(o)).font(.callout).foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 18).padding(.vertical, 16)
-            .frame(maxWidth: .infinity, minHeight: 76)
-            .background {
-                RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous).fill(Look.card)
-                    .overlay(RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous).fill(on ? tint.opacity(0.10) : Color.clear))
-            }
-            .overlay(RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous)
-                .stroke(on ? tint : Look.stroke, lineWidth: on ? 2.5 : 1))
-            .overlay(alignment: .topTrailing) {
-                if let save {
-                    Text("Save \(save)%").font(.footnote.bold()).foregroundStyle(.white)
-                        .padding(.horizontal, 11).padding(.vertical, 4)
-                        .background(tint, in: Capsule())
-                        .offset(x: -18, y: -12)
-                }
-            }
-            .contentShape(RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .padding(.top, save == nil ? 0 : 6)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(rowAccessibility(o, save: save))
-        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        return SelectableCard(selected: on, badge: save.map { "Save \($0)%" }, title: rowTitle(o), detail: rowDetail(o),
+                              value: priceText(o), valueDetail: perText(o)) { option = o }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(rowAccessibility(o, save: save))
+            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
     private func rowTitle(_ o: PaywallOption) -> String {
@@ -271,34 +207,12 @@ struct SubscriptionView: View {
         let steps = timelineSteps
         return VStack(alignment: .leading, spacing: 16) {
             Text("How billing works").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
-                    timelineRow(step, first: i == 0, last: i == steps.count - 1)
-                }
-            }
+            StepTimeline(steps: steps.enumerated().map { i, step in
+                TimelineStep(label: dateLabel(step), title: step.title, detail: step.detail, icon: icon(step.kind),
+                             emphasis: i == 0 ? .filled : .tinted)
+            })
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func timelineRow(_ step: PaywallTimelineStep, first: Bool, last: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(dateLabel(step)).font(.subheadline.weight(.semibold)).foregroundStyle(tint)
-            Text(step.title).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-            Text(step.detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.leading, 62).padding(.bottom, last ? 0 : 24)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(alignment: .topLeading) {
-            VStack(spacing: 6) {
-                Image(systemName: icon(step.kind)).font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(first ? Color.white : tint)
-                    .frame(width: 44, height: 44)
-                    .background(first ? tint : tint.opacity(0.16), in: Circle())
-                if !last { Capsule().fill(tint.opacity(0.35)).frame(width: 2) }
-            }
-            .frame(width: 44)
-        }
-        .accessibilityElement(children: .combine)
     }
 
     private func icon(_ kind: PaywallTimelineStep.Kind) -> String {
@@ -390,7 +304,7 @@ struct SubscriptionView: View {
     // MARK: sticky bottom bar
 
     private var bottomBar: some View {
-        VStack(spacing: 8) {
+        PinnedBottomBar(spacing: 8) {
             Text("\(priceText(option)) \(perText(option))")
                 .font(.system(size: 30, weight: .bold, design: .rounded))
                 .lineLimit(1).minimumScaleFactor(0.6)
@@ -402,17 +316,6 @@ struct SubscriptionView: View {
             if let message = storeMessage {
                 Text(message).font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
             }
-        }
-        .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 6)
-        .frame(maxWidth: 640)
-        .frame(maxWidth: .infinity)
-        .background {
-            Look.page
-                .overlay(alignment: .top) {
-                    LinearGradient(colors: [Look.page.opacity(0), Look.page], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 20).offset(y: -20).allowsHitTesting(false)
-                }
-                .ignoresSafeArea(edges: .bottom)
         }
     }
 
@@ -434,22 +337,9 @@ struct SubscriptionView: View {
 
     @ViewBuilder private var continueButton: some View {
         let busy = purchasing || (storeLoading && !pricesReady)
-        Button { Task { await continueTapped() } } label: {
-            ZStack {
-                if busy {
-                    ProgressView().tint(.white)
-                } else {
-                    Text(pricesReady ? "Continue" : "Try again").font(.title3.weight(.semibold))
-                }
-            }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 58)
-            .background(tint, in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .disabled(busy)
-        .accessibilityLabel(busy ? "Working" : (pricesReady ? "Continue with \(rowTitle(option)), \(priceText(option)) \(perText(option))" : "Try again"))
+        PrimaryActionButton(title: pricesReady ? "Continue" : "Try again", busy: busy) { Task { await continueTapped() } }
+            .disabled(busy)
+            .accessibilityLabel(busy ? "Working" : (pricesReady ? "Continue with \(rowTitle(option)), \(priceText(option)) \(perText(option))" : "Try again"))
     }
 
     // MARK: prices (StoreKit, with PlanConfig's placeholders until it answers)
@@ -703,7 +593,7 @@ struct PlanCompareSheet: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 
     private func row<Cell: View>(_ title: String, @ViewBuilder cell: @escaping (PlanTier) -> Cell) -> some View {

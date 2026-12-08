@@ -664,7 +664,7 @@ struct PricingGuideSheet: View {
                 dismiss()
             })
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 }
 

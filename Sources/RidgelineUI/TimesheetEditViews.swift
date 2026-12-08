@@ -71,7 +71,7 @@ struct TimeEntryEditSheet: View {
                 }
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .onAppear(perform: load)
         .confirmationDialog("Delete this shift?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete shift", role: .destructive) {

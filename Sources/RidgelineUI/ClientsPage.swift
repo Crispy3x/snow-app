@@ -125,7 +125,7 @@ struct ClientsTabView: View {
                 .scrollDismissesKeyboard(.interactively)
                 bottomBar
             }
-            .background(Look.page)
+            .background(PageBackdrop())
             .hideNavBar()
             .sheet(isPresented: $showNewClient) { AddCustomerSheet() }
             .sheet(isPresented: $showSeasonLinks) { SeasonLinksSheet() }

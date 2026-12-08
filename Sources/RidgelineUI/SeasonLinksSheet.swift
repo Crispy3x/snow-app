@@ -70,7 +70,7 @@ struct SeasonLinksSheet: View {
             }
         }
         .padding(.horizontal, 18).padding(.top, 16)
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 }
 #endif

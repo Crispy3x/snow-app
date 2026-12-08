@@ -116,7 +116,7 @@ struct TimesheetsView: View {
                 .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, Look.tabBarClearance + 16)   // clear of the floating tab bar
             }
         }
-        .background(Look.page)
+        .background(PageBackdrop())
         .navigationTitle("Timesheets")
         .sheet(item: $editing) { target in TimeEntryEditSheet(target: target) }
     }

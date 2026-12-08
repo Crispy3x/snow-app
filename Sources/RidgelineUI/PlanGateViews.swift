@@ -81,7 +81,7 @@ struct PlanUpsellSheet: View {
             .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
             AppPage(clearTabBar: false) { PlanLockedCard(feature: feature) }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 }
 
@@ -145,7 +145,7 @@ struct PlanLimitSheet: View {
             .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
             AppPage(clearTabBar: false) { PlanLimitCard(error: error) }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 }
 
@@ -212,7 +212,7 @@ struct PlanGatedPage<Content: View>: View {
                 PlanReadOnlyBanner(feature: feature).padding(.horizontal, 16).padding(.top, 8)
                 content.environment(\.planReadOnly, true)
             }
-            .background(Look.page.ignoresSafeArea())
+            .background(PageBackdrop())
         } else {
             AppPage(title: title, icon: icon) { PlanLockedCard(feature: feature) }
         }

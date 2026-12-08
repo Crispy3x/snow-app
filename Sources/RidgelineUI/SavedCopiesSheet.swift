@@ -64,7 +64,7 @@ struct SavedCopiesSheet: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .onAppear { copies = model.savedCopies() }
         .alert("Restore this copy?", isPresented: Binding(get: { chosen != nil }, set: { if !$0 { chosen = nil } })) {
             Button("Restore", role: .destructive) {

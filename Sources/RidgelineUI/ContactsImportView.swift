@@ -65,7 +65,7 @@ struct ContactsImportView: View {
                 #endif
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .interactiveDismissDisabled(working)
         #if os(iOS) && canImport(ContactsUI)
         .sheet(isPresented: $picking) {

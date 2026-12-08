@@ -202,7 +202,7 @@ struct CrewMapView: View {
                 .padding(.horizontal, 12)
             list
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .task {
             while !Task.isCancelled {
                 let result = await model.fetchCrewLocations()

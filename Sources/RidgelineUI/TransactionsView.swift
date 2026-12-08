@@ -130,7 +130,7 @@ struct TransactionsView: View {
         .contentMargins(.bottom, Look.tabBarClearance, for: .scrollContent)
         .defaultScrollAnchor(ScreenshotMode.anchor)
         .scrollDismissesKeyboard(.interactively)
-        .background(Look.page.ignoresSafeArea())
+        .background(PageBackdrop())
         .animation(.default, value: filter)
         .animation(.default, value: period)
         .onChange(of: query) { limit = 150 }

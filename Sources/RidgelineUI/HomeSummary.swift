@@ -2,7 +2,8 @@
 import SwiftUI
 import RidgelineCore
 
-/// The top of Home: a greeting and the four numbers an owner checks first thing. Employees see their own day, without money.
+/// The top of Home, in the paywall's look: a hero (the storm in progress, snow on the way, or today's jobs), a few
+/// check rows, then the four numbers an owner checks first thing. Employees see their own day, without money.
 struct HomeSummaryCard: View {
     @Environment(AppModel.self) private var model
     let openScreen: (ShellScreen) -> Void
@@ -40,25 +41,88 @@ struct HomeSummaryCard: View {
         return parts.joined(separator: " · ")
     }
 
+    /// The storm in progress, or snow in the forecast, decides the hero's label and headline.
+    private var snowExpected: Bool {
+        StormMode.forecastSaysSnow(forecastInches: model.forecast?.snowfallInches, hasWinterAlert: !model.winterAlerts.isEmpty, sites: model.data.sites)
+    }
+
+    /// "4–6 in expected", the forecast as a range like the storm message's "around 4 to 6 inches".
+    private var snowHeadline: String {
+        guard let x = model.forecast?.snowfallInches, x >= 0.5 else { return model.winterAlerts.first?.event ?? "Snow on the way" }
+        if x < 1 { return "Up to 1 in expected" }
+        let low = max(1, Int((x * 0.75).rounded(.down)))
+        let high = max(low + 1, Int((x * 1.25).rounded(.up)))
+        return "\(low)–\(high) in expected"
+    }
+
+    private struct Hero {
+        var label: String
+        var labelColor: Color?
+        var title: String
+        var chip: String?
+        var chipIcon: String?
+        var opensWeather = false
+    }
+
+    private func hero(jobs: [Job], done: Int) -> Hero {
+        if let run = model.data.activeStormRun {
+            let p = StormMode.progress(run: run, data: model.data)
+            let started = run.startedAt.formatted(date: .omitted, time: .shortened)
+            return Hero(label: "Storm \(run.stormName) · in progress", labelColor: Look.stormText, title: p.text,
+                        chip: "Started \(started) · \(p.remaining) left", chipIcon: nil)
+        }
+        if snowExpected {
+            return Hero(label: "Snow on the way", labelColor: Look.stormText, title: snowHeadline,
+                        chip: weatherLine.map { "National Weather Service · \($0)" } ?? "National Weather Service",
+                        chipIcon: "cloud.snow.fill", opensWeather: true)
+        }
+        let title: String
+        if jobs.isEmpty { title = "No jobs today" } else if done == jobs.count { title = "All \(jobs.count) done" } else if done == 0 { title = "\(jobs.count) job\(jobs.count == 1 ? "" : "s") today" } else { title = "\(done) of \(jobs.count) done" }
+        let date = Date().formatted(.dateTime.weekday(.wide).month(.wide).day())
+        return Hero(label: greeting, labelColor: nil, title: title, chip: weatherLine ?? date,
+                    chipIcon: weatherLine == nil ? nil : "cloud.snow.fill", opensWeather: weatherLine != nil)
+    }
+
+    /// Two or three facts under the hero, as check rows.
+    private func facts(jobs: [Job], done: Int) -> [(text: String, icon: String, tint: Color?)] {
+        var out: [(text: String, icon: String, tint: Color?)] = []
+        let onClock = model.data.timeEntries.filter { $0.end == nil }.count
+        if model.data.can(.viewTeam), onClock > 0 {
+            out.append(("\(onClock) on the clock and ready", "checkmark.circle.fill", nil))
+        }
+        if let next = nextJob {
+            let who = [model.data.customerName(forJob: next), next.title].first { !$0.isEmpty } ?? ""
+            out.append(("Next stop \(next.start.formatted(date: .omitted, time: .shortened))\(who.isEmpty ? "" : " · \(who)")", "checkmark.circle.fill", nil))
+        } else if !jobs.isEmpty {
+            out.append(("Route finished for today", "checkmark.circle.fill", Look.good))
+        }
+        if model.data.can(.viewRevenue) {
+            let money = owed
+            if money.overdue > 0 {
+                out.append(("\(money.overdue) invoice\(money.overdue == 1 ? " is" : "s are") past due", "exclamationmark.circle.fill", Look.storm))
+            } else if money.total.cents > 0 {
+                out.append(("\(money.total.formatted) owed to you", "checkmark.circle.fill", nil))
+            }
+        }
+        return out
+    }
+
     var body: some View {
         let jobs = jobsToday
         let done = jobs.filter { $0.status == .done }.count
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(greeting).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.6)
-                Text(Date().formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.title3).foregroundStyle(.secondary)
-            }
-            if let weatherLine {
-                // Tapping the weather line opens the Weather screen (WeatherView.swift).
-                Button { openScreen(.weather) } label: {
-                    HStack(spacing: 6) {
-                        Label(weatherLine, systemImage: "cloud.snow.fill").font(.callout).foregroundStyle(.secondary)
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+        let h = hero(jobs: jobs, done: done)
+        VStack(alignment: .leading, spacing: 18) {
+            HeroHeader(label: h.label, labelColor: h.labelColor, title: h.title, chip: h.chip, chipIcon: h.chipIcon,
+                       chipAction: h.opensWeather ? { openScreen(.weather) } : nil)
+                .accessibilityHint(Text(h.opensWeather ? "Opens the weather" : ""))
+            let lines = facts(jobs: jobs, done: done)
+            if !lines.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                        CheckRow(text: line.text, icon: line.icon, tint: line.tint)
                     }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint("Opens the weather")
+                .padding(.horizontal, 8)
             }
             HStack(spacing: 12) {
                 StatTile(title: "Jobs today", value: jobs.isEmpty ? "0" : "\(done)/\(jobs.count)",
@@ -107,14 +171,14 @@ struct StatTile: View {
                     Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(tint)
                     Text(title.uppercased()).font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(.secondary).lineLimit(1)
                 }
-                Text(value).font(.system(size: 28, weight: .bold, design: .rounded)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.6)
+                Text(value).font(.title2.weight(.heavy)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.6)
                 Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
             }
-            .padding(14)
+            .padding(.horizontal, 16).padding(.vertical, 14)
             // Tiles in a row share one height and start at the top, even when a long amount is drawn smaller.
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Look.card, in: RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous).stroke(Look.stroke, lineWidth: 1))
+            .background(Look.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Look.stroke, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)

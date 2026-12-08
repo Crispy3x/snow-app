@@ -75,7 +75,7 @@ struct StormMessageSheet: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .onAppear {
             model.prepareClientPages()
             storm = model.ensureStorm(inches: inches)

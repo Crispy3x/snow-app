@@ -167,7 +167,7 @@ struct ClientPhotoViewer: View {
                 }
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .task(id: index) {
             image = nil
             missing = false
@@ -333,7 +333,7 @@ struct PropertyEditorSheet: View {
                 }
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .interactiveDismissDisabled(working)
         .confirmationDialog("Remove this property?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Remove property", role: .destructive) { remove() }

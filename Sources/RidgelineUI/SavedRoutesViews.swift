@@ -68,7 +68,7 @@ private struct RouteSheetScaffold<Content: View>: View {
             .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
             AppPage(clearTabBar: false) { content }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 }
 
@@ -169,7 +169,7 @@ struct SavedRoutesSheet: View {
                 }
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .hideNavBar()
     }
 }
@@ -284,7 +284,7 @@ struct SavedRouteDetailView: View {
                 }
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .circleBack()
         .toolbar {
             if route != nil && d.canEditSavedRoutes {

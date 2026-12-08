@@ -160,7 +160,7 @@ struct ReviewRequestSheet: View {
                 }
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .onAppear { load() }
     }
 

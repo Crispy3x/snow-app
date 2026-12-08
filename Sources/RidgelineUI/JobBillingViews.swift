@@ -186,7 +186,7 @@ struct JobPriceSheet: View {
                 }
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .onAppear {
             guard !loaded else { return }
             loaded = true

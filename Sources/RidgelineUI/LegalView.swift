@@ -16,7 +16,7 @@ struct LegalView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 110)
         }
-        .background(Look.page.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 }
 #endif

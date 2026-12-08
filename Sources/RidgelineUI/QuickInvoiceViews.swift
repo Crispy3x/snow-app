@@ -101,7 +101,7 @@ struct QuickInvoiceSheet: View {
                     .disabled(!canCreate).opacity(canCreate ? 1 : 0.4)
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .onAppear {
             if customerID == nil, let startCustomerID, model.data.customers.contains(where: { $0.id == startCustomerID }) { customerID = startCustomerID }
             if customerID == nil, model.data.customers.count == 1 { customerID = model.data.customers.first?.id }

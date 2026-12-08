@@ -24,6 +24,9 @@ struct HomeView: View {
 
     private var today: [Job] { model.data.jobs(on: Date()) }
 
+    /// Plan route shows when there is something to route or the person may add jobs.
+    private var showsRouteButton: Bool { !model.data.plannerStops(on: Date()).isEmpty || model.data.can(.editJobs) }
+
     /// The planned route counts only while it still matches today's jobs.
     private var order: [UUID: Int] {
         let current = Set(model.data.routeStops(on: Date()).map(\.id))
@@ -50,17 +53,7 @@ struct HomeView: View {
                 CrewSyncStatusCard()    // AccountSyncViews.swift: a crew phone, Synced / Waiting to sync / Offline
                 if model.data.activeStormRun != nil { StormModeSection(onHome: true, openRoute: openSmartRoute) }   // StormModeViews.swift
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("Today's jobs").font(.title2.bold())
-                        Spacer()
-                        if !model.data.plannerStops(on: Date()).isEmpty || model.data.can(.editJobs) {
-                            Button { openSmartRoute() } label: {
-                                Label("Plan route", systemImage: "map.fill").font(.callout.weight(.semibold)).foregroundStyle(.white)
-                                    .padding(.horizontal, 14).padding(.vertical, 9).background(Look.sparkle, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
+                    SectionLabel(text: "Today's jobs").padding(.leading, 4)
                     if today.isEmpty {
                         EmptyCard(icon: "calendar", title: "Nothing today", message: "Schedule a job to see it here.")
                     } else {
@@ -78,7 +71,7 @@ struct HomeView: View {
                 #endif
                 if model.data.can(.editJobs) || model.data.can(.editClients) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Quick actions").font(.title2.bold())
+                        SectionLabel(text: "Quick actions").padding(.leading, 4)
                         HStack(spacing: 12) {
                             if model.data.can(.editJobs) { QuickAction(icon: "list.clipboard", title: "New Job") { showNewJob = true } }
                             if model.data.can(.editClients) { QuickAction(icon: "person.badge.plus", title: "New Client") { showNewClient = true } }
@@ -96,9 +89,19 @@ struct HomeView: View {
                 }
             }
             .padding(.horizontal, 16).padding(.top, 14)
-            .padding(.bottom, Look.tabBarClearance + 40)
+            .padding(.bottom, showsRouteButton ? 24 : Look.tabBarClearance + 24)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
         }
         .defaultScrollAnchor(ScreenshotMode.anchor)
+        // The route is the one main action on Home, pinned above the tab bar like the paywall's Continue.
+        .pinnedBottomBar(isPresented: showsRouteButton, clearTabBar: true) {
+            let stops = model.data.routeStops(on: Date()).count
+            if stops > 0 {
+                Text("\(stops) stop\(stops == 1 ? "" : "s") today").font(.subheadline).foregroundStyle(.secondary)
+            }
+            PrimaryActionButton(title: model.data.activeStormRun == nil ? "Plan route" : "Open storm route", icon: "map.fill") { openSmartRoute() }
+        }
         .sheet(isPresented: $showNewJob) { JobEditorSheet() }
         .sheet(isPresented: $showNewClient) { AddCustomerSheet() }
         .sheet(isPresented: Binding(get: { openedJob != nil }, set: { if !$0 { openedJob = nil } })) {
@@ -121,8 +124,8 @@ private struct QuickAction: View {
                 Spacer(minLength: 0)
             }
             .padding(12)
-            .background(Look.card, in: Capsule())
-            .overlay(Capsule().stroke(Look.stroke, lineWidth: 1))
+            .background(Look.card, in: RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous).stroke(Look.stroke, lineWidth: 1))
         }
         .buttonStyle(.plain)
     }
@@ -148,8 +151,8 @@ struct JobsMap: View {
         }
         .frame(height: height)
         .frame(maxHeight: height == nil ? .infinity : nil)
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Look.stroke, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous).stroke(Look.stroke, lineWidth: 1))
         .overlay(alignment: .bottomLeading) {
             if points.isEmpty {
                 Text("No jobs on the map today").font(.callout).foregroundStyle(.secondary)
@@ -160,8 +163,8 @@ struct JobsMap: View {
         .overlay(alignment: .topTrailing) {
             if let onExpand {
                 Button(action: onExpand) {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right").foregroundStyle(.primary)
-                        .frame(width: 44, height: 44).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 17, weight: .semibold)).foregroundStyle(.primary)
+                        .frame(width: Look.roundButton, height: Look.roundButton).background(.ultraThinMaterial, in: Circle())
                 }
                 .buttonStyle(.plain).padding(12).accessibilityLabel("Expand map")
             }

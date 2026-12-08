@@ -125,7 +125,7 @@ struct AgreementQuoteEditor: View {
                     .disabled(!canSave).opacity(canSave ? 1 : 0.4)
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .onAppear(perform: load)
         .feedbackCreationFlow(.quote, count: model.data.quotes.count)
     }
@@ -433,7 +433,7 @@ struct StormBatchReviewSheet: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .onAppear {
             guard review == nil else { return }
             review = model.data.can(.viewRevenue) && model.data.can(.editJobs) ? model.draftStormBatch(stormName: stormName)

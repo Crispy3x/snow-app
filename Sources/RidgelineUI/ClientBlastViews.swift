@@ -99,7 +99,7 @@ struct ClientBlastSheet: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
         .confirmationDialog("Send this email to \(plan.emails.count) client\(plan.emails.count == 1 ? "" : "s")?", isPresented: $confirming, titleVisibility: .visible) {
             Button("Send \(plan.emails.count) email\(plan.emails.count == 1 ? "" : "s")") { send() }
             Button("Cancel", role: .cancel) {}

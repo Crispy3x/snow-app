@@ -235,7 +235,7 @@ struct SetPINSheet: View {
                 .opacity(complete ? 1 : 0.4)
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 }
 #endif

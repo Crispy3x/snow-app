@@ -19,6 +19,20 @@ enum Theme {
         default: return .blue
         }
     }
+    /// The accent for text and small labels: a lighter shade at night and a deeper one by day, so a label in the
+    /// accent stays at least 4.5:1 on the page in both.
+    static func accentText(_ name: String) -> Color {
+        func c(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: r, green: g, blue: b) }
+        switch name {
+        case "green": return Color(light: c(0.08, 0.45, 0.2), dark: c(0.435, 0.816, 0.549))
+        case "orange": return Color(light: c(0.62, 0.31, 0.0), dark: c(0.949, 0.651, 0.353))
+        case "red": return Color(light: c(0.75, 0.1, 0.1), dark: c(1.0, 0.45, 0.42))
+        case "purple": return Color(light: c(0.45, 0.2, 0.75), dark: c(0.78, 0.6, 1.0))
+        case "teal": return Color(light: c(0.0, 0.42, 0.45), dark: c(0.4, 0.82, 0.86))
+        case "gray": return Color(light: c(0.33, 0.35, 0.38), dark: c(0.72, 0.74, 0.77))
+        default: return Color(light: c(0.0, 0.38, 0.8), dark: c(0.302, 0.639, 1.0))
+        }
+    }
     static let corner: CGFloat = 14
     static let tile: CGFloat = 34
 }
@@ -48,7 +62,7 @@ struct ScreenStack<Content: View>: View {
             if embedded { content } else { NavigationStack { content } }
         }
         .scrollContentBackground(.hidden)
-        .background(Look.page.ignoresSafeArea())
+        .background(PageBackdrop())
         .onAppear { RowAppearance.apply() }
     }
 }

@@ -153,7 +153,7 @@ jobs:
           SUFFIX=""
           SUFFIX="-end"; shoot routeList -uiAnchor 1; shoot tools -uiAnchor 1; shoot notificationSettings -uiAnchor 1; shoot customers -uiAnchor 1; shoot broadcast -uiAnchor 1
           SUFFIX="-light"
-          for s in home calendar jobs clients clientDetail tools invoices reports transactions timeClock weather settings notificationSettings whatsNew paywall; do shoot "$s" -uiLight YES; done
+          for s in home calendar jobs clients clientDetail tools invoices invoiceDetail reports transactions timeClock weather settings notificationSettings whatsNew paywall team teamSyncStatus drive stormBoard storm; do shoot "$s" -uiLight YES; done
           rm -f shots/raw.png
           ls -la shots
       - uses: actions/upload-artifact@v4

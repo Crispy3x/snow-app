@@ -61,7 +61,7 @@ struct MeasureSheet: View {
                 .disabled(!measurement.isUsable).opacity(measurement.isUsable ? 1 : 0.4)
             }
         }
-        .background(Look.sheet.ignoresSafeArea())
+        .background(PageBackdrop())
     }
 }
 
