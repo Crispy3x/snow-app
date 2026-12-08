@@ -197,7 +197,7 @@ public enum LocalReminderPlanner {
               fire > now, fire < end else { return nil }
         return LocalReminder(id: idPrefix + "trial", kind: .trial, fireDate: fire,
                              title: "Your free trial ends in 2 days",
-                             body: "Pick Pro or Max in Settings to keep everything working.")
+                             body: "Pick Solo or Crew in Settings to keep every feature. Nothing is deleted if you stay on Free.")
     }
 
     // MARK: text

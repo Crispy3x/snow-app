@@ -58,20 +58,20 @@ final class ToolCatalogTests: XCTestCase {
         XCTAssertFalse(ids(try employee(.office)).contains(.timeClock))
     }
 
-    func testPlanLocksOnlyMaxTools() {
+    func testPlanLocksToolsFromPlanConfig() {
         let perms = ToolCatalog.info(.permissions)
-        let pro = Subscription(trialStart: now, plan: .pro)
-        let max = Subscription(trialStart: now, plan: .max)
-        let trial = Subscription.startTrial(at: now)
-        XCTAssertTrue(ToolCatalog.isLocked(perms) { pro.canUse($0, now: self.now) })
-        XCTAssertFalse(ToolCatalog.isLocked(perms) { max.canUse($0, now: self.now) })
-        XCTAssertFalse(ToolCatalog.isLocked(perms) { trial.canUse($0, now: self.now) })
-        let lockedOnPro = ToolCatalog.all.filter { t in ToolCatalog.isLocked(t) { pro.canUse($0, now: self.now) } }.map(\.id)
-        XCTAssertEqual(lockedOnPro, [.permissions])
-        // Email blasts come with Pro, so Solo sees them locked too.
         let solo = Subscription(trialStart: now, plan: .solo)
+        let crew = Subscription(trialStart: now, plan: .crew)
+        let trial = Subscription.startTrial(at: now)
+        let free = Subscription(trialStart: now.addingTimeInterval(-30 * 86_400))
+        XCTAssertTrue(ToolCatalog.isLocked(perms) { solo.canUse($0, now: self.now) })
+        XCTAssertFalse(ToolCatalog.isLocked(perms) { crew.canUse($0, now: self.now) })
+        XCTAssertFalse(ToolCatalog.isLocked(perms) { trial.canUse($0, now: self.now) })
         let lockedOnSolo = ToolCatalog.all.filter { t in ToolCatalog.isLocked(t) { solo.canUse($0, now: self.now) } }.map(\.id)
         XCTAssertEqual(lockedOnSolo, [.emailBlast, .permissions])
+        let lockedOnFree = ToolCatalog.all.filter { t in ToolCatalog.isLocked(t) { free.canUse($0, now: self.now) } }.map(\.id)
+        XCTAssertEqual(lockedOnFree, [.emailBlast, .seasonLinks, .importClients, .permissions, .website])
+        XCTAssertTrue(ToolCatalog.all.filter { t in ToolCatalog.isLocked(t) { crew.canUse($0, now: self.now) } }.isEmpty)
     }
 
     func testSearchMatchesTitlesLinesAndKeywords() throws {

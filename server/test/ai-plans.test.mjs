@@ -7,7 +7,7 @@ import path from 'node:path';
 import { createFullServer } from '../app.mjs';
 import { loadConfig } from '../server.mjs';
 import { loadPortalConfig } from '../portal.mjs';
-import { loadAiConfig, verifyAppleJws, planBudgetMicros, productPlan, parsePlanPrices, APPLE_ROOT_CA_G3_PEM, PLAN_PRICES } from '../ai.mjs';
+import { loadAiConfig, verifyAppleJws, planBudgetMicros, productPlan, parsePlanPrices, seasonPassEnd, APPLE_ROOT_CA_G3_PEM, PLAN_PRICES } from '../ai.mjs';
 
 // The assistant's allowance is per business: AI_BUDGET_PERCENT (15) of what its App Store plan costs per month, proved by the
 // transaction Apple signed (StoreKit 2 JWS), shared by the owner's phones and every crew phone. Here a throwaway certificate
@@ -126,11 +126,13 @@ test('each plan\'s allowance is 15% of its monthly price, and a yearly plan coun
   assert.equal(cfg.trialBudgetUsd, 1);
   const table = Object.fromEntries(['solo', 'pro', 'max'].flatMap((p) => ['monthly', 'annual'].map((b) => [`${p}.${b}`, planBudgetMicros(cfg, p, b)])));
   assert.deepEqual(table, {
-    'solo.monthly': 4_498_500, 'solo.annual': 3_749_875,   // $29.99 -> $4.50;  $299.99 / 12 -> $3.75
-    'pro.monthly': 9_748_500, 'pro.annual': 8_124_875,     // $64.99 -> $9.75;  $649.99 / 12 -> $8.12
-    'max.monthly': 22_498_500, 'max.annual': 18_749_875,   // $149.99 -> $22.50; $1,499.99 / 12 -> $18.75
+    'solo.monthly': 2_248_500, 'solo.annual': 1_874_875,   // Solo $14.99 -> $2.25;  $149.99 / 12 -> $1.87
+    'pro.monthly': 5_850_000, 'pro.annual': 4_875_000,     // Crew (sold under the pro ids) $39 -> $5.85;  $390 / 12 -> $4.88
+    'max.monthly': 22_498_500, 'max.annual': 18_749_875,   // old Max, kept for its subscribers: $149.99 -> $22.50
   });
-  assert.equal(planBudgetMicros({ ...cfg, budgetPercent: 10 }, 'pro', 'monthly'), 6_499_000);
+  assert.equal(planBudgetMicros(cfg, 'winter', 'season'), 3_249_750);   // Winter pass $129.99 over six months -> $3.25
+  assert.equal(planBudgetMicros(cfg, 'winter', 'monthly'), 0);
+  assert.equal(planBudgetMicros({ ...cfg, budgetPercent: 10 }, 'pro', 'monthly'), 3_900_000);
   assert.equal(planBudgetMicros(cfg, 'fleet', 'monthly'), 0);
   const prices = parsePlanPrices('{"pro":{"monthly":70},"max":{"annual":"nope"}}');
   assert.equal(prices.pro.monthly, 70);
@@ -140,6 +142,9 @@ test('each plan\'s allowance is 15% of its monthly price, and a yearly plan coun
   assert.equal(planBudgetMicros(loadAiConfig({ AI_PLAN_PRICES: '{"pro":{"monthly":70}}' }), 'pro', 'monthly'), 10_500_000);
   assert.deepEqual(productPlan('com.supperwise.app.solo.annual'), { plan: 'solo', billing: 'annual' });
   assert.equal(productPlan('com.supperwise.app.solo'), null);
+  assert.deepEqual(productPlan('com.supperwise.app.crew.winter'), { plan: 'winter', billing: 'season' });
+  assert.equal(productPlan('com.supperwise.app.crew.monthly'), null);
+  assert.equal(parsePlanPrices('{"winter":{"season":99}}').winter.season, 99);
   assert.equal(productPlan('com.supperwise.appx.solo.monthly'), null);
 });
 
@@ -281,4 +286,20 @@ test('the business\'s spend and plan are saved by business id, never by key', as
   assert.equal(saved[`biz:${a.companyId}`].spent, 2000);
   assert.equal(saved._plans[a.companyId].plan, 'pro');
   assert.ok(!JSON.stringify(saved).includes(a.key));                                        // keys are never written down
+});
+
+test('a Winter pass ends on May 1 after the winter, the same way the app works it out', () => {
+  assert.equal(seasonPassEnd(Date.UTC(2026, 9, 1, 12)), Date.UTC(2027, 4, 1));
+  assert.equal(seasonPassEnd(Date.UTC(2027, 0, 15, 12)), Date.UTC(2027, 4, 1));
+  assert.equal(seasonPassEnd(Date.UTC(2027, 2, 1)), Date.UTC(2027, 4, 1));       // 61 days left: this winter
+  assert.equal(seasonPassEnd(Date.UTC(2027, 2, 15, 12)), Date.UTC(2028, 4, 1));  // too late in the winter: through the next one
+  assert.equal(seasonPassEnd(Date.UTC(2027, 5, 10, 12)), Date.UTC(2028, 4, 1));  // bought in summer: next winter
+  const bought = NOW - 10 * DAY;
+  const pass = verifyAppleJws(makeJws(CHAIN, { productId: 'com.supperwise.app.crew.winter', type: 'Non-Renewing Subscription', expiresDate: undefined, purchaseDate: bought }), opts);
+  assert.equal(pass.ok, true);
+  assert.equal(pass.plan, 'winter');
+  assert.equal(pass.billing, 'season');
+  assert.equal(pass.expires, seasonPassEnd(bought));
+  const noDate = verifyAppleJws(makeJws(CHAIN, { productId: 'com.supperwise.app.crew.winter', expiresDate: undefined }), opts);
+  assert.equal(noDate.ok, false);
 });

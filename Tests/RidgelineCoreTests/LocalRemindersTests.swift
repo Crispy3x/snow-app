@@ -14,7 +14,7 @@ final class LocalRemindersTests: XCTestCase {
         var d = AppData()
         d.profile.remindersEnabled = true
         d.session = AppSession(role: .owner, startedAt: now)
-        d.subscription = Subscription(trialStart: nil, plan: .pro)
+        d.subscription = Subscription(trialStart: nil, plan: .crew)
         let c = Customer(name: "Smith")
         let s = Site(customerID: c.id, address: "12 Oak St", triggerInches: 2)
         d.customers = [c]
@@ -170,7 +170,7 @@ final class LocalRemindersTests: XCTestCase {
         XCTAssertEqual(r[0].fireDate, at(2027, 1, 27, 10))
         XCTAssertEqual(r[0].title, "Your free trial ends in 2 days")
         XCTAssertTrue(plan(d, now: at(2027, 1, 27, 11)).filter { $0.kind == .trial }.isEmpty, "time already passed")
-        d.subscription.plan = .max
+        d.subscription.plan = .crew
         XCTAssertTrue(plan(d).filter { $0.kind == .trial }.isEmpty, "a plan is picked")
     }
 

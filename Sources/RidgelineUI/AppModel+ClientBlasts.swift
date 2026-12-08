@@ -13,7 +13,7 @@ extension AppModel {
     /// Sends the blast. Tokens are saved first so every link maps back to a client; only emails that really went out
     /// are counted in the history. Returns what to tell the owner.
     func sendClientBlast(customerIDs: [UUID], subject: String, body: String, urgent: Bool) async -> String {
-        guard canUse(.clientBroadcasts) else { return "Email blasts are part of the Pro and Max plans." }
+        guard canUse(.clientBroadcasts) else { return "Email blasts are part of the Crew plan." }
         await syncBlastOptOuts()                // someone may have unsubscribed since the list was shown
         edit { $0.ensureBlastTokens(for: customerIDs, now: Date()) }
         let plan = ClientBlast.plan(data: data, customerIDs: customerIDs, subject: subject, body: body, urgent: urgent, now: Date())

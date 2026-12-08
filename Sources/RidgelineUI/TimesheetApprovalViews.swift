@@ -15,6 +15,8 @@ import PDFKit
 
 struct TimesheetApprovalView: View {
     @Environment(AppModel.self) private var model
+    /// After a downgrade from Crew: weeks stay to look at and export, without Approve or Send back (PlanGateViews.swift).
+    @Environment(\.planReadOnly) private var readOnly
     @State private var weekStart: Date?
     @State private var sendingBack: TimesheetWeekRow?
     @State private var problem: String?
@@ -160,6 +162,8 @@ struct TimesheetApprovalView: View {
                     personFiles[row.personKey] = model.timesheetFiles(rows: [row], weekStart: start, label: row.name)
                 }
             }
+        } else if readOnly {
+            Text("Approving is part of the Crew plan. The week and its shifts are kept.").font(.footnote).foregroundStyle(.secondary)
         } else if row.hasOpenShift {
             Label("Still on the clock. Clock them out or fix the shift first.", systemImage: "clock.badge.exclamationmark")
                 .font(.callout).foregroundStyle(.orange)

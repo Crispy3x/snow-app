@@ -121,15 +121,18 @@ public final class AppModel {
         if data.portalLinks.count != before { save() }
         lastPortalRouteSignature = portalRouteSignature()   // what is on the route at launch is not a change
         #if canImport(StoreKit)
-        purchases.onEntitlement = { [weak self] tier in
-            guard let self, self.data.subscription.plan != tier else { return }
+        purchases.onEntitlement = { [weak self] tier, passEnds in
+            guard let self, self.data.subscription.plan != tier || self.data.subscription.seasonPassEnds != passEnds else { return }
             self.data.subscription.plan = tier
+            self.data.subscription.seasonPassEnds = passEnds
             self.save()
         }
         #endif
-        // The 14-day free trial starts on first launch, with every feature unlocked.
-        if data.subscription.trialStart == nil && data.subscription.plan == nil {
-            data.subscription = .startTrial(at: Date())
+        // The 14-day free trial starts on first launch, with every feature unlocked. A device that had a plan before it ever
+        // had a trial counts the trial as used, so a lapsed plan goes to Free rather than to a new trial.
+        if data.subscription.trialStart == nil {
+            let paidBefore = data.subscription.plan != nil || data.subscription.seasonPassEnds != nil
+            data.subscription.trialStart = paidBefore ? Date(timeIntervalSince1970: 0) : Date()
             save()
         }
         auditBaseline = AuditSnapshot(data)                  // what was saved before this launch is not a change
@@ -165,7 +168,10 @@ public final class AppModel {
         case AccountError.missingIdentifier: return "Apple did not return an account identifier."
         case AccountError.differentAccount: return "A different Apple account is already set up here. Delete the account and data first to switch."
         case TeamError.emptyName: return "Enter a name first."
-        case TeamError.limitReached(let limit): return "Your plan allows up to \(limit) employees. Switch someone off, or move up to the Max plan."
+        case TeamError.limitReached(let limit):
+            return limit == 0 ? "The Free plan is for the owner on their own. Everyone you have stays; Solo or Crew lets you switch people on and add more."
+                : "Your plan allows \(limit) team member\(limit == 1 ? "" : "s"). Everyone you have stays; switch someone off, or move up to Crew for no limit."
+        case let e as PlanLimitError: return e.message
         case TeamError.notFound: return "That person no longer exists."
         case LoginError.invalidEmail: return "Enter a valid email address."
         case LoginError.invalidUsername: return "Usernames use 3 to 32 letters, numbers, dots, dashes or underscores."
@@ -206,7 +212,10 @@ public final class AppModel {
     }
 
     public var subscriptionState: SubscriptionState { data.subscription.state(now: Date()) }
-    public func canUse(_ feature: Feature) -> Bool { data.subscription.canUse(feature, now: Date()) }
+    /// Whether the plan has the feature on this phone (PlanAccess.swift: team phones are never locked by the plan).
+    public func canUse(_ feature: Feature) -> Bool { data.planAllows(feature, now: Date()) }
+    /// Why one more client, property, saved route or team member cannot be added now; nil when it can.
+    public func planBlocks(_ kind: PlanLimitKind, count: Int = 1) -> PlanLimitError? { data.planBlocksAdding(kind, count: count, now: Date()) }
 
     public func customerName(for site: Site) -> String {
         data.customers.first { $0.id == site.customerID }?.name ?? "Unknown customer"

@@ -78,7 +78,7 @@ public struct FeedbackContext: Codable, Equatable, Sendable {
         switch state {
         case .active(let tier): return tier.displayName
         case .trial(let days): return "Free trial, \(days) day\(days == 1 ? "" : "s") left"
-        case .expired: return "Trial ended"
+        case .free: return "Free plan"
         }
     }
 }

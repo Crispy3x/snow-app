@@ -355,6 +355,8 @@ private struct SubPayTermsInputError: Error { let message: String }
 /// Every subcontractor with what is owed to them.
 struct SubPayListView: View {
     @Environment(AppModel.self) private var model
+    /// After a downgrade from Crew: statements stay to look at and export, without Mark as paid (PlanGateViews.swift).
+    @Environment(\.planReadOnly) private var readOnly
 
     var body: some View {
         AppPage(title: "Subcontractor pay", icon: "dollarsign.circle.fill") {
@@ -364,7 +366,7 @@ struct SubPayListView: View {
             }
             ForEach(subs) { m in
                 let s = model.data.subStatement(memberID: m.id)
-                NavigationLink { SubPayStatementView(memberID: m.id).environment(\.embeddedInStack, true).circleBack().pageBackground() } label: {
+                NavigationLink { SubPayStatementView(memberID: m.id).environment(\.planReadOnly, readOnly).environment(\.embeddedInStack, true).circleBack().pageBackground() } label: {
                     Card(padding: 14) {
                         HStack(spacing: 14) {
                             AvatarView(name: m.company ?? m.name, size: 46)
@@ -410,6 +412,7 @@ enum SubPayPeriod: String, CaseIterable, Hashable {
 /// One sub's statement for the office: per storm and per period, Mark as paid, CSV and PDF.
 struct SubPayStatementView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.planReadOnly) private var readOnly
     let memberID: UUID
     @State private var period: SubPayPeriod = .all
     @State private var paying = false
@@ -425,7 +428,7 @@ struct SubPayStatementView: View {
             PillChoice(options: SubPayPeriod.allCases.map { ($0, $0.title, String?.none) }, selection: $period)
             if let s = statement {
                 SubStatementBody(statement: s)
-                if model.data.canManageSubPay {
+                if model.data.canManageSubPay && !readOnly {
                     PrimaryActionButton(title: "Mark as paid", icon: "checkmark.circle") { paying = true }
                     SecondaryActionButton(title: "How they are paid", icon: "slider.horizontal.3") { editingTerms = true }
                 }

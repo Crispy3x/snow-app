@@ -274,13 +274,15 @@ struct ReportsView: View {
         Card(padding: 12) {
             VStack(spacing: 12) {
                 NavigationLink {
-                    OpsStormReportsView().environment(\.embeddedInStack, true).circleBack().pageBackground()
+                    PlanGatedPage(feature: .opsReports, title: "Storm reports", icon: "cloud.snow.fill") { OpsStormReportsView() }
+                        .environment(\.embeddedInStack, true).circleBack().pageBackground()
                 } label: {
                     CardLinkRow(icon: "cloud.snow.fill", tint: .blue, title: "Storm reports", detail: "Visits, hours, salt, revenue, sub cost and margin per storm")
                 }
                 RowDivider()
                 NavigationLink {
-                    OpsPropertyReportsList().environment(\.embeddedInStack, true).circleBack().pageBackground()
+                    PlanGatedPage(feature: .opsReports, title: "Property reports", icon: "house.fill") { OpsPropertyReportsList() }
+                        .environment(\.embeddedInStack, true).circleBack().pageBackground()
                 } label: {
                     CardLinkRow(icon: "house.fill", tint: .indigo, title: "Property reports", detail: "Season history, salt, billed and collected")
                 }

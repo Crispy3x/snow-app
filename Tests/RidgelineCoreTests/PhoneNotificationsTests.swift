@@ -29,7 +29,7 @@ final class PhoneNotificationsTests: XCTestCase {
         var d = AppData()
         d.profile.remindersEnabled = true
         d.session = AppSession(role: .owner, startedAt: now)
-        d.subscription = Subscription(trialStart: nil, plan: .pro)
+        d.subscription = Subscription(trialStart: nil, plan: .crew)
         let pat = Customer(name: "Pat Miller")
         let clinic = Customer(name: "Lakeside Clinic")
         let lead = Customer(name: "Maybe Later", isLead: true)

@@ -64,7 +64,9 @@ export function supportSections(email) {
       ? [`Email ${contact} and say what you were doing and what you saw. We read every message.`]
       : ['Use the App Support link on the Ridgeline Ops page in the App Store.']],
     ['Cancel or change a plan', ['Plans are bought with your Apple ID, so Apple handles them. On your iPhone open Settings, tap your name, then Subscriptions, and choose Ridgeline Ops.',
-      'A plan stays active until the end of the period you paid for. Deleting the app does not cancel it.']],
+      'A plan stays active until the end of the period you paid for. Deleting the app does not cancel it.',
+      'Without a plan the business is on Free: nothing is deleted, and records past Free\'s limits stay.',
+      'The Winter pass is one payment for Crew through the date shown in the app (April 30 after the winter). It does not renew and there is nothing to cancel.']],
     ['Restore a plan you already bought', ['In the app open Menu, Subscription, then tap Restore purchases. Use the same Apple ID you bought the plan with.']],
     ['Delete your account and data', ['In the app open Menu, Settings, Profile and sign-in, then tap Delete my account and data. This removes everything the app saved on that device, including your saved server token and your business key.',
       'Deleting does not cancel a plan: cancel it first in Settings on your iPhone.',

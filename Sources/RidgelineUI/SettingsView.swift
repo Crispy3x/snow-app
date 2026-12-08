@@ -44,12 +44,13 @@ struct SettingsView: View {
                 TeamSyncCard()        // TeamSyncViews.swift: hidden when team sync is off
                 RemindersSettingsCard()
                 tippingAndBusiness
-                EmbedSettingsCard()   // EmbedSettingsCard.swift: only for someone who may change settings
+                // Plan features (phase 9, PlanConfig.swift): a locked one shows one row that opens its upsell card.
+                PlanGate(feature: .clientPages) { EmbedSettingsCard() }   // EmbedSettingsCard.swift: only for someone who may change settings
                 ReviewSettingsCard()
                 ServicePricesCard()   // QuickInvoiceViews.swift
-                StripeSettingsCard()  // AgreementViews.swift: card payments with Stripe, owner only
-                QuickBooksSettingsCard()   // QuickBooksViews.swift: QuickBooks Online sync, owner only
-                CustomerNoticeSettingsCard()   // CustomerNoticeViews.swift: automatic emails and photos on client pages, owner only
+                PlanGate(feature: .cardPayments) { StripeSettingsCard() }  // AgreementViews.swift: card payments with Stripe, owner only
+                PlanGate(feature: .quickBooks) { QuickBooksSettingsCard() }   // QuickBooksViews.swift: QuickBooks Online sync, owner only
+                PlanGate(feature: .automaticEmails) { CustomerNoticeSettingsCard() }   // CustomerNoticeViews.swift: automatic emails and photos on client pages, owner only
                 yardAndInvoices
                 drivingAndServer
                 costsAndFees
@@ -387,9 +388,9 @@ struct SettingsView: View {
         }
         CardGroup(title: "Plan", footer: "Pick or change your plan under Subscription and plan, at the top of Settings.") {
             switch model.subscriptionState {
-            case .trial(let days): Text("Free trial, \(days) day\(days == 1 ? "" : "s") left. All features unlocked.")
+            case .trial(let days): Text("Free trial, \(days) day\(days == 1 ? "" : "s") left. Everything in Crew is unlocked.")
             case .active(let tier): Text("Plan: \(tier.displayName)")
-            case .expired: Text("Your free trial ended. Pick a plan to keep every feature.")
+            case .free: Text("Free plan. Solo and Crew unlock more; nothing you entered is ever deleted.")
             }
         }
         }

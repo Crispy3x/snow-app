@@ -14,6 +14,14 @@ struct TeamView: View {
     private var invited: [TeamMember] { model.data.team.filter { $0.status == .invited } }
     private var planName: String { model.data.seatPlan.displayName }
 
+    /// "2 of 1 team member on your Solo plan." Subcontractors count; the owner does not (PlanAccess.swift).
+    private var seatLine: String {
+        let usage = model.data.planUsageText(.seat, now: Date())
+        guard model.data.isOwnerSession else { return "\(usage). Employees never pay." }
+        let unlimited = model.data.planLimit(.seat, now: Date()) == nil
+        return "\(usage)\(unlimited ? ", no limit" : "") on your \(planName) plan, subcontractors included. Employees never pay: you pay for the plan."
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
@@ -25,14 +33,25 @@ struct TeamView: View {
                     }
                     .buttonStyle(.plain)
                     if model.data.allows(.timesheetApproval) {
-                        NavigationLink { TimesheetApprovalView().environment(\.embeddedInStack, true).circleBack().pageBackground() } label: {
+                        NavigationLink {
+                            // Crew plan; after a downgrade the weeks stay, read-only (PlanGateViews.swift).
+                            PlanGatedPage(feature: .timesheetApproval, title: "Approve timesheets", icon: "checkmark.rectangle.stack.fill", allowReadOnly: true) {
+                                TimesheetApprovalView()
+                            }
+                            .environment(\.embeddedInStack, true).circleBack().pageBackground()
+                        } label: {
                             TeamRowCard(icon: "checkmark.rectangle.stack", tint: .orange, title: "Approve timesheets",
                                         badge: model.data.timesheetWeeks.filter { $0.status == .submitted }.count, chevron: "chevron.right")
                         }
                         .buttonStyle(.plain)
                     }
                     if model.data.allows(.subPayStatements) && !model.data.subcontractors.isEmpty {
-                        NavigationLink { SubPayListView().environment(\.embeddedInStack, true).circleBack().pageBackground() } label: {
+                        NavigationLink {
+                            PlanGatedPage(feature: .subcontractors, title: "Subcontractor pay", icon: "dollarsign.circle.fill", allowReadOnly: true) {
+                                SubPayListView()
+                            }
+                            .environment(\.embeddedInStack, true).circleBack().pageBackground()
+                        } label: {
                             TeamRowCard(icon: "dollarsign.circle", tint: .indigo, title: "Subcontractor pay", badge: 0, chevron: "chevron.right")
                         }
                         .buttonStyle(.plain)
@@ -83,7 +102,7 @@ struct TeamView: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    Text("\(model.data.employeeCount) of \(model.data.employeeLimit) employees on your \(planName) plan. Employees never pay: you pay for the plan.")
+                    Text(seatLine)
                         .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
                 }
                 .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 20)
@@ -140,14 +159,11 @@ struct AddMemberSheet: View {
     @State private var created: (name: String, username: String, password: String)?
     /// True while their own-phone login is being made in the cloud (team sync on).
     @State private var cloudBusy = false
+    /// The Subcontractor role was tapped on a plan without it (phase 9).
+    @State private var subUpsell = false
 
     /// What is wrong with the optional phone, email or pay on the first step, if anything.
     private var personProblem: String? {
-        // Said on the first step, not after the name, role, username and password have all been typed.
-        if model.data.employeeCount >= model.data.employeeLimit {
-            return "Your plan allows up to \(model.data.employeeLimit) employees. "
-                + (model.data.seatPlan == .max ? "Switch someone off before adding another." : "Switch someone off, or move up to a bigger plan, before adding another.")
-        }
         if let p = ContactValidation.phoneProblem(phone) { return p }
         if let p = ContactValidation.emailProblem(email) { return p }
         if TeamRules.hourlyRate(typed: rate) == .invalid { return "Hourly pay must be a plain amount up to $1,000, like 20 or 22.50. Or leave it empty." }
@@ -163,7 +179,10 @@ struct AddMemberSheet: View {
     }
 
     var body: some View {
-        if let created { createdPage(created) } else {
+        if let created { createdPage(created) } else if let blocked = model.planBlocks(.seat) {
+            // The plan's team is full: said before anything is typed. Nobody already on the team is affected.
+            PlanLimitSheet(error: blocked, title: "Add Team Member") { dismiss() }
+        } else {
             WizardScaffold(title: "Add Team Member", steps: ["Person", "Role", "Sign-in"], step: $step, canAdvance: canAdvance, onClose: { dismiss() }, onFinish: save) {
                 switch step {
                 case 0:
@@ -177,10 +196,14 @@ struct AddMemberSheet: View {
                 case 1:
                     SectionLabel(text: "Their role")
                     ForEach(TeamRole.allCases, id: \.self) { r in
-                        Button { role = r } label: {
+                        let locked = r == .subcontractor && !model.canUse(.subcontractors)
+                        Button { if locked { subUpsell = true } else { role = r } } label: {
                             HStack(spacing: 14) {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(r.title).font(.title3.weight(.semibold)).foregroundStyle(.primary)
+                                    HStack(spacing: 8) {
+                                        Text(r.title).font(.title3.weight(.semibold)).foregroundStyle(.primary)
+                                        if locked { PlanLockPill(tier: Entitlements.requiredTier(for: .subcontractors)) }
+                                    }
                                     Text(r.summary).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.leading)
                                 }
                                 Spacer()
@@ -223,6 +246,7 @@ struct AddMemberSheet: View {
                     if let problem { Label(problem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange) }
                 }
             }
+            .sheet(isPresented: $subUpsell) { PlanUpsellSheet(feature: .subcontractors) }
         }
     }
 
@@ -389,7 +413,7 @@ struct MemberDetailView: View {
 
     private var member: TeamMember? { model.data.team.first { $0.id == memberID } }
     private var canEdit: Bool { model.data.can(.manageTeam) }
-    /// Choosing individual permissions is part of the Max plan. The free trial has everything.
+    /// Choosing individual permissions is part of the Crew plan. The free trial has everything.
     private var canCustomize: Bool { canEdit && model.canUse(.rolesAndReports) }
 
     var body: some View {
@@ -401,6 +425,10 @@ struct MemberDetailView: View {
                     if !m.email.isEmpty { RowDivider(); FactRow(label: "Email", value: m.email) }
                     RowDivider()
                     PillMenu(label: "Role", options: TeamRole.allCases.map { ($0, $0.title) }, selection: Binding(get: { m.role }, set: { new in
+                        if new == .subcontractor && new != m.role && !model.canUse(.subcontractors) {
+                            message = "Subcontractors are part of the Crew plan. See Subscription to upgrade; nobody's role was changed."
+                            return
+                        }
                         message = model.edit { try $0.setRole(new, forMember: m.id) }
                     }))
                     .disabled(!canEdit)
@@ -422,7 +450,7 @@ struct MemberDetailView: View {
                 }
                 CardGroup(title: "What they can see and do",
                           footer: m.role == .subcontractor ? "A subcontractor can only log visits and use the time clock, whatever else is chosen."
-                            : ((canEdit && !canCustomize) ? "Choosing permissions one by one is part of the Max plan. Roles above work on every plan." : nil)) {
+                            : ((canEdit && !canCustomize) ? "Choosing permissions one by one is part of the Crew plan. Roles above work on every plan." : nil)) {
                     ForEach(Array(Permission.allCases.filter { m.role.allowedPermissions.contains($0) }.enumerated()), id: \.offset) { i, p in
                         if i > 0 { RowDivider() }
                         Toggle(p.title, isOn: Binding(get: { m.permissions.contains(p) }, set: { on in
@@ -582,7 +610,7 @@ struct RevenueView: View {
                         if model.data.isOwnerSession {
                             Divider().padding(.leading, 70)
                             NavigationLink { SubscriptionView().environment(\.embeddedInStack, true).circleBack() } label: {
-                                MoreRow(icon: "creditcard.fill", tint: .purple, title: "Subscription", subtitle: "Solo, Pro and Max, \(Pricing.trialDays) days free", badge: 0)
+                                MoreRow(icon: "creditcard.fill", tint: .purple, title: "Subscription", subtitle: "Free, Solo, Crew and the Winter pass", badge: 0)
                             }
                         }
                     }

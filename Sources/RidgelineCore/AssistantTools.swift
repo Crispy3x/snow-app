@@ -254,10 +254,14 @@ public enum AssistantTools {
         guard !data.customers.contains(where: { $0.name.lowercased() == name.lowercased() }) else { return .error("\(name) is already a client.") }
         let email = (input["email"]?.string ?? "").trimmingCharacters(in: .whitespaces)
         guard email.isEmpty || ContactValidation.isValidEmail(email) else { return .error("That email address does not look right.") }
-        let c = Customer(name: String(name.prefix(80)), phone: String((input["phone"]?.string ?? "").prefix(40)), email: email,
-                         isLead: input["is_lead"]?.bool ?? false)
-        data.customers.append(c)
+        let isLead = input["is_lead"]?.bool ?? false
         let address = (input["address"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        // The plan's client and property limits (PlanAccess.swift). A lead does not count as a client.
+        if !isLead, let blocked = data.planBlocksAdding(.client, now: now) { return .error(blocked.message) }
+        if !address.isEmpty, let blocked = data.planBlocksAdding(.property, now: now) { return .error(blocked.message) }
+        let c = Customer(name: String(name.prefix(80)), phone: String((input["phone"]?.string ?? "").prefix(40)), email: email,
+                         isLead: isLead)
+        data.customers.append(c)
         if !address.isEmpty {
             data.sites.append(Site(customerID: c.id, address: String(address.prefix(200)), priority: 3, triggerInches: data.profile.defaultTriggerInches))
             data.ensurePortalLinks(now: now)

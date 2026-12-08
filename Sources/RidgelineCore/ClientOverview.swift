@@ -290,6 +290,7 @@ extension AppData {
         guard customers.contains(where: { $0.id == customerID }) else { throw OperationError.notFound }
         let clean = String(address.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
         guard !clean.isEmpty else { throw ClientProfileError.emptyAddress }
+        if let blocked = planBlocksAdding(.property, now: now) { throw blocked }     // PlanAccess.swift
         let wanted = Self.normalizedAddress(clean)
         guard !sites.contains(where: { $0.customerID == customerID && Self.normalizedAddress($0.address) == wanted }) else {
             throw ClientProfileError.duplicateAddress

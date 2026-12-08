@@ -31,14 +31,35 @@ const SAFE_PRICE = [10, 50];
 export const BUNDLE_ID = 'com.supperwise.app';
 
 /**
- * What each plan costs, in US dollars, as the app sells it (Sources/RidgelineCore/Pricing.swift). A yearly plan counts as a
- * twelfth of its price per month. AI_PLAN_PRICES (JSON in the same shape) overrides it if App Store prices change.
+ * What each plan costs, in US dollars: the placeholder prices in the app's Sources/RidgelineCore/PlanConfig.swift. A yearly
+ * plan counts as a twelfth of its price per month and the Winter pass as a sixth (one winter). AI_PLAN_PRICES (JSON in the
+ * same shape) overrides it when the App Store prices are set.
+ * Product ids keep their first names: "solo" is Solo, "pro" is sold as Crew, "max" is the old Max kept for its subscribers
+ * (still at its old price until changed in App Store Connect), "winter" is the Winter pass (com.supperwise.app.crew.winter).
  */
 export const PLAN_PRICES = {
-  solo: { monthly: 29.99, annual: 299.99 },
-  pro: { monthly: 64.99, annual: 649.99 },
+  solo: { monthly: 14.99, annual: 149.99 },
+  pro: { monthly: 39, annual: 390 },
   max: { monthly: 149.99, annual: 1499.99 },
+  winter: { season: 129.99 },
 };
+
+/** Months a price covers, by billing. */
+const BILLING_MONTHS = { monthly: 1, annual: 12, season: 6 };
+
+/**
+ * When a Winter pass bought at `purchasedMs` ends: the first May 1, 00:00 UTC, at least 60 days after the purchase.
+ * Must match PlanConfig.seasonPassEnd(startingAt:) in the app.
+ */
+export function seasonPassEnd(purchasedMs) {
+  const earliest = purchasedMs + 60 * 86_400_000;
+  const year = new Date(purchasedMs).getUTCFullYear();
+  for (let y = year; y <= year + 2; y += 1) {
+    const end = Date.UTC(y, 4, 1);
+    if (end >= earliest) return end;
+  }
+  return earliest;
+}
 
 /**
  * Apple Root CA - G3 (https://www.apple.com/certificateauthority/), the root every App Store transaction is signed under.
@@ -66,20 +87,26 @@ const OID_APPLE_RECEIPT_SIGNER = Buffer.from('060a2a864886f76364060b01', 'hex');
 const OID_APPLE_WWDR_INTERMEDIATE = Buffer.from('060a2a864886f76364060201', 'hex');
 const MAX_JWS_LENGTH = 12_000;
 
-/** Which plan a product id unlocks: com.supperwise.app.<solo|pro|max>.<monthly|annual>. Null for anything else. */
+/**
+ * Which plan a product id unlocks: com.supperwise.app.<solo|pro|max>.<monthly|annual>, or the Winter pass
+ * com.supperwise.app.crew.winter (plan "winter", billing "season"). Null for anything else.
+ */
 export function productPlan(productId, bundleId = BUNDLE_ID) {
-  const m = typeof productId === 'string' && productId.startsWith(`${bundleId}.`) ? productId.slice(bundleId.length + 1).match(/^(solo|pro|max)\.(monthly|annual)$/) : null;
+  if (typeof productId !== 'string' || !productId.startsWith(`${bundleId}.`)) return null;
+  const rest = productId.slice(bundleId.length + 1);
+  if (rest === 'crew.winter') return { plan: 'winter', billing: 'season' };
+  const m = rest.match(/^(solo|pro|max)\.(monthly|annual)$/);
   return m ? { plan: m[1], billing: m[2] } : null;
 }
 
-/** AI_PLAN_PRICES: { "pro": { "monthly": 64.99, "annual": 649.99 }, ... } over the built-in table. Bad entries are ignored. */
+/** AI_PLAN_PRICES: { "pro": { "monthly": 39, "annual": 390 }, "winter": { "season": 129.99 } } over the built-in table. Bad entries are ignored. */
 export function parsePlanPrices(text) {
   const out = JSON.parse(JSON.stringify(PLAN_PRICES));
   if (!text) return out;
   let o; try { o = JSON.parse(text); } catch { return out; }
   if (!o || typeof o !== 'object') return out;
   for (const plan of Object.keys(out)) {
-    for (const billing of ['monthly', 'annual']) {
+    for (const billing of Object.keys(out[plan])) {
       const v = Number(o[plan]?.[billing]);
       if (Number.isFinite(v) && v > 0) out[plan][billing] = v;
     }
@@ -90,10 +117,11 @@ export function parsePlanPrices(text) {
 /** A plan's AI allowance per month, in micro-dollars: AI_BUDGET_PERCENT of what the plan costs per month (a yearly price / 12). */
 export function planBudgetMicros(config, plan, billing) {
   const price = (config.planPrices || PLAN_PRICES)[plan]?.[billing];
-  if (!price) return 0;
+  const months = BILLING_MONTHS[billing];
+  if (!price || !months) return 0;
   const cents = Math.round(price * 100);
   // cents x 10,000 micro-dollars x percent / 100 / months, in whole numbers so rounding never lets it slip over.
-  return Math.floor((cents * 100 * config.budgetPercent) / (billing === 'annual' ? 12 : 1));
+  return Math.floor((cents * 100 * config.budgetPercent) / months);
 }
 
 const b64url = (s) => Buffer.from(s, 'base64url');
@@ -137,7 +165,8 @@ export function verifyAppleJws(jws, { roots, now = Date.now(), bundleId = BUNDLE
   const plan = productPlan(payload.productId, bundleId);
   if (!plan) return no('not a plan');
   if (payload.revocationDate) return no('refunded or revoked');
-  const expires = Number(payload.expiresDate);
+  // A Winter pass is a non-renewing subscription: Apple gives no end date, so it ends as the app says (seasonPassEnd).
+  const expires = plan.billing === 'season' ? seasonPassEnd(Number(payload.purchaseDate)) : Number(payload.expiresDate);
   if (!Number.isFinite(expires) || expires <= now) return no('expired');
   return { ok: true, ...plan, expires, environment: payload.environment, originalTransactionId: String(payload.originalTransactionId || payload.transactionId || '') };
 }

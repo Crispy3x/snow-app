@@ -109,6 +109,8 @@ struct ToolsView: View {
     @State private var upgrade = false
     @State private var blastAudience: BlastAudience?
     @State private var showBlastUpgrade = false
+    /// A locked tool that was tapped: its upsell card (phase 9).
+    @State private var lockedFeature: Feature?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -121,6 +123,7 @@ struct ToolsView: View {
         .sheet(isPresented: $showSeasonLinks) { SeasonLinksSheet() }
         .sheet(item: $blastAudience) { ClientBlastSheet(customerIDs: $0.ids, audienceName: "All clients") }   // ClientBlastViews.swift
         .sheet(isPresented: $showBlastUpgrade) { BlastUpgradeSheet() }
+        .sheet(item: $lockedFeature, onDismiss: { FeedbackCenter.shared.record(.paywallDismissed) }) { PlanUpsellSheet(feature: $0) }
         .onChange(of: pendingTool, initial: true) {
             guard let tool = pendingTool else { return }
             pendingTool = nil
@@ -222,8 +225,8 @@ struct ToolsView: View {
     private func open(_ tool: ToolInfo, locked: Bool) {
         if locked {
             FeedbackCenter.shared.record(.lockedFeatureTapped(tool.id.rawValue))   // FeedbackViews.swift
-            // Email blasts have their own short explainer of the plans that include them; the rest open the plans.
-            if tool.id == .emailBlast { showBlastUpgrade = true } else { upgrade = true }
+            // A short card on what the feature does and which plan has it (PlanGateViews.swift), with the plans one tap on.
+            if let f = tool.feature { lockedFeature = f } else { upgrade = true }
             return
         }
         switch tool.id {

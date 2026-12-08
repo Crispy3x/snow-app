@@ -43,7 +43,8 @@ public struct BusinessProfile: Equatable, Codable, Sendable {
     public var venmoLink: String?
     public var paypalLink: String?
     public var cashAppLink: String?
-    /// The plan the owner picked at sign-up. It sets how many employees they can add. Nil until they choose.
+    /// The plan the owner looked at during sign-up (the paywall opens on it). The trial unlocks everything whatever is picked,
+    /// and only an App Store purchase sets the plan. Nil until they choose.
     public var chosenPlan: PlanTier?
     /// "dark", "light" or "system". Nil means dark, the app's default look.
     public var appearance: String?
@@ -123,7 +124,7 @@ public struct OnboardingAnswers: Equatable, Sendable {
     public var triggerInches: Double = 2
     public var homeBase: Coordinate?
     public var crewCount = 1
-    public var plan: PlanTier = .pro
+    public var plan: PlanTier = .crew
     public var netDays = 14
     public var paymentInstructions = ""
     public var payLink = ""

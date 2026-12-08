@@ -205,42 +205,7 @@ struct BlastHistoryCard: View {
 
 /// Shown on Solo instead of the email sheet: what blasts are and the plans that have them.
 struct BlastUpgradeSheet: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                HStack {
-                    Text("Email clients").font(.title3.weight(.medium))
-                    Spacer()
-                    CircleButton(icon: "xmark", label: "Close") { dismiss() }
-                }
-                .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
-                AppPage(clearTabBar: false) {
-                    Card {
-                        VStack(alignment: .leading, spacing: 12) {
-                            IconTile(icon: "envelope.badge.fill", tint: .indigo, size: 54)
-                            Text("Email blasts are part of Pro and Max").font(.title2.bold())
-                            Text("Email every client, a filtered list or the ones you pick, with their name and address filled in. Only clients who agreed to email get it, and each one can unsubscribe with one tap.")
-                                .font(.callout).foregroundStyle(.secondary)
-                        }
-                    }
-                    if model.data.isOwnerSession {
-                        NavigationLink { SubscriptionView().environment(\.embeddedInStack, true).circleBack() } label: {
-                            Text("See plans").font(.title3.weight(.semibold)).foregroundStyle(.white)
-                                .frame(maxWidth: .infinity).padding(.vertical, 16)
-                                .background(Theme.accent(model.data.profile.accentColor), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        Text("Ask the business owner to move to Pro or Max.").font(.callout).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .background(Look.sheet.ignoresSafeArea())
-            .hideNavBar()
-        }
-    }
+    var body: some View { PlanUpsellSheet(feature: .clientBroadcasts, title: "Email clients") }   // PlanGateViews.swift
 }
 extension ScreenshotMode {
     /// Emails and consent on the sample clients, the way a real list looks: most agreed to email, one only to texts,

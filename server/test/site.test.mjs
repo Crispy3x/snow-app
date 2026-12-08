@@ -50,7 +50,7 @@ test('only the listed images are served; other methods and paths are refused', a
   assert.equal((await fetch(`${s.base}/privacy`)).status, 200);          // legal pages still come from portal.mjs
 });
 
-test('the pricing page lists Solo, Pro, Max and a Fleet quote', async (t) => {
+test('the pricing page lists Free, Solo, Crew and the Winter pass, and no quote or web billing', async (t) => {
   const { createSite: make } = await import('../site.mjs');
   const http = await import('node:http');
   const site = make({ supportEmail: 'help@ridgelineops.app' });
@@ -60,14 +60,16 @@ test('the pricing page lists Solo, Pro, Max and a Fleet quote', async (t) => {
   const res = await fetch(`http://127.0.0.1:${server.address().port}/pricing`);
   assert.equal(res.status, 200);
   const html = await res.text();
-  for (const s of ['$29.99', '$64.99', '$149.99', '$299.99', '$649.99', '$1,499.99', 'Request a quote', 'mailto:help@ridgelineops.app', 'aria-current="page"']) {
+  for (const s of ['$14.99', '$39.00', '$149.99', '$390.00', '$129.99', 'Winter pass', 'does not renew', 'aria-current="page"']) {
     assert.ok(html.includes(s), s);
   }
+  for (const s of ['Fleet', 'Request a quote', 'mailto:help@ridgelineops.app', 'billed on the web']) assert.ok(!html.includes(s), s);
   assert.ok(!/<script(?![^>]*src=)/.test(html), 'no inline scripts');
   assert.ok(site.matches('/pricing/'));
-  // Email blasts are Pro and up (Feature.clientBroadcasts in the app), so they are on Pro's list and not Solo's.
+  // Email blasts are Crew (Feature.clientBroadcasts in the app's PlanConfig), so they are on Crew's list and not Solo's.
   const { PLANS } = await import('../site.mjs');
-  assert.ok(PLANS.find((p) => p.id === 'pro').items.includes('Email blasts to your client lists'));
+  assert.deepEqual(PLANS.map((p) => p.id), ['free', 'solo', 'crew']);
+  assert.ok(PLANS.find((p) => p.id === 'crew').items.some((i) => /email blasts to your client lists/i.test(i)));
   assert.ok(!PLANS.find((p) => p.id === 'solo').items.some((i) => /blast/i.test(i)));
-  assert.ok(html.includes('Email blasts to your client lists'));
+  assert.ok(html.includes('email blasts to your client lists'));
 });

@@ -198,30 +198,30 @@ final class EntitlementAndStoreTests: XCTestCase {
         let sub = Subscription.startTrial(at: t0)
         XCTAssertEqual(sub.state(now: t0), .trial(daysLeft: 14))
         XCTAssertEqual(sub.state(now: t0 + 13.5 * day), .trial(daysLeft: 1))
-        XCTAssertTrue(sub.canUse(.routeOptimizer, now: t0 + 5 * day))
+        for f in Feature.allCases { XCTAssertTrue(sub.canUse(f, now: t0 + 5 * day), f.rawValue) }
     }
 
-    func testTrialExpiresAfterFourteenDays() {
+    func testTrialEndsOnTheFreePlanAfterFourteenDays() {
         let sub = Subscription.startTrial(at: t0)
-        XCTAssertEqual(sub.state(now: t0 + 14 * day), .expired)
-        XCTAssertFalse(sub.canUse(.crm, now: t0 + 20 * day))
+        XCTAssertEqual(sub.state(now: t0 + 14 * day), .free)
+        XCTAssertTrue(sub.canUse(.proofOfService, now: t0 + 20 * day))     // Free still runs a route with proof of service
+        XCTAssertFalse(sub.canUse(.stormDispatch, now: t0 + 20 * day))
     }
 
-    func testProAndMaxGating() {
-        let pro = Subscription(plan: .pro)
-        XCTAssertTrue(pro.canUse(.snowBilling, now: t0))
-        XCTAssertTrue(pro.canUse(.routeOptimizer, now: t0))            // route planning is in every plan, as the plan screen says
-        XCTAssertFalse(pro.canUse(.rolesAndReports, now: t0))          // custom permissions are what Max adds
-        XCTAssertFalse(pro.canUse(.stormAutomation, now: t0))
-        XCTAssertTrue(pro.canUse(.clientBroadcasts, now: t0))          // email blasts are what Pro adds over Solo
-        XCTAssertFalse(Subscription(plan: .solo).canUse(.clientBroadcasts, now: t0))
+    func testSoloAndCrewGating() {
+        let solo = Subscription(plan: .solo)
+        XCTAssertTrue(solo.canUse(.routePlanner, now: t0))
+        XCTAssertTrue(solo.canUse(.quickBooks, now: t0))
+        XCTAssertFalse(solo.canUse(.rolesAndReports, now: t0))
+        XCTAssertFalse(solo.canUse(.clientBroadcasts, now: t0))
         XCTAssertTrue(Subscription.startTrial(at: t0).canUse(.clientBroadcasts, now: t0 + day))
-        let max = Subscription(plan: .max)
-        for f in Feature.allCases { XCTAssertTrue(max.canUse(f, now: t0)) }
+        let crew = Subscription(plan: .crew)
+        for f in Feature.allCases { XCTAssertTrue(crew.canUse(f, now: t0)) }
     }
 
-    func testNoSubscriptionIsExpired() {
-        XCTAssertEqual(Subscription().state(now: t0), .expired)
+    func testANeverStartedSubscriptionIsTheStartOfATrial() {
+        // The app starts the trial on first launch; a brand-new data file before that is not locked.
+        XCTAssertEqual(Subscription().state(now: t0), .trial(daysLeft: 14))
     }
 
     func testFileStoreRoundTripAndMissingFile() throws {

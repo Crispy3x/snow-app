@@ -105,7 +105,8 @@ extension AppModel {
     /// Every few hours while the owner's app is open, when QuickBooks is connected and automatic sync is on.
     func autoSyncQuickBooks() async {
         let q = data.quickBooks
-        guard data.isOwnerSession, q.connected, q.autoSync,
+        // QuickBooks sync is part of Solo and Crew (phase 9). On Free it pauses; the connection and links stay for an upgrade.
+        guard data.isOwnerSession, q.connected, q.autoSync, canUse(.quickBooks),
               q.lastSyncAt.map({ Date().timeIntervalSince($0) > QBOSync.autoInterval }) ?? true else { return }
         _ = await syncQuickBooks()
     }

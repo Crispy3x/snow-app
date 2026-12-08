@@ -258,6 +258,7 @@ extension AppData {
     public mutating func addSavedRoute(name: String, siteIDs: [UUID], serviceFilter: RouteServiceFilter = .any, crewMemberIDs: [UUID] = [],
                                        notes: String = "", now: Date) throws -> SavedRoute {
         let clean = try checkedRouteName(name)
+        if let blocked = planBlocksAdding(.savedRoute, now: now) { throw blocked }   // PlanAccess.swift
         let team = Set(self.team.map(\.id))
         let route = SavedRoute(name: clean, siteIDs: try cleanedSiteIDs(siteIDs), serviceFilter: serviceFilter,
                                crewMemberIDs: crewMemberIDs.filter(team.contains), notes: String(notes.prefix(1000)), createdAt: now)

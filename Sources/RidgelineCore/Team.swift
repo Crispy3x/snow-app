@@ -162,13 +162,14 @@ public struct AppSession: Equatable, Codable, Sendable {
 }
 
 public enum TeamRules {
-    /// How many employees each plan allows. The owner and free office seats are not counted here.
-    public static func employeeLimit(for tier: PlanTier) -> Int {
-        switch tier {
-        case .solo: return 1
-        case .pro: return 5
-        case .max: return 15
-        }
+    /// How many team members (employees, office staff and subcontractors) each plan allows. Nil: no limit. The owner is
+    /// not counted. The numbers live in PlanConfig.
+    public static func seatLimit(for tier: PlanTier) -> Int? { PlanConfig.definition(tier).limits.seats }
+
+    /// "1 team member", "No limit on team members", "Just the owner".
+    public static func seatText(for tier: PlanTier) -> String {
+        guard let n = seatLimit(for: tier) else { return "No limit on team members" }
+        return n == 0 ? "Just the owner" : "\(n) team member\(n == 1 ? "" : "s")"
     }
 
     /// What a typed hourly pay means.
@@ -194,9 +195,12 @@ public enum TeamRules {
 }
 
 extension AppData {
-    /// The plan that sets the employee limit: the paid plan, else the one chosen at sign-up, else Pro.
-    public var seatPlan: PlanTier { subscription.plan ?? profile.chosenPlan ?? .pro }
-    public var employeeLimit: Int { TeamRules.employeeLimit(for: seatPlan) }
+    /// The plan that sets the team limit now: the paid plan or Winter pass, the trial (Crew), else Free.
+    public var seatPlan: PlanTier { planTier(now: Date()) }
+    /// How many team members may be switched on now. `Int.max` for no limit, and always on a team phone (the plan is checked
+    /// on the owner's phone). A business over the limit after a downgrade keeps everyone; only adding is stopped.
+    public func employeeLimit(now: Date) -> Int { planLimit(.seat, now: now) ?? Int.max }
+    public var employeeLimit: Int { employeeLimit(now: Date()) }
     /// People who count against the limit: everyone who is not switched off.
     public var employeeCount: Int { team.filter { $0.status != .disabled }.count }
 
@@ -209,7 +213,8 @@ extension AppData {
                                                                  using generator: inout G) throws -> TeamMember {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { throw TeamError.emptyName }
-        guard employeeCount < employeeLimit else { throw TeamError.limitReached(limit: employeeLimit) }
+        let limit = employeeLimit(now: now)
+        guard employeeCount < limit else { throw TeamError.limitReached(limit: limit) }
         let user = try LoginRules.checkedUsername(username, existing: logins)
         try LoginRules.checkPassword(password, username: user)
         let member = TeamMember(name: String(clean.prefix(80)), phone: String(phone.prefix(40)), email: String(email.prefix(120)),

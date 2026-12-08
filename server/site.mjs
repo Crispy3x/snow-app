@@ -215,7 +215,7 @@ function home(config) {
 <details><summary>Do my employees have to pay?</summary><p>No. You pay for your business. Employees sign in on their own phones with the login you make for them, and you choose what each one can see.</p></details>
 <details><summary>Do my clients need an app?</summary><p>No. Clients open the tracker on this website or on yours, and sign in with their email and house number. You can also send each client a private link.</p></details>
 <details><summary>Where is my data kept?</summary><p>Your business records are saved on your own iPhone, iPad or Mac. Only what the client tracker needs is sent to the server. Read the <a href="/privacy">privacy policy</a>.</p></details>
-<details><summary>How long is the free trial?</summary><p>14 days with every feature unlocked. Nothing is charged until you choose a plan. Plans start at $29.99 a month: <a href="/pricing">see pricing</a>.</p></details>
+<details><summary>How long is the free trial?</summary><p>14 days with every feature unlocked. Nothing is charged until you choose a plan, and if you don't, you stay on the Free plan with your records kept. Paid plans start at $14.99 a month: <a href="/pricing">see pricing</a>.</p></details>
 </div></div></section>
 <div class="sp"></div>${cta(config)}`;
   return layout({ title: 'Ridgeline Ops · Business app for snow removal & lawn care', description: 'Routes, storms, invoices, crews and a live client tracker for snow removal and lawn care businesses.', body, active: '/', canonical: config.publicUrl ? `${config.publicUrl}/` : '' });
@@ -285,38 +285,41 @@ ${row({ img: 'tracker', alt: 'Client tracker', eyebrow: 'What clients see', titl
   return layout({ title: 'Client tracker · Ridgeline Ops', description: 'A live tracker for snow removal clients: truck on the map, arrival time, stops before their house, tips and reviews.', body, active: '/tracker', canonical: config.publicUrl ? `${config.publicUrl}/tracker` : '' });
 }
 
-/** List prices. They must match Pricing.swift and App Store Connect. */
+/**
+ * List prices: the placeholders in the app's Sources/RidgelineCore/PlanConfig.swift (the one plan config). Update both, and
+ * App Store Connect, together. Plans are only sold in the app through the App Store.
+ */
 export const PLANS = [
-  { id: 'solo', name: 'Solo', for: 'For the owner-operator running their own route.', monthly: '29.99', yearly: '299.99', phones: '1 crew phone',
-    items: ['Routes, storms, quotes and invoices', 'Unlimited clients and jobs', 'Live client tracker', 'Office seats free'] },
-  { id: 'pro', name: 'Pro', for: 'For a growing crew with a few trucks.', monthly: '64.99', yearly: '649.99', phones: 'Up to 5 crew phones', popular: true,
-    items: ['Everything in Solo', 'Crew logins on their own phones', 'Email blasts to your client lists', 'Time clock and timesheets for the team', 'Office seats free'] },
-  { id: 'max', name: 'Max', for: 'For bigger operations that want more control.', monthly: '149.99', yearly: '1,499.99', phones: 'Up to 15 crew phones',
-    items: ['Everything in Pro', 'Custom permissions for each person', 'Choose who sees pay, clients and money', 'Office seats free'] },
+  { id: 'free', name: 'Free', for: 'For a small route run by the owner.', monthly: '0', yearly: '', phones: 'Just the owner',
+    items: ['Up to 15 clients and 20 properties', 'Route planner, proof of service and verified weather', 'Quotes, invoices and time clock', 'One saved route'] },
+  { id: 'solo', name: 'Solo', for: 'For the owner-operator running their own route.', monthly: '14.99', yearly: '149.99', phones: '1 team member',
+    items: ['No caps on clients, properties or routes', 'Client pages and website tracker', 'Card payments, QuickBooks Online sync', 'Claim packets, storm and property reports'] },
+  { id: 'crew', name: 'Crew', for: 'For a crew with trucks and subs.', monthly: '39.00', yearly: '390.00', phones: 'No limit on team members', popular: true,
+    items: ['Everything in Solo', 'Storm dispatch, live board and crew map', 'Subcontractors, their pay and timesheet approval', 'Automatic client emails and email blasts to your client lists', 'Custom permissions for each person'] },
 ];
 
+/** The Winter pass: Crew for one winter, paid once in the app (does not renew). Matches PlanConfig.seasonPass. */
+export const WINTER_PASS = { name: 'Winter pass', price: '129.99', until: 'April 30' };
+
 function pricing(config) {
-  const quote = config.supportEmail
-    ? `mailto:${encodeURIComponent(config.supportEmail).replace('%40', '@')}?subject=${encodeURIComponent('Ridgeline Ops Fleet quote')}`
-    : '/support';
   const plan = (p) => `<div class="plan${p.popular ? ' pop' : ''}">${p.popular ? '<span class="tag">Most popular</span>' : ''}
 <h3>${esc(p.name)}</h3><p class="for">${esc(p.for)}</p>
 <div class="price"><b>$${esc(p.monthly)}</b><span>/month</span></div>
-<p class="yearly">or $${esc(p.yearly)} a year, <strong>2 months free</strong></p>
+<p class="yearly">${p.yearly ? `or $${esc(p.yearly)} a year, <strong>2 months free</strong>` : 'Free for as long as you like'}</p>
 ${ticks([p.phones, ...p.items])}
 <a class="btn ${p.popular ? 'dark' : 'line'}" href="${esc(config.appStoreUrl || '#download')}">Start free trial</a></div>`;
   const body = `
 <section class="pagehead" aria-labelledby="h"><div class="wrap"><span class="eyebrow">Pricing</span>
 <h1 id="h">One price for your business. <span class="accent" style="white-space:nowrap">No add&#8209;ons.</span></h1>
-<p class="lead">Pay for the business, not for each person. Office seats are free, and your crew never pays. Every plan is free for 14 days.</p></div></section>
+<p class="lead">Pay for the business, not for each person. No per-user fees, and your crew never pays. Every new account gets 14 days of Crew free, then stays on Free unless you pick a plan.</p></div></section>
 <section style="padding-top:8px" aria-label="Plans"><div class="wrap center">
 <div class="plans">${PLANS.map(plan).join('')}
-<div class="plan"><h3>Fleet</h3><p class="for">For companies running more than 15 trucks.</p>
-<div class="price"><b>Custom</b></div><p class="yearly">Priced for your fleet</p>
-${ticks(['16 or more crew phones', 'Everything in Max', 'A price for each extra phone', 'Billed monthly or yearly'])}
-<a class="btn line" href="${esc(quote)}">Request a quote</a></div>
+<div class="plan"><h3>${esc(WINTER_PASS.name)}</h3><p class="for">Only plow in winter? Pay once for the season.</p>
+<div class="price"><b>$${esc(WINTER_PASS.price)}</b><span>/winter</span></div><p class="yearly">Crew until ${esc(WINTER_PASS.until)}, does not renew</p>
+${ticks(['Everything in Crew', 'One payment in the app', 'Nothing to cancel in spring', 'Your records stay on Free after it ends'])}
+<a class="btn line" href="${esc(config.appStoreUrl || '#download')}">Get the app</a></div>
 </div>
-<p class="fine">Prices in US dollars. Plans are bought in the app with your Apple ID and renew until you cancel in your iPhone settings. Taxes may apply.</p>
+<p class="fine">Prices in US dollars and may differ in the App Store. Plans are bought in the app with your Apple ID. Monthly and yearly plans renew until you cancel in your iPhone settings; the Winter pass does not renew. Taxes may apply.</p>
 </div></section>
 <section class="band center" aria-labelledby="inc"><div class="wrap"><span class="eyebrow">In every plan</span><h2 id="inc">Everything included. Nothing extra to buy.</h2>
 <p class="sub">Many field service apps charge for each user and sell extras as add-ons. Every Ridgeline Ops plan includes all of this.</p>
@@ -332,13 +335,13 @@ ${ticks(['16 or more crew phones', 'Everything in Max', 'A price for each extra 
   ].map(card).join('')}</div></div></section>
 <section aria-labelledby="q"><div class="wrap center"><span class="eyebrow">Questions</span><h2 id="q">Pricing questions</h2>
 <div class="faq" style="text-align:left">
-<details><summary>What counts as a crew phone?</summary><p>Each employee who signs in on their own phone. You, the owner, and your office staff don’t count, so office seats are always free.</p></details>
+<details><summary>Who counts as a team member?</summary><p>Each employee, office person or subcontractor with their own login. You, the owner, never count. Crew has no limit.</p></details>
 <details><summary>Can I change plans later?</summary><p>Yes. Move up or down at any time in the app. Apple adjusts the price for the rest of your billing period.</p></details>
-<details><summary>I only plow in winter. Do I have to pay all year?</summary><p>No. Choose monthly and cancel when the season ends. Your records stay on your phone, ready for next season.</p></details>
+<details><summary>I only plow in winter. Do I have to pay all year?</summary><p>No. Buy the Winter pass once, or choose monthly and cancel when the season ends. Afterwards you are on Free: your records stay on your phone, ready for next season.</p></details>
 <details><summary>Are there setup fees or contracts?</summary><p>No setup fees and no contracts. Monthly plans can be cancelled at any time.</p></details>
 </div></div></section>
 ${cta(config)}`;
-  return layout({ title: 'Pricing · Ridgeline Ops', description: 'Simple pricing for snow removal and lawn care businesses. Solo $29.99, Pro $64.99, Max $149.99 a month. Office seats free, no add-ons.', body, active: '/pricing', canonical: config.publicUrl ? `${config.publicUrl}/pricing` : '' });
+  return layout({ title: 'Pricing · Ridgeline Ops', description: 'Simple pricing for snow removal and lawn care businesses. Free, Solo $14.99 and Crew $39 a month, or a Winter pass. No per-user fees, no add-ons.', body, active: '/pricing', canonical: config.publicUrl ? `${config.publicUrl}/pricing` : '' });
 }
 
 function track(config) {
@@ -398,7 +401,7 @@ export function createSite(config = {}) {
 }
 
 /** PUBLIC_URL: the site's address (for links and the embed code). APP_STORE_URL: the App Store page, once the app is live.
- *  SUPPORT_EMAIL: where the Fleet "Request a quote" button sends email (otherwise it opens /support). */
+ *  SUPPORT_EMAIL: read for compatibility; the pricing page no longer has a Fleet quote (plans are only sold in the app). */
 export function loadSiteConfig(env = process.env) {
   let publicUrl = '';
   try { if (env.PUBLIC_URL) publicUrl = new URL(env.PUBLIC_URL).origin; } catch { /* ignored, like the portal does */ }

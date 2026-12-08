@@ -412,7 +412,7 @@ private struct SideMenu: View {
         switch model.subscriptionState {
         case .active(let tier): return "\(tier.displayName.uppercased()) WORKSPACE"
         case .trial: return "FREE TRIAL"
-        case .expired: return "TRIAL ENDED"
+        case .free: return "FREE PLAN"
         }
     }
 

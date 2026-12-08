@@ -25,19 +25,18 @@ final class TeamJobsTests: XCTestCase {
 
     func testPlanEmployeeLimits() throws {
         var d = AppData()
-        d.profile.chosenPlan = .pro
+        d.subscription = Subscription(trialStart: now, plan: .solo)        // Solo: one team member
         var g = SeededGenerator(state: 1)
-        for i in 1...5 { try add(&d, "Person \(i)", using: &g) }
-        XCTAssertThrowsError(try add(&d, "Sixth", using: &g)) { XCTAssertEqual($0 as? TeamError, .limitReached(limit: 5)) }
-        XCTAssertEqual(d.logins.count, 5)                                                // nothing half-added
-        d.profile.chosenPlan = .max
-        XCTAssertNoThrow(try add(&d, "Sixth", using: &g))
-        XCTAssertEqual(d.employeeLimit, 15)
-        d.subscription = Subscription(trialStart: nil, plan: .pro)       // a paid plan wins over the chosen one
-        XCTAssertEqual(d.employeeLimit, 5)
-        d.subscription = Subscription(trialStart: nil, plan: .solo)      // Solo is one crew phone, so nobody else fits
-        XCTAssertEqual(d.employeeLimit, 1)
-        XCTAssertThrowsError(try add(&d, "Seventh", using: &g)) { XCTAssertEqual($0 as? TeamError, .limitReached(limit: 1)) }
+        try add(&d, "Person 1", using: &g)
+        XCTAssertThrowsError(try add(&d, "Second", using: &g)) { XCTAssertEqual($0 as? TeamError, .limitReached(limit: 1)) }
+        XCTAssertEqual(d.logins.count, 1)                                                // nothing half-added
+        d.subscription = Subscription(trialStart: now, plan: .crew)        // Crew: no limit
+        for i in 2...20 { try add(&d, "Person \(i)", using: &g) }
+        XCTAssertEqual(d.employeeLimit(now: now), Int.max)
+        d.subscription = Subscription(trialStart: now.addingTimeInterval(-30 * 86_400), plan: nil)   // trial over: Free, owner only
+        XCTAssertEqual(d.employeeLimit(now: now), 0)
+        XCTAssertEqual(d.employeeCount, 20)                                              // nobody is removed or switched off
+        XCTAssertThrowsError(try add(&d, "Extra", using: &g)) { XCTAssertEqual($0 as? TeamError, .limitReached(limit: 0)) }
     }
 
     func testEmptyNameRejectedAndNameTrimmed() throws {
@@ -188,7 +187,7 @@ final class TeamJobsTests: XCTestCase {
     }
 
     func testSwitchingAPersonOffSignsThemOutAndFreesTheirSeat() throws {
-        var d = AppData(); d.profile.chosenPlan = .pro; var g = SeededGenerator(state: 13)
+        var d = AppData(); d.subscription = Subscription(trialStart: now, plan: .crew); var g = SeededGenerator(state: 13)
         var ids: [UUID] = []
         for i in 1...5 { ids.append(try add(&d, "Pat\(i)", using: &g).id) }
         XCTAssertEqual(d.attemptSignIn(username: "pat1", password: "Plow-2027-ok", now: now), .signedIn(.employee))
@@ -197,8 +196,9 @@ final class TeamJobsTests: XCTestCase {
         XCTAssertEqual(d.employeeCount, 4)
         XCTAssertEqual(d.attemptSignIn(username: "pat1", password: "Plow-2027-ok", now: now), .accessOff)
         XCTAssertNil(d.session)
-        try add(&d, "New", using: &g)                                                    // took the freed seat
-        XCTAssertThrowsError(try d.setMemberEnabled(true, forMember: ids[0])) { XCTAssertEqual($0 as? TeamError, .limitReached(limit: 5)) }
+        d.subscription = Subscription(trialStart: now, plan: .solo)                     // over Solo's one seat after a downgrade
+        XCTAssertThrowsError(try d.setMemberEnabled(true, forMember: ids[0])) { XCTAssertEqual($0 as? TeamError, .limitReached(limit: 1)) }
+        XCTAssertEqual(d.employeeCount, 4)                                               // the four still on stay on
     }
 
     func testRemovingAPersonUnassignsTheirJobsAndDeletesTheirLogin() throws {
@@ -342,7 +342,7 @@ final class TeamJobsTests: XCTestCase {
         XCTAssertTrue((3...5).contains(owner.count)); XCTAssertTrue((3...5).contains(employee.count))
         XCTAssertTrue(owner.contains { $0.body.contains("14 days") && $0.body.contains("You pay for the plan") })
         XCTAssertTrue(employee.contains { $0.body.contains("You never pay") })
-        XCTAssertFalse(employee.contains { $0.body.contains("Pick Pro or Max") })
+        XCTAssertFalse(employee.contains { $0.body.contains("Pick Solo or Crew") })
         XCTAssertEqual(Set(owner.map(\.id)).count, owner.count)
     }
 
@@ -379,10 +379,10 @@ final class TeamJobsTests: XCTestCase {
 
     func testOnboardingStoresThePlanChoice() throws {
         var d = AppData()
-        var a = OnboardingAnswers(); a.businessName = "Ridge Plow"; a.plan = .max
+        var a = OnboardingAnswers(); a.businessName = "Ridge Plow"; a.plan = .solo
         try d.finishOnboarding(a, now: now)
-        XCTAssertEqual(d.profile.chosenPlan, .max)
-        XCTAssertEqual(d.employeeLimit, 15)
+        XCTAssertEqual(d.profile.chosenPlan, .solo)
+        XCTAssertEqual(d.employeeLimit, Int.max)          // the choice only opens the paywall on it; the trial unlocks everything
     }
 }
 

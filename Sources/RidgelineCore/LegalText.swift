@@ -62,7 +62,8 @@ public enum LegalText {
 
     Help and questions: use the Support link on the Ridgeline Ops page in the App Store.
 
-    Cancel or change a plan: open Settings on your iPhone, tap your name, then Subscriptions. A plan stays active until the end of the period you paid for.
+    Cancel or change a plan: open Settings on your iPhone, tap your name, then Subscriptions. A plan stays active until the end of the period you paid for. Without a plan the business is on Free: nothing is deleted, and records past Free's limits stay.
+    Winter pass: one payment for Crew through the date shown in the app (April 30 after the winter). It does not renew and there is nothing to cancel.
     Restore a plan you already bought: Menu, Subscription, Restore purchases. Use the same Apple ID you bought it with.
     Delete your account and data: Menu, Settings, Profile and sign-in, Delete my account and data. Deleting does not cancel a plan; cancel it in Settings on your iPhone first.
     The assistant is not answering: open the assistant and read the message under your question. It says what went wrong and what to do.

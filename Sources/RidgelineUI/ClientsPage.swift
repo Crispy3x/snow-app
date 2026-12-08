@@ -14,6 +14,8 @@ struct ClientsTabView: View {
     @State private var selecting = false
     @State private var selected: Set<UUID> = []
     @State private var showNewClient = false
+    /// A locked plan feature that was tapped (phase 9): its upsell card.
+    @State private var planUpsell: Feature?
     @State private var showSeasonLinks = false
     @State private var blast: BlastRequest?
     @State private var showUpgrade = false
@@ -88,18 +90,31 @@ struct ClientsTabView: View {
                             }
                         }
                         if model.data.can(.editClients) && !selecting {
-                            Button { showSeasonLinks = true } label: {
+                            Button { if model.canUse(.clientPages) { showSeasonLinks = true } else { planUpsell = .clientPages } } label: {
                                 Card(padding: 12) {
                                     CardLinkRow(icon: "paperplane.fill", tint: .purple, title: "Send winter page links",
-                                                detail: "Each client's private page for the whole season")
+                                                detail: model.canUse(.clientPages) ? "Each client's private page for the whole season"
+                                                                                   : "Client pages come with \(Entitlements.requiredTier(for: .clientPages).displayName)")
                                 }
                             }
                             .buttonStyle(.plain)
-                            ContactsImportButton()      // iPhone and iPad only (ContactsImportView.swift)
-                            NavigationLink { CustomersView().environment(\.embeddedInStack, true).circleBack().pageBackground() } label: {
-                                Label("Import clients from a spreadsheet (CSV)", systemImage: "square.and.arrow.down").font(.callout)
+                            if model.canUse(.importClients) {
+                                ContactsImportButton()      // iPhone and iPad only (ContactsImportView.swift)
+                                NavigationLink { CustomersView().environment(\.embeddedInStack, true).circleBack().pageBackground() } label: {
+                                    Label("Import clients from a spreadsheet (CSV)", systemImage: "square.and.arrow.down").font(.callout)
+                                }
+                                .padding(.top, 6)
+                            } else {
+                                Button { planUpsell = .importClients } label: {
+                                    HStack(spacing: 8) {
+                                        Label("Import clients from a spreadsheet or contacts", systemImage: "square.and.arrow.down").font(.callout)
+                                        PlanLockPill(tier: Entitlements.requiredTier(for: .importClients))
+                                    }
+                                    .frame(minHeight: 44)
+                                }
+                                .buttonStyle(.plain)
+                                .padding(.top, 6)
                             }
-                            .padding(.top, 6)
                         }
                     }
                     .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 20)
@@ -114,6 +129,7 @@ struct ClientsTabView: View {
             .hideNavBar()
             .sheet(isPresented: $showNewClient) { AddCustomerSheet() }
             .sheet(isPresented: $showSeasonLinks) { SeasonLinksSheet() }
+            .sheet(item: $planUpsell) { PlanUpsellSheet(feature: $0) }
             .sheet(item: $blast) { request in ClientBlastSheet(customerIDs: request.customerIDs, audienceName: request.name) }
             .sheet(isPresented: $showUpgrade) { BlastUpgradeSheet() }
             .task { _ = await model.syncBlastOptOuts() }
@@ -181,7 +197,7 @@ struct ClientsTabView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 8) {
                                 Text("Email clients").font(.title3.weight(.semibold)).foregroundStyle(.primary)
-                                if locked { StatusPill(text: "Pro", color: .indigo) }
+                                if locked { PlanLockPill(tier: Entitlements.requiredTier(for: .clientBroadcasts)) }
                             }
                             Text("\(shown.filter(\.canEmail).count) of \(shown.count) shown can get email").font(.footnote).foregroundStyle(.secondary)
                         }

@@ -107,14 +107,16 @@ final class PortalLiveTests: XCTestCase {
 
 final class StoreAndDeleteTests: XCTestCase {
     func testProductIDsMapBackToPlans() {
-        XCTAssertEqual(StoreProducts.allIDs.count, 6)
-        XCTAssertEqual(Set(StoreProducts.allIDs).count, 6)
-        for tier in PlanTier.allCases {
+        XCTAssertEqual(StoreProducts.allIDs.count, 7)
+        XCTAssertEqual(Set(StoreProducts.allIDs).count, 7)
+        for tier in [PlanTier.solo, .crew] {
             for annual in [false, true] {
-                let plan = StoreProducts.plan(for: StoreProducts.id(tier, annual: annual))
-                XCTAssertEqual(plan?.tier, tier); XCTAssertEqual(plan?.annual, annual)
+                guard let id = StoreProducts.id(tier, annual: annual) else { XCTFail("\(tier)"); continue }
+                let plan = StoreProducts.plan(for: id)
+                XCTAssertEqual(plan?.tier, tier); XCTAssertEqual(plan?.billing, annual ? .annual : .monthly)
             }
         }
+        XCTAssertNil(StoreProducts.id(.free, annual: false))
         XCTAssertNil(StoreProducts.plan(for: "com.other.app.pro.monthly"))
     }
 

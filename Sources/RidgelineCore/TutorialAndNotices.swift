@@ -19,9 +19,9 @@ public enum Tutorials {
                 TutorialStep(id: "clients", icon: "person.crop.circle.badge.plus", title: "Add clients and jobs",
                              body: "Use New Client and New Job on Home. Clients can also ask for service from their own private page, and it lands in Requests."),
                 TutorialStep(id: "team", icon: "person.2.fill", title: "Build your team",
-                             body: "Open the menu, choose Business, then Team. Add people, give each a username and password and a role, and choose what they can see. Solo includes \(TeamRules.employeeLimit(for: .solo)) employee, Pro up to \(TeamRules.employeeLimit(for: .pro)) and Max up to \(TeamRules.employeeLimit(for: .max))."),
+                             body: "Open the menu, choose Business, then Team. Add people, give each a username and password and a role, and choose what they can see. Solo includes \(TeamRules.seatLimit(for: .solo) ?? 1) team member and Crew has no limit."),
                 TutorialStep(id: "trial", icon: "gift.fill", title: "\(Pricing.trialDays) days free",
-                             body: "Everything is unlocked for \(Pricing.trialDays) days. Pick Solo, Pro or Max before the trial ends. You pay for the plan. Your employees never pay."),
+                             body: "Everything is unlocked for \(Pricing.trialDays) days. Then pick Solo or Crew, or keep going on Free. You pay for the plan. Your employees never pay."),
             ]
         case .employee:
             return [
@@ -97,7 +97,7 @@ public enum Notifications {
         if data.isOwnerSession {
             if case .trial(let days) = data.subscription.state(now: now), days <= 3 {
                 out.append(AppNotification(id: "trial", kind: .trial, title: "Free trial ends in \(days) day\(days == 1 ? "" : "s")",
-                                           detail: "Pick Pro or Max to keep going."))
+                                           detail: "Pick Solo or Crew to keep every feature. Free keeps your records."))
             }
             let waiting = data.team.filter { $0.status == .invited }.count
             if waiting > 0 {

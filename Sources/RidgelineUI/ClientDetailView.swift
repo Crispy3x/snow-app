@@ -687,9 +687,13 @@ struct ClientDetailView: View {
         case .property(let site):
             PropertyEditorSheet(customerID: customerID, site: site) { message in propertyNote = message }
         case .claimPacket(let siteID):
-            ClaimPacketSheet(siteIDs: (snapshot?.sites ?? model.data.sites.filter { $0.customerID == customerID }).map(\.id), startSiteID: siteID)
+            if model.canUse(.claimPacket) {
+                ClaimPacketSheet(siteIDs: (snapshot?.sites ?? model.data.sites.filter { $0.customerID == customerID }).map(\.id), startSiteID: siteID)
+            } else {
+                PlanUpsellSheet(feature: .claimPacket)        // phase 9: Solo and Crew
+            }
         case .propertyReport(let siteID):
-            OpsPropertyReportView(siteID: siteID, showsClose: true)
+            if model.canUse(.opsReports) { OpsPropertyReportView(siteID: siteID, showsClose: true) } else { PlanUpsellSheet(feature: .opsReports) }
         case .photo(let index):
             ClientPhotoViewer(photos: Array((snapshot?.overview.photos ?? []).prefix(Self.photosShown)), index: index)
         }

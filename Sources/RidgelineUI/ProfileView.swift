@@ -18,7 +18,7 @@ struct ProfileView: View {
         switch model.subscriptionState {
         case .trial(let days): return "Free trial, \(days) day\(days == 1 ? "" : "s") left"
         case .active(let tier): return tier.displayName
-        case .expired: return "Trial ended"
+        case .free: return "Free"
         }
     }
 

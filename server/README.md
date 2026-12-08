@@ -227,10 +227,15 @@ phone), starting again on the 1st of each month (UTC):
 
 | Plan | Monthly price | Allowance | Yearly price | Allowance (a twelfth of the price) |
 |---|---|---|---|---|
-| Solo | $29.99 | $4.50 | $299.99 | $3.75 |
-| Pro | $64.99 | $9.75 | $649.99 | $8.12 |
-| Max | $149.99 | $22.50 | $1,499.99 | $18.75 |
-| No plan (free trial) | | `AI_TRIAL_BUDGET_USD` ($1) | | |
+| Solo | $14.99 | $2.25 | $149.99 | $1.87 |
+| Crew (sold under the `pro` product ids) | $39 | $5.85 | $390 | $4.88 |
+| Max (old product, kept for its subscribers) | $149.99 | $22.50 | $1,499.99 | $18.75 |
+| Winter pass (`com.supperwise.app.crew.winter`, Crew for one winter) | $129.99 once | $3.25 (a sixth) | | |
+| No plan (free trial or Free) | | `AI_TRIAL_BUDGET_USD` ($1) | | |
+
+The prices are the placeholders in the app's `Sources/RidgelineCore/PlanConfig.swift`; set `AI_PLAN_PRICES` when App Store
+Connect prices are final. A Winter pass has no end date from Apple: the server ends it on the first May 1 (UTC) at least 60 days
+after the purchase, the same rule as the app (a second pass stacked after the first is only known to the app).
 
 - *Which business:* with the built-in token (`AI_APP_TOKENS`) the app also sends `X-Ridgeline-Business`: the business key (owner
   devices) or the crew key (employees' phones) it already has for the client tracker. The server looks it up in the tracker's key
@@ -261,7 +266,7 @@ How a chat stays working (read this before changing `ai.mjs` or the app's `Assis
 | `AI_MAX_MESSAGES` | 120 | Most messages in one chat. The app starts a fresh chat by itself well before this. |
 | `AI_MAX_BODY_BYTES` | 400000 | Largest request. A chat that reaches it gets "too long" and the app starts a fresh one. |
 | `AI_BUDGET_PERCENT` | 15 | The most a business's assistant use may cost per month, as a percent of what its App Store plan costs per month (a yearly plan counts as a twelfth of its price). For `AI_PLANS` tokens it is a percent of what is left after Apple's cut. |
-| `AI_PLAN_PRICES` | built in | JSON to override the plan prices the allowance is worked out from, if App Store prices change: `{"pro": {"monthly": 64.99, "annual": 649.99}}`. Built in: Solo 29.99 / 299.99, Pro 64.99 / 649.99, Max 149.99 / 1499.99 (the app's `Pricing.swift`). |
+| `AI_PLAN_PRICES` | built in | JSON to override the plan prices the allowance is worked out from, if App Store prices change: `{"pro": {"monthly": 39, "annual": 390}, "winter": {"season": 129.99}}`. Built in: Solo 14.99 / 149.99, Pro (Crew) 39 / 390, Max 149.99 / 1499.99, Winter 129.99 (the app's `PlanConfig.swift`). |
 | `AI_REQUIRE_PRODUCTION` | off | `1` accepts only real App Store purchases. Off, Sandbox purchases (TestFlight) count too. |
 | `AI_PLANS` | none | For self-hosters: JSON that says what each owner token's customer pays: `{"<owner token>": {"plan": "pro", "crews": 2, "billing": "monthly"}}`. The app cannot change it. |
 | `APPLE_FEE_PERCENT` | 30 | Apple's cut. Use 15 if you are in the App Store Small Business Program. |

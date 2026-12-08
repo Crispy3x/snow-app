@@ -200,22 +200,31 @@ struct WelcomeFlowView: View {
     }
 }
 
-/// Solo, Pro and Max one above the other. The choice sets how many employees the owner can add. Everything is free for 14 days.
+/// Free, Solo and Crew one above the other, from PlanConfig. The trial unlocks Crew whatever is picked; the choice only
+/// opens the plan screen on it later. Nothing is bought here.
 struct PlanChoiceCards: View {
     @Binding var selection: PlanTier
     let crews: Int
 
     var body: some View {
         VStack(spacing: 12) {
-            card(.solo, name: "Solo", blurb: "Everything to run your route: clients, jobs, quotes, invoices, time clock and proof of service.",
-                 points: ["1 crew phone, office seats free", "Route planning with Apple Maps", "Client pages and storm messages"])
-            card(.pro, name: "Pro", blurb: "Everything in Solo for a growing team.",
-                 points: ["Up to \(TeamRules.employeeLimit(for: .pro)) crew phones", "Email blasts to client lists", "Client pages and storm messages"])
-            card(.max, name: "Max", blurb: "For bigger operations that want more control.",
-                 points: ["Up to \(TeamRules.employeeLimit(for: .max)) crew phones", "Everything in Pro", "Roles with custom permissions"])
-            Text("Free for \(Pricing.trialDays) days with everything unlocked. You pay for the plan. Your employees never pay.")
+            ForEach(PlanConfig.plans, id: \.tier) { plan in
+                card(plan.tier, name: plan.name, blurb: plan.tagline, points: points(plan))
+            }
+            Text("Everything in Crew is free for \(Pricing.trialDays) days. Then pick Solo, Crew or a Winter pass in the app, or stay on Free with every record kept. Your employees never pay.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
+    }
+
+    private func points(_ plan: PlanDefinition) -> [String] {
+        var p = [TeamRules.seatText(for: plan.tier)]
+        if let c = plan.limits.clients { p.append("Up to \(c) clients") } else { p.append("No caps on clients or routes") }
+        switch plan.tier {
+        case .free: p.append("Proof of service, invoices and verified weather")
+        case .solo: p.append("Client pages, card payments and QuickBooks")
+        case .crew: p.append("Storm dispatch, subcontractors and automatic emails")
+        }
+        return p
     }
 
     private func card(_ tier: PlanTier, name: String, blurb: String, points: [String]) -> some View {

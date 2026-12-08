@@ -353,11 +353,14 @@ public enum CustomerNotices {
     /// and only with an unsubscribe token (made first with `AppData.ensureNoticeTokens`).
     public static func clientData(data: AppData, now: Date, timeZone: TimeZone = .current) -> PortalClientData {
         let s = data.customerNotices
+        // Automatic emails are part of the Crew plan (PlanConfig.swift). Without it the server is told every kind is off and
+        // gets no addresses, so it sends nothing; the owner's choices stay saved and come back with the plan.
+        let emailsAllowed = data.planAllows(.automaticEmails, now: now)
         let company = data.companyName.trimmingCharacters(in: .whitespacesAndNewlines)
         let list = pages(data).map { entry -> PortalClientDataPage in
             let (link, site, customer) = entry
             let token = data.clientBlasts.tokens.first { $0.customerID == customer.id }?.token
-            let contact = s.anyEmailOn && canEmail(customer) && token != nil
+            let contact = emailsAllowed && s.anyEmailOn && canEmail(customer) && token != nil
             return PortalClientDataPage(token: link.token, ref: PortalPage.ref(for: site.id), label: site.address,
                                         email: contact ? customer.email : nil, unsub: contact ? token : nil,
                                         name: contact ? firstName(customer.name) : nil,
@@ -365,8 +368,9 @@ public enum CustomerNotices {
                                         quotes: quotes(for: site, customer: customer, data: data, now: now, timeZone: timeZone))
         }
         return PortalClientData(company: company.isEmpty ? "Your service crew" : company, timeZone: timeZone.identifier,
-                                settings: PortalClientDataSettings(onMyWay: s.onMyWay, report: s.serviceReport, reportReview: s.reportReview,
-                                                                   reminders: s.paymentReminders, sharePhotos: s.sharePhotos),
+                                settings: PortalClientDataSettings(onMyWay: emailsAllowed && s.onMyWay, report: emailsAllowed && s.serviceReport,
+                                                                   reportReview: s.reportReview, reminders: emailsAllowed && s.paymentReminders,
+                                                                   sharePhotos: s.sharePhotos),
                                 pages: list)
     }
 

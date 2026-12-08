@@ -210,7 +210,8 @@ final class FeedbackTests: XCTestCase {
         XCTAssertEqual(FeedbackAPI.outcome(status: 503), .retryLater)
         XCTAssertEqual(FeedbackAPI.outcome(status: 401), .retryLater)
         XCTAssertEqual(FeedbackContext.planText(.trial(daysLeft: 1)), "Free trial, 1 day left")
-        XCTAssertEqual(FeedbackContext.planText(.active(.max)), "Max")
+        XCTAssertEqual(FeedbackContext.planText(.active(.crew)), "Crew")
+        XCTAssertEqual(FeedbackContext.planText(.free), "Free plan")
     }
 
     // MARK: outbox

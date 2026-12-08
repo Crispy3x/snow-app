@@ -25,6 +25,8 @@ struct AddCustomerSheet: View {
     @State private var locationNote = ""
     @State private var searching = false
     @State private var saving = false
+    /// Set as the client is saved, so the sheet does not flip to the plan-limit card while it closes.
+    @State private var finished = false
 
     private var fullName: String { [first, last].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " ") }
     private var cleanEmail: String { email.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -39,6 +41,15 @@ struct AddCustomerSheet: View {
     }
 
     var body: some View {
+        // The plan's client and property limits (phase 9): said before anything is typed. Clients already there are untouched.
+        if !saving && !finished, let blocked = model.planBlocks(.client) ?? model.planBlocks(.property) {
+            PlanLimitSheet(error: blocked, title: "Add New Client") { dismiss() }
+        } else {
+            wizard
+        }
+    }
+
+    private var wizard: some View {
         WizardScaffold(title: "Add New Client", steps: ["Contact", "Service address", "Pricing"], step: $step, canAdvance: canAdvance, onClose: { dismiss() }, onFinish: save) {
             switch step {
             case 0:
@@ -125,6 +136,7 @@ struct AddCustomerSheet: View {
 
     private func finish(at place: Coordinate?) {
         let clean: (String) -> String = { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        finished = true
         // Trimmed, so a stray space cannot make a good email look invalid and quietly drop the client's consent.
         let id = model.addCustomerWithSite(name: fullName, phone: clean(phone), email: clean(email), emailConsent: agreed, address: clean(address), priority: Int(priority),
                                            triggerInches: trigger, perPushRate: Money(dollars: Int(rate)), seasonPrice: seasonal ? Money(dollars: Int(season)) : nil, coordinate: place)

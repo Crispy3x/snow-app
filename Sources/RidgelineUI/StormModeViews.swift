@@ -47,9 +47,15 @@ struct StormModeSection: View {
             }
         }
         .sheet(isPresented: $showStart) { StartStormSheet() }
-        .sheet(isPresented: $showFromRoutes) { StormFromRoutesSheet() }
+        // Storm dispatch is Crew (phase 9): on other plans the buttons stay and open the upsell card. A storm started by
+        // hand ("Pick sites instead"), its progress and Finish storm work on every plan.
+        .sheet(isPresented: $showFromRoutes) {
+            if model.canUse(.stormDispatch) { StormFromRoutesSheet() } else { PlanUpsellSheet(feature: .stormDispatch, title: "Start from routes") }
+        }
         .sheet(isPresented: $showFinish) { FinishStormSheet() }
-        .sheet(isPresented: $showBoard) { StormBoardView() }
+        .sheet(isPresented: $showBoard) {
+            if model.canUse(.stormDispatch) { StormBoardView() } else { PlanUpsellSheet(feature: .stormDispatch, title: "Live board") }
+        }
         .routePlannerCover(isPresented: $showRoute)   // RoutePlannerView.swift
         .driveModeCover(item: $drive, onDismiss: { model.pickUpStormRouteChanges() })   // DriveModeView.swift
     }

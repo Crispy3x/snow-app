@@ -101,7 +101,7 @@ enum ScreenshotMode {
     }
 
     /// Screens shown on their own, outside the main shell.
-    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "crewClockIn", "memberPin", "timesheetEdit", "reports", "transactions", "customers", "broadcast", "taxCurrency", "propertyDetails", "stormFromRoutes", "stormBoard", "stormRouteStops", "crewMap", "quoteEditor", "stormBatch", "stripeSettings", "proofWeather", "claimPacket", "claimPacketPDF", "noticeSettings", "reportQueue", "subMyPay", "subPay", "timesheetApproval", "timesheetPDF", "bulkImportMap", "bulkImportCheck", "stormReports", "propertyReport", "quickBooks"]
+    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "crewClockIn", "memberPin", "timesheetEdit", "reports", "transactions", "customers", "broadcast", "taxCurrency", "propertyDetails", "stormFromRoutes", "stormBoard", "stormRouteStops", "crewMap", "quoteEditor", "stormBatch", "stripeSettings", "proofWeather", "claimPacket", "claimPacketPDF", "noticeSettings", "reportQueue", "subMyPay", "subPay", "timesheetApproval", "timesheetPDF", "bulkImportMap", "bulkImportCheck", "stormReports", "propertyReport", "quickBooks", "planLocked", "planSeatLimit", "planClientLimit", "planSettings", "planReadOnly"]
 
     @MainActor static func prepare(_ model: AppModel) {
         guard let shot else { return }
@@ -185,6 +185,7 @@ enum ScreenshotMode {
         if shot == "aiRoute" { addAssistantRouteSample(model) }   // SavedRoutesViews.swift
         if phase7Shots.contains(shot) { addPhase7Samples(model) }   // ScreenshotMode+Phase7.swift
         if phase8Shots.contains(shot) { addPhase8Samples(model) }   // ScreenshotMode+Phase8.swift
+        if phase9Shots.contains(shot) { addPhase9Samples(model) }   // ScreenshotMode+Phase9.swift
         if shot == "assistant" {
             model.screenshotAssistantReady = true
             model.assistantLines = [
@@ -384,7 +385,7 @@ enum ScreenshotMode {
             if let inv = model.data.invoices.last { InvoiceDetailSheet(number: inv.number) }
         case "stormStart": StartStormSheet()
         case "addMember": AddMemberSheet()
-        case "paywall": PaywallGate()
+        case "paywall", "planLocked", "planSeatLimit", "planClientLimit", "planSettings", "planReadOnly": phase9View(model)   // ScreenshotMode+Phase9.swift
         case "taxCurrency": NavigationStack { TaxCurrencySettingsView().pageBackground() }
         case "reports": NavigationStack { ReportsView().environment(\.embeddedInStack, true) }
         case "customers": ClientsTabView()

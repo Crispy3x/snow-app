@@ -17,17 +17,6 @@ public struct RidgelineRootView: View {
         model.data.profile.onboardingCompletedAt == nil && model.data.customers.isEmpty && model.loadNotice == nil
     }
 
-    /// The app only locks when a plan can actually be bought. Until the plans are on sale, an ended trial locks nothing.
-    private var trialOverAndPlansOnSale: Bool {
-        #if canImport(StoreKit)
-        guard ScreenshotMode.shot == nil, model.purchases.isAvailable, model.data.isOwnerSession else { return false }   // employees never pay
-        if case .expired = model.subscriptionState { return true }
-        return false
-        #else
-        return false
-        #endif
-    }
-
     private var colorScheme: ColorScheme? {
         switch model.data.profile.appearance {
         case "light": return .light
@@ -44,9 +33,9 @@ public struct RidgelineRootView: View {
                 WelcomeRoleView()
             } else if model.data.session?.role == .owner && needsOwnerSetup {
                 WelcomeFlowView()
-            } else if trialOverAndPlansOnSale {
-                PaywallGate()
             } else {
+                // The app never locks: after the trial without a plan the business is on Free (PlanConfig.swift), and locked
+                // features show an upsell card where they are opened (PlanGateViews.swift).
                 MainShell()
             }
         }
@@ -75,11 +64,8 @@ struct SubscriptionBanner: View {
             case .trial(let days):
                 Text("Free trial: \(days) day\(days == 1 ? "" : "s") left. All features unlocked.")
                     .font(.footnote).frame(maxWidth: .infinity).padding(6).background(.blue.opacity(0.15))
-            case .expired:
-                Text("Your free trial ended. Open Menu, Settings, Subscription to pick a plan. Your data stays on this device.")
-                    .font(.footnote).frame(maxWidth: .infinity).padding(6).background(.orange.opacity(0.2))
-            case .active:
-                EmptyView()
+            case .free, .active:
+                EmptyView()      // Free is a plan, not a warning: locked features say so where they are opened
             }
         }
     }

@@ -93,7 +93,7 @@ final class SchedulingSweepTests: XCTestCase {
         var (d, site) = business()
         d.profile.remindersEnabled = true
         d.session = AppSession(role: .owner, startedAt: now)
-        d.subscription = Subscription(trialStart: nil, plan: .pro)
+        d.subscription = Subscription(trialStart: nil, plan: .crew)
         let id = try repeating(&d, start: day(2027, 1, 9, 7), .weekly, siteID: site.id)
 
         // Jan 16 is the second visit: the old code only looked at the first date and stayed silent.

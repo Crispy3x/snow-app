@@ -53,7 +53,12 @@ struct ProofView: View {
                 }
                 .navigationTitle("Proof")
                 .sheet(isPresented: $showClaimPacket) {
-                    ClaimPacketSheet(siteIDs: model.data.sites.map(\.id), startSiteID: site.id)
+                    // Solo and Crew (phase 9); on Free the visits stay right here in Proof.
+                    if model.canUse(.claimPacket) {
+                        ClaimPacketSheet(siteIDs: model.data.sites.map(\.id), startSiteID: site.id)
+                    } else {
+                        PlanUpsellSheet(feature: .claimPacket)
+                    }
                 }
                 .task(id: "\(site.id)-\(model.data.visitLog.entries.count)") { await checkPhotos(for: site) }
             } else {
