@@ -10,7 +10,7 @@ import UserNotifications
 
 // MARK: - The plan screen
 
-/// One calm screen to pick a plan: Solo or Crew at the top, the plan's headline and five benefits, two or three big plan
+/// One calm screen to pick a plan: Solo or Crew at the top, the plan's headline and four benefits, two or three big plan
 /// rows (yearly, monthly, and the Winter pass for Crew), how billing works for what is selected, then the legal text.
 /// The price and the Continue button stay at the bottom. Plans are bought only with the Apple ID, in the app: there is no
 /// link to buy anywhere else (App Review guideline 3.1.1). Prices are Apple's (StoreKit); PlanConfig's placeholders show only
@@ -30,6 +30,10 @@ struct SubscriptionView: View {
     @State private var trialOffers: [String: PaywallPeriod] = [:]
     /// Notifications already allowed, so the trial reminder can really be scheduled (the screen never asks).
     @State private var notificationsAllowed = false
+    /// The content has scrolled under the top bar (close and plan switch), which then gets its material background.
+    @State private var contentTop: CGFloat = 0
+    @State private var barBottom: CGFloat = 0
+    private var scrolledUnderBar: Bool { contentTop < barBottom - 1 }
 
     private var tint: Color { Theme.accent(model.data.profile.accentColor) }
     private var content: PaywallContent { PaywallContent.content(for: tier) }
@@ -37,35 +41,29 @@ struct SubscriptionView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 24) {
-                tierSwitch
+            // Tight enough that the selected yearly row shows in full above the price bar on a 6.1" iPhone.
+            VStack(spacing: 0) {
                 hero
-                benefits
+                benefits.padding(.top, 18)
                 VStack(spacing: 14) {
                     ForEach(options, id: \.self) { planRow($0) }
                     compareLink
                 }
-                timeline
-                footer
+                .padding(.top, 18)
+                timeline.padding(.top, 24)
+                footer.padding(.top, 24)
             }
-            .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 24)
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { contentTop = $0 }
         }
         .defaultScrollAnchor(ScreenshotMode.anchor)   // nil in normal use
         .scrollIndicators(.hidden)
-        // Content fades out at the top edge instead of running under the status bar or the sheet's edge.
-        .mask {
-            VStack(spacing: 0) {
-                LinearGradient(colors: [Color.black.opacity(0), Color.black], startPoint: .top, endPoint: .bottom).frame(height: 14)
-                Rectangle()
-            }
-        }
         .background(backdrop)
+        // Close and the plan switch stay at the top; the plans scroll under them, behind a material bar.
+        .safeAreaInset(edge: .top, spacing: 0) { topBar }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
-        .overlay(alignment: .topLeading) {
-            if showsClose { closeButton.padding(.leading, 16).padding(.top, 12) }
-        }
         .sheet(isPresented: $showCompare) { PlanCompareSheet(selected: tier) }
         .onAppear(perform: start)
         .onChange(of: tier) { _, newTier in
@@ -108,23 +106,36 @@ struct SubscriptionView: View {
 
     // MARK: top: plan switch, hero, benefits
 
-    private var tierSwitch: some View {
+    /// The close button and the plan switch on one row, pinned above the scrolling content. Clear at the top of the page;
+    /// once the content scrolls under it, a material background and a hairline keep the plans from colliding with it.
+    private var topBar: some View {
         HStack(spacing: 12) {
-            // Keeps the switch clear of the close button and centred.
-            Color.clear.frame(width: showsClose ? 50 : 0, height: 1)
+            if showsClose { closeButton } else { Color.clear.frame(width: 0, height: 1) }
             PillChoice(options: [(value: PlanTier.solo, title: "Solo", icon: nil), (value: PlanTier.crew, title: "Crew", icon: nil)], selection: $tier)
                 .frame(maxWidth: 260)
                 .frame(maxWidth: .infinity)
+            // Keeps the switch centred.
             Color.clear.frame(width: showsClose ? 50 : 0, height: 1)
         }
+        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
+        .frame(maxWidth: 640)
+        .frame(maxWidth: .infinity)
+        .background {
+            Rectangle().fill(.bar)
+                .overlay(alignment: .bottom) { Rectangle().fill(Look.stroke).frame(height: 1) }
+                .ignoresSafeArea(edges: .top)
+                .opacity(scrolledUnderBar ? 1 : 0)
+                .animation(.easeOut(duration: 0.15), value: scrolledUnderBar)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { barBottom = $0 }
     }
 
     private var hero: some View {
-        VStack(spacing: 10) {
-            PaywallBrandTile(size: 72)
-            Text(content.label).font(.headline).foregroundStyle(tint).padding(.top, 4)
+        VStack(spacing: 8) {
+            PaywallBrandTile(size: 64)
+            Text(content.label).font(.headline).foregroundStyle(tint).padding(.top, 2)
             Text(content.headline)
-                .font(.largeTitle.bold()).multilineTextAlignment(.center)
+                .font(.title.bold()).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             if let status = model.data.paywallStatusLine(now: Date()) {
@@ -138,7 +149,7 @@ struct SubscriptionView: View {
     }
 
     private var benefits: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             ForEach(content.benefits, id: \.self) { line in
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
                     Image(systemName: "checkmark.circle.fill")
@@ -174,8 +185,8 @@ struct SubscriptionView: View {
                     Text(perText(o)).font(.callout).foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 18).padding(.vertical, 18)
-            .frame(maxWidth: .infinity, minHeight: 80)
+            .padding(.horizontal, 18).padding(.vertical, 16)
+            .frame(maxWidth: .infinity, minHeight: 76)
             .background {
                 RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous).fill(Look.card)
                     .overlay(RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous).fill(on ? tint.opacity(0.10) : Color.clear))
@@ -379,7 +390,7 @@ struct SubscriptionView: View {
     // MARK: sticky bottom bar
 
     private var bottomBar: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             Text("\(priceText(option)) \(perText(option))")
                 .font(.system(size: 30, weight: .bold, design: .rounded))
                 .lineLimit(1).minimumScaleFactor(0.6)
@@ -392,14 +403,14 @@ struct SubscriptionView: View {
                 Text(message).font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
             }
         }
-        .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 6)
+        .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 6)
         .frame(maxWidth: 640)
         .frame(maxWidth: .infinity)
         .background {
             Look.page
                 .overlay(alignment: .top) {
                     LinearGradient(colors: [Look.page.opacity(0), Look.page], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 28).offset(y: -28).allowsHitTesting(false)
+                        .frame(height: 20).offset(y: -20).allowsHitTesting(false)
                 }
                 .ignoresSafeArea(edges: .bottom)
         }

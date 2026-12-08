@@ -152,14 +152,13 @@ struct PGRangeBar: View {
             }
             .frame(height: dot + 8)
             if showLabels {
-                HStack {
+                // The typical price sits under its dot, kept clear of the low and high labels at the ends.
+                PGRangeLabelsLayout(fraction: span > 0 ? (Double(range.typical) - start) / span : 0.5) {
                     Text(Money(cents: range.low).usd)
-                    Spacer()
                     Text(Money(cents: range.typical).usd).fontWeight(.semibold).foregroundStyle(.primary)
-                    Spacer()
                     Text(Money(cents: range.high).usd)
                 }
-                .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+                .font(.footnote).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -170,6 +169,39 @@ struct PGRangeBar: View {
         var s = "Market range: low \(Money(cents: range.low).usd), typical \(Money(cents: range.typical).usd), high \(Money(cents: range.high).usd)"
         if let yours { s += ". Your price \(Money(cents: yours).usd)" }
         return s
+    }
+}
+
+/// The three labels under a range bar: low at the leading end, high at the trailing end, and typical centred at
+/// `fraction` of the width (under its dot), nudged so it never runs into the other two (PGRangeLabelPlacement).
+/// With no room for all three in full (very large text), the end labels give way and truncate.
+struct PGRangeLabelsLayout: Layout {
+    var fraction: Double
+    var gap: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+        let width = proposal.width ?? subviews.map { $0.sizeThatFits(.unspecified).width }.reduce(0, +) + 2 * gap
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 3 else { return }
+        let (low, typical, high) = (subviews[0], subviews[1], subviews[2])
+        let typW = min(typical.sizeThatFits(.unspecified).width, bounds.width)
+        var lowW = low.sizeThatFits(.unspecified).width
+        var highW = high.sizeThatFits(.unspecified).width
+        let room = bounds.width - typW - 2 * gap
+        if lowW + highW > room {
+            lowW = max(0, min(lowW, room / 2))
+            highW = max(0, min(highW, room / 2))
+        }
+        let x = PGRangeLabelPlacement.typicalLeading(center: fraction * bounds.width, width: typW, lowEnd: lowW,
+                                                     highStart: bounds.width - highW, gap: gap)
+        let y = bounds.midY
+        low.place(at: CGPoint(x: bounds.minX, y: y), anchor: .leading, proposal: ProposedViewSize(width: lowW, height: nil))
+        typical.place(at: CGPoint(x: bounds.minX + x, y: y), anchor: .leading, proposal: ProposedViewSize(width: typW, height: nil))
+        high.place(at: CGPoint(x: bounds.maxX, y: y), anchor: .trailing, proposal: ProposedViewSize(width: highW, height: nil))
     }
 }
 

@@ -250,4 +250,15 @@ final class PricingGuideTests: XCTestCase {
         let server = try JSONDecoder().decode(PricingGuide.self, from: data)
         XCTAssertEqual(server, guide, "server/pricing-guide.json is out of step with PricingGuideData.swift")
     }
+
+    func testTypicalLabelSitsUnderItsDotButClearOfTheEnds() {
+        // Room to spare: centred under the dot (dot at 100, label 50 wide).
+        XCTAssertEqual(PGRangeLabelPlacement.typicalLeading(center: 100, width: 50, lowEnd: 50, highStart: 250, gap: 8), 75)
+        // Dot near the low end: pushed right so it starts past the low label.
+        XCTAssertEqual(PGRangeLabelPlacement.typicalLeading(center: 40, width: 50, lowEnd: 50, highStart: 250, gap: 8), 58)
+        // Dot near the high end: pulled left so it ends before the high label.
+        XCTAssertEqual(PGRangeLabelPlacement.typicalLeading(center: 290, width: 50, lowEnd: 50, highStart: 250, gap: 8), 192)
+        // No room between the two: in the middle of the space there is.
+        XCTAssertEqual(PGRangeLabelPlacement.typicalLeading(center: 10, width: 50, lowEnd: 50, highStart: 90, gap: 8), 45)
+    }
 }

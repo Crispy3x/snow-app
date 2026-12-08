@@ -1,6 +1,6 @@
 import Foundation
 
-// The plan screen's arithmetic and words, kept out of the view so they can be tested: which plan it opens on, the five
+// The plan screen's arithmetic and words, kept out of the view so they can be tested: which plan it opens on, the four
 // benefits per plan (read from PlanConfig, so they always match what the plan unlocks), "Save 16%", "about $32.50 a month",
 // the "How billing works" timeline and the one status line under the headline. Prices are whatever the App Store returns;
 // the view passes them in as decimals and formatted text.
@@ -31,6 +31,10 @@ public struct PaywallContent: Equatable, Sendable {
     public let headline: String
     public let benefits: [String]
 
+    /// How many benefits the screen lists: four, so the selected yearly row still shows above the price bar on a 6.1"
+    /// iPhone at the default text size.
+    public static let benefitCount = 4
+
     /// What each plan leads with, among the features it adds over the plan below. A feature listed here that the plan
     /// stops adding (PlanConfig changed) simply drops out.
     static let leadFeatures: [PlanTier: [Feature]] = [
@@ -48,17 +52,17 @@ public struct PaywallContent: Equatable, Sendable {
         case .crew:
             lines.append("\(TeamRules.seatText(for: tier)) or subs")
             lines += added.prefix(3).map(\.title)
-            if let below, below != .free { lines.append("Everything in \(below.displayName)") }
+            if let below, below != .free { lines.append("Everything in \(below.displayName)") }   // shown only if a feature drops out
         case .solo:
             if plan.limits.clients == nil && plan.limits.properties == nil && plan.limits.savedRoutes == nil {
                 lines.append("No caps on clients, properties or routes")
             }
             lines += added.prefix(3).map(\.title)
-            lines.append("You and \(TeamRules.seatText(for: tier).lowercased())")
+            lines.append("You and \(TeamRules.seatText(for: tier).lowercased())")   // shown only if a feature drops out
         case .free:
-            lines = plan.features.sorted { $0.rawValue < $1.rawValue }.prefix(5).map(\.title)
+            lines = plan.features.sorted { $0.rawValue < $1.rawValue }.prefix(benefitCount).map(\.title)
         }
-        return PaywallContent(tier: tier, label: "Ridgeline \(plan.name)", headline: headline(tier), benefits: Array(lines.prefix(5)))
+        return PaywallContent(tier: tier, label: "Ridgeline \(plan.name)", headline: headline(tier), benefits: Array(lines.prefix(benefitCount)))
     }
 
     static func headline(_ tier: PlanTier) -> String {

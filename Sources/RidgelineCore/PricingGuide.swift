@@ -118,6 +118,20 @@ public struct PGRange: Codable, Equatable, Sendable {
     }
 }
 
+/// Where the typical price's label goes under a range bar: centred under its dot, but kept clear of the low and high
+/// labels at the ends. All values are points along the bar's width.
+public enum PGRangeLabelPlacement {
+    /// The leading edge of the typical label. `center` is the dot's position, `lowEnd` where the low label ends and
+    /// `highStart` where the high label starts; `gap` is the room kept on each side. When there is not room for the label
+    /// between the two, it sits in the middle of what room there is.
+    public static func typicalLeading(center: Double, width: Double, lowEnd: Double, highStart: Double, gap: Double) -> Double {
+        let minX = lowEnd + gap
+        let maxX = highStart - gap - width
+        guard minX <= maxX else { return (lowEnd + highStart - width) / 2 }
+        return Swift.min(Swift.max(center - width / 2, minX), maxX)
+    }
+}
+
 public enum PGVerdict: String, Equatable, Sendable {
     case belowMarket, withinMarket, aboveMarket
 

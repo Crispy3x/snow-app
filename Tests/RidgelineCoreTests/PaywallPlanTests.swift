@@ -46,18 +46,19 @@ final class PaywallPlanTests: XCTestCase {
         XCTAssertEqual(crew.label, "Ridgeline Crew")
         XCTAssertEqual(crew.headline, "Run every storm from one phone")
         XCTAssertEqual(crew.benefits, ["No limit on team members or subs", "Storm dispatch, live board and crew map",
-                                       "Subcontractors and their pay", "Automatic client emails", "Everything in Solo"])
+                                       "Subcontractors and their pay", "Automatic client emails"])
         let solo = PaywallContent.content(for: .solo)
         XCTAssertEqual(solo.label, "Ridgeline Solo")
         XCTAssertEqual(solo.benefits, ["No caps on clients, properties or routes", "Card payments on invoices",
-                                       "Client pages and website tracker", "Claim packet PDF", "You and 1 team member"])
+                                       "Client pages and website tracker", "Claim packet PDF"])
         // Every feature named is one the plan really adds over the plan below.
         for tier in [PlanTier.solo, .crew] {
             let below = PlanConfig.definition(tier == .crew ? .solo : .free).features
             for f in PaywallContent.leadFeatures[tier] ?? [] {
                 XCTAssertTrue(PlanConfig.definition(tier).features.contains(f) && !below.contains(f), "\(tier) \(f)")
             }
-            XCTAssertLessThanOrEqual(PaywallContent.content(for: tier).benefits.count, 5)
+            XCTAssertLessThanOrEqual(PaywallContent.content(for: tier).benefits.count, PaywallContent.benefitCount)
+            XCTAssertEqual(PaywallContent.benefitCount, 4)
         }
     }
 
