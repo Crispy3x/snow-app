@@ -18,6 +18,9 @@ public struct StormRun: Identifiable, Equatable, Codable, Sendable {
     public var routes: [StormRoutePlan]?
     /// The National Weather Service forecast in effect when the storm was started. Set once, never edited.
     public var dispatchForecast: StormDispatchForecast?
+    /// Ridgeline Ops Pro, phase 5 (VerifiedWeather.swift): what the National Weather Service observed across the storm
+    /// window, saved by code once the storm is finished. Never edited. Nil until then (left out of the JSON).
+    public var verifiedWeather: StormVerifiedWeather?
 
     public init(id: UUID = UUID(), stormID: UUID, stormName: String, startedAt: Date, expectedInches: Double,
                 siteIDs: [UUID], jobIDs: [UUID], finishedAt: Date? = nil, invoiceNumbers: [String] = [],

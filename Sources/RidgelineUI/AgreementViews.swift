@@ -484,6 +484,10 @@ struct StormBatchReviewSheet: View {
                             StatusPill(text: stateText(row.state), color: stateColor(row.state))
                         }
                     }
+                    // Recorded depth (billed) next to the weather service's grid estimate (shown only, never billed).
+                    if let depths = row.depthComparison {
+                        Label(depths, systemImage: "ruler").font(.footnote).foregroundStyle(.secondary)
+                    }
                     ForEach(Array(row.flags.enumerated()), id: \.offset) { _, f in
                         Label(f.detail, systemImage: f.kind.symbol).font(.footnote).foregroundStyle(.orange)
                     }

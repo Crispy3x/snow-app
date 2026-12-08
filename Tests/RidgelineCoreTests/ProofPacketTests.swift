@@ -153,7 +153,7 @@ final class ProofPacketTests: XCTestCase {
         XCTAssertEqual(value(p, "Status"), "Done")
         XCTAssertEqual(value(p, "Snow depth"), "3.5 in")
         XCTAssertEqual(value(p, "Material"), "Rock salt, 200 lb")
-        XCTAssertEqual(value(p, "Weather"), "Light snow")
+        XCTAssertEqual(value(p, "Crew note (weather)"), "Light snow")
         XCTAssertEqual(value(p, "At the site"), "Yes, phone was at the site")
         XCTAssertEqual(value(p, "Photos"), "2 (1 before, 1 after)")
         XCTAssertEqual(p.custody, .photosNotChecked)

@@ -51,7 +51,7 @@ public enum InvoicePDF {
     }
 
     /// Currency signs outside basic Latin, as WinAnsi octal codes.
-    static let winAnsi: [Unicode.Scalar: String] = ["\u{A3}": "\\243", "\u{20AC}": "\\200", "\u{A5}": "\\245"]
+    static let winAnsi: [Unicode.Scalar: String] = ["\u{A3}": "\\243", "\u{20AC}": "\\200", "\u{A5}": "\\245", "\u{B0}": "\\260", "\u{B7}": "\\267"]
 
     static func escape(_ text: String) -> String {
         var out = safe(text).replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "(", with: "\\(").replacingOccurrences(of: ")", with: "\\)")
@@ -397,6 +397,13 @@ extension InvoicePDF {
 extension AppData {
     /// The quote or signed agreement as a PDF. Nil when the quote cannot be found.
     public func signedAgreementPDF(quoteID: UUID, calendar: Calendar = .current) -> (filename: String, data: Data)? {
+        guard let q = quotes.first(where: { $0.id == quoteID }), let content = agreementContent(quoteID: quoteID, calendar: calendar) else { return nil }
+        let safe = String(q.number.filter { $0.isLetter || $0.isNumber || $0 == "-" }.prefix(30))
+        return ("\(q.signature == nil ? "Quote" : "Agreement")-\(safe.isEmpty ? "quote" : safe).pdf", InvoicePDF.agreement(content))
+    }
+
+    /// What the quote or signed agreement PDF shows, also used by the claim packet (ClaimPacket.swift).
+    public func agreementContent(quoteID: UUID, calendar: Calendar = .current) -> InvoicePDF.AgreementContent? {
         guard let q = quotes.first(where: { $0.id == quoteID }) else { return nil }
         // The signed version prints what the customer saw (the published document), so the PDF matches the hash.
         let doc: QuoteDocument
@@ -418,10 +425,8 @@ extension AppData {
         }
         // After signing, the schedule is the one for the customer's choices.
         let schedule = q.signature != nil ? AgreementWording.schedule(q.effectiveAgreement, calendar: calendar) : doc.schedule
-        let content = InvoicePDF.AgreementContent(company: doc.company, number: doc.number, customer: doc.customer, address: doc.address,
-                                                  season: doc.season, issued: doc.issued, lines: lines, rules: doc.rules, schedule: schedule,
-                                                  totals: doc.totals, notes: doc.notes, consent: doc.consent, signed: signed)
-        let safe = String(q.number.filter { $0.isLetter || $0.isNumber || $0 == "-" }.prefix(30))
-        return ("\(q.signature == nil ? "Quote" : "Agreement")-\(safe.isEmpty ? "quote" : safe).pdf", InvoicePDF.agreement(content))
+        return InvoicePDF.AgreementContent(company: doc.company, number: doc.number, customer: doc.customer, address: doc.address,
+                                           season: doc.season, issued: doc.issued, lines: lines, rules: doc.rules, schedule: schedule,
+                                           totals: doc.totals, notes: doc.notes, consent: doc.consent, signed: signed)
     }
 }

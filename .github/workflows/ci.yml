@@ -71,7 +71,7 @@ jobs:
             name="$1"; shift
             xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
             xcrun simctl launch "$UDID" "$BID" -uiShot "$name" "$@" >/dev/null
-            sleep 3
+            sleep "${WAIT:-3}"
             xcrun simctl io "$UDID" screenshot "shots/raw.png" >/dev/null 2>&1
             sips -s format jpeg -s formatOptions 72 -Z 1500 shots/raw.png --out "shots/$name${SUFFIX}.jpg" >/dev/null
           }
@@ -101,6 +101,12 @@ jobs:
           SUFFIX="-mid"; shoot quoteEditor -uiAnchor 0.45
           SUFFIX="-end"; shoot quoteEditor -uiAnchor 1; shoot stormBatch -uiAnchor 1
           SUFFIX=""
+          # Verified weather and the claim packet: the proof screen, the range picker, and the PDF's first pages.
+          shoot proofWeather; shoot claimPacket
+          SUFFIX="-mid"; shoot proofWeather -uiAnchor 0.5
+          SUFFIX="-end"; shoot claimPacket -uiAnchor 1
+          SUFFIX=""
+          for n in 1 2 3 4; do WAIT=10 SUFFIX="-p$n" shoot claimPacketPDF -uiPage "$n"; done
           SUFFIX="-optimize"; shoot routeList -uiOptimize YES
           SUFFIX="-mid"; shoot routeList -uiAnchor 0.35
           SUFFIX=""

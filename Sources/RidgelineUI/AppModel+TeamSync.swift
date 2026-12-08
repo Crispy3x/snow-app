@@ -174,6 +174,8 @@ extension AppModel {
         teamSyncRuntime.signedIn = true
         // Storm routes sent to this person, new stop orders and other drivers' stops (AppModel+StormDispatch.swift).
         stormDispatchAfterPull(before: beforePull)
+        // Verified weather for visits that arrived from other phones (AppModel+VerifiedWeather.swift).
+        Task { await stampVerifiedWeather() }
         // Saved routes, so a route's crew gets it on their phone. Skipped quietly when the server has no table for them yet.
         await syncSavedRoutesWithTeam(cloud, businessID: businessID)
         // The client tracker keys for the owner's other devices and the crew (AppModel+PortalHosting.swift).

@@ -101,7 +101,7 @@ enum ScreenshotMode {
     }
 
     /// Screens shown on their own, outside the main shell.
-    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "crewClockIn", "memberPin", "timesheetEdit", "reports", "transactions", "customers", "broadcast", "taxCurrency", "propertyDetails", "stormFromRoutes", "stormBoard", "stormRouteStops", "crewMap", "quoteEditor", "stormBatch", "stripeSettings"]
+    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "crewClockIn", "memberPin", "timesheetEdit", "reports", "transactions", "customers", "broadcast", "taxCurrency", "propertyDetails", "stormFromRoutes", "stormBoard", "stormRouteStops", "crewMap", "quoteEditor", "stormBatch", "stripeSettings", "proofWeather", "claimPacket", "claimPacketPDF"]
 
     @MainActor static func prepare(_ model: AppModel) {
         guard let shot else { return }
@@ -152,6 +152,7 @@ enum ScreenshotMode {
         if shot == "quotes" || shot == "quoteEditor" { addAgreementQuoteSample(&d) }   // AgreementViews.swift
         if shot == "stormBatch" { addStormBatchSamples(&d) }
         if shot == "stripeSettings" { addCardPaymentSample(&d) }
+        if Self.claimShots.contains(shot) { addAgreementQuoteSample(&d); addClaimSamples(&d) }   // ScreenshotMode+Claim.swift
         if shot == "weather" {
             // Four big lots with deeper triggers, so the snowfall card shows some sites still under theirs.
             let lots: [(String, String)] = [("Northgate Mall", "2400 Northgate Dr"), ("St. Mary's Church", "55 Chapel Rd"),
@@ -395,6 +396,9 @@ enum ScreenshotMode {
         case "stormBatch":
             if let run = model.data.activeStormRun { StormBatchReviewSheet(stormName: run.stormName) }
         case "stripeSettings": NavigationStack { AppPage(title: "Settings", icon: "gearshape.fill") { StripeSettingsCard() }.pageBackground() }
+        case "proofWeather": ProofView()
+        case "claimPacket": ClaimPacketSheet(siteIDs: model.data.sites.map(\.id), startSiteID: model.data.sites.first?.id)
+        case "claimPacketPDF": ClaimPacketPagePreview(page: pdfPage)
         case "propertyDetails":
             if let c = model.data.customers.first, let site = model.data.sites.first(where: { $0.customerID == c.id }) {
                 PropertyDetailsSheet(siteID: site.id, showMoney: true)

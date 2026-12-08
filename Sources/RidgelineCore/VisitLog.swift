@@ -75,6 +75,10 @@ public struct VisitRecord: Identifiable, Equatable, Codable, Sendable {
     public var materials: [VisitMaterialEntry]?
     /// The route run the visit was logged from, when it came from Drive mode.
     public var routeRunID: UUID?
+    /// Ridgeline Ops Pro, phase 5: why a skipped visit was not serviced, when it was the customer's choice
+    /// (`.customerDeclined`). The status stays `.skipped(reason:)`, so older app versions read it as a skip and it is
+    /// never billed. Nil on every other visit (left out of the JSON, so older visits keep their hash).
+    public var outcome: VisitOutcome?
 
     public init(id: UUID = UUID(), siteID: UUID, crewMemberName: String, stormID: String, arrival: Date,
                 departure: Date? = nil, geofence: GeofenceStatus = .unknown, status: VisitStatus = .completed,
@@ -82,7 +86,7 @@ public struct VisitRecord: Identifiable, Equatable, Codable, Sendable {
                 photos: [PhotoRef] = [], note: String = "", material: MaterialType? = nil, materialAmount: Double? = nil,
                 checkInMethod: VisitCheckMethod? = nil, checkOutMethod: VisitCheckMethod? = nil, crewNames: [String]? = nil,
                 servicesDone: [String]? = nil, gpsPoint: VisitGPSPoint? = nil, materials: [VisitMaterialEntry]? = nil,
-                routeRunID: UUID? = nil) {
+                routeRunID: UUID? = nil, outcome: VisitOutcome? = nil) {
         self.id = id
         self.siteID = siteID
         self.crewMemberName = crewMemberName
@@ -105,6 +109,23 @@ public struct VisitRecord: Identifiable, Equatable, Codable, Sendable {
         self.gpsPoint = gpsPoint
         self.materials = materials
         self.routeRunID = routeRunID
+        self.outcome = outcome
+    }
+
+    /// The customer turned the service down at the door (or asked the crew to leave). Always a skipped visit.
+    public var isCustomerDeclined: Bool {
+        if case .skipped = status { return outcome == .customerDeclined }
+        return false
+    }
+
+    /// "Done", "Could not service: Gate locked", "Customer declined service: Not needed today".
+    public var outcomeText: String {
+        switch status {
+        case .completed: return "Done"
+        case .skipped(let reason):
+            let head = isCustomerDeclined ? "Customer declined service" : "Could not service"
+            return reason.isEmpty ? head : "\(head): \(reason)"
+        }
     }
 
     public var hasBeforePhoto: Bool { photos.contains { $0.kind == .before } }
@@ -162,6 +183,33 @@ public struct VisitRecord: Identifiable, Equatable, Codable, Sendable {
     }
 }
 
+/// Why a visit ended the way it did, beyond done or skipped. Saved as a plain string, so a value added by a later app
+/// version still loads (and keeps its hash) on an older one.
+public struct VisitOutcome: RawRepresentable, Hashable, Codable, Sendable {
+    public var rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public init(from decoder: Decoder) throws { rawValue = try decoder.singleValueContainer().decode(String.self) }
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(rawValue)
+    }
+
+    /// The customer declined the service. Logged as a skipped visit with the customer's reason.
+    public static let customerDeclined = VisitOutcome(rawValue: "customerDeclined")
+}
+
+/// The verified weather attached to one visit (VerifiedWeather.swift). Stamps form their own chain inside the log, and
+/// each one also covers the hash of the visit entry it belongs to, so changing the weather, moving it to another visit
+/// or changing the visit afterwards all break `VisitLog.verify()`. A visit gets at most one stamp, never replaced.
+public struct VisitWeatherStamp: Equatable, Codable, Sendable {
+    public var visitID: UUID
+    /// The visit entry's hash when the weather was attached.
+    public var visitHash: String
+    public var weather: VerifiedWeather
+    public var previousHash: String
+    public var hash: String
+}
+
 public struct VisitLogEntry: Equatable, Codable, Sendable {
     public var record: VisitRecord
     public var previousHash: String
@@ -178,6 +226,9 @@ public struct VisitLogEntry: Equatable, Codable, Sendable {
 /// This makes the log tamper-evident for insurance and claim disputes; it is not a legal guarantee on its own.
 public struct VisitLog: Equatable, Codable, Sendable {
     public private(set) var entries: [VisitLogEntry] = []
+    /// Verified weather per visit (Ridgeline Ops Pro, phase 5). Nil in logs saved before it, and left out of the saved
+    /// JSON until the first stamp, so older files write back unchanged.
+    public private(set) var weatherStamps: [VisitWeatherStamp]? = nil
     public static let genesisHash = String(repeating: "0", count: 64)
 
     public init() {}
@@ -196,7 +247,38 @@ public struct VisitLog: Equatable, Codable, Sendable {
         return true
     }
 
+    /// Attaches verified weather to a visit in the log. False when the visit is not here or already has its weather.
+    @discardableResult
+    public mutating func attachWeather(_ weather: VerifiedWeather, toVisit visitID: UUID) -> Bool {
+        guard let entry = entries.first(where: { $0.record.id == visitID }),
+              !(weatherStamps ?? []).contains(where: { $0.visitID == visitID }) else { return false }
+        let previous = weatherStamps?.last?.hash ?? Self.genesisHash
+        let stamp = VisitWeatherStamp(visitID: visitID, visitHash: entry.hash, weather: weather, previousHash: previous,
+                                      hash: Self.stampHash(weather, visitID: visitID, visitHash: entry.hash, previous: previous))
+        weatherStamps = (weatherStamps ?? []) + [stamp]
+        return true
+    }
+
+    public func weatherStamp(for visitID: UUID) -> VisitWeatherStamp? {
+        weatherStamps?.first { $0.visitID == visitID }
+    }
+
+    /// The stamp's own hash still matches, and it still belongs to the visit entry as it is now.
+    public func stampIntact(_ stamp: VisitWeatherStamp) -> Bool {
+        guard let entry = entries.first(where: { $0.record.id == stamp.visitID }), entry.hash == stamp.visitHash else { return false }
+        return stamp.hash == Self.stampHash(stamp.weather, visitID: stamp.visitID, visitHash: stamp.visitHash, previous: stamp.previousHash)
+    }
+
+    static func stampHash(_ weather: VerifiedWeather, visitID: UUID, visitHash: String, previous: String) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        let json = (try? encoder.encode(weather)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        return SHA256.hex(previous + visitID.uuidString + visitHash + json)
+    }
+
     public func verify() -> Bool {
+        guard verifyWeather() else { return false }
         var previous = Self.genesisHash
         for e in entries {
             if e.synced == true {
@@ -207,6 +289,18 @@ public struct VisitLog: Equatable, Codable, Sendable {
             if e.previousHash != previous { return false }
             if e.hash != Self.hash(e.record, previous: previous) { return false }
             previous = e.hash
+        }
+        return true
+    }
+
+    /// The weather stamps chain, belong to visits in the log as they are now, and each visit has at most one.
+    private func verifyWeather() -> Bool {
+        guard let stamps = weatherStamps else { return true }
+        var previous = Self.genesisHash
+        var seen = Set<UUID>()
+        for s in stamps {
+            guard s.previousHash == previous, seen.insert(s.visitID).inserted, stampIntact(s) else { return false }
+            previous = s.hash
         }
         return true
     }
@@ -226,6 +320,11 @@ public struct VisitLog: Equatable, Codable, Sendable {
     // Test hook: lets tests simulate tampering without a public mutator.
     mutating func _tamper(at index: Int, _ change: (inout VisitRecord) -> Void) {
         change(&entries[index].record)
+    }
+
+    mutating func _tamperWeather(at index: Int, _ change: (inout VisitWeatherStamp) -> Void) {
+        guard weatherStamps != nil else { return }
+        change(&weatherStamps![index])
     }
 }
 
@@ -250,13 +349,16 @@ public enum DisputePacket {
         for r in records {
             let out = r.departure.map { f.string(from: $0) } ?? "n/a"
             var status = "completed"
-            if case .skipped(let reason) = r.status { status = "skipped (\(reason))" }
+            if case .skipped(let reason) = r.status {
+                status = r.isCustomerDeclined ? "customer declined service (\(reason))" : "skipped (\(reason))"
+            }
             lines.append("\(f.string(from: r.arrival)) to \(out) | storm \(r.stormID) | \(status)")
             lines.append("  crew: \(r.allCrewNames.joined(separator: ", ")) | at site (location check): \(r.geofence.rawValue) | depth: \(r.snowDepthInches) in | salt: \(r.saltPounds) lb")
             if r.material != nil || r.materials != nil { lines.append("  material: \(r.materialSummary)") }
             if let services = r.servicesDone, !services.isEmpty { lines.append("  services: \(services.joined(separator: ", "))") }
             if let point = r.gpsPoint { lines.append("  GPS: \(point.text)") }
-            if !r.weatherNote.isEmpty { lines.append("  weather: \(r.weatherNote)") }
+            if let w = log.weatherStamp(for: r.id)?.weather { lines.append("  verified weather (\(w.source)): \(VerifiedWeatherText.summary(w))") }
+            if !r.weatherNote.isEmpty { lines.append("  crew note on weather: \(r.weatherNote)") }
             lines.append("  photos: \(r.photos.count) (before: \(r.hasBeforePhoto ? "yes" : "no"), after: \(r.hasAfterPhoto ? "yes" : "no"))")
             if !r.note.isEmpty { lines.append("  note: \(r.note)") }
         }

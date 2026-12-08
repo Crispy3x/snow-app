@@ -240,7 +240,7 @@ public struct NWSClient: Sendable {
         String(format: "%.2f,%.2f", c.latitude, c.longitude)
     }
 
-    private func get(_ url: URL) async throws -> Data {
+    func get(_ url: URL) async throws -> Data {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.timeoutInterval = 20
@@ -257,6 +257,8 @@ public struct NWSClient: Sendable {
         public var forecast: URL?
         public var hourly: URL?
         public var place: String?
+        /// The stations near the grid point, nearest first (`observationStations`). Used for verified weather.
+        public var stations: URL? = nil
     }
 
     /// Only links that stay on the weather service are followed.
@@ -289,7 +291,8 @@ public struct NWSClient: Sendable {
            let city = rel["city"] as? String, !city.isEmpty {
             place = (rel["state"] as? String).map { $0.isEmpty ? city : "\(city), \($0)" } ?? city
         }
-        return PointLinks(grid: gridURL, forecast: onService(props["forecast"]), hourly: onService(props["forecastHourly"]), place: place)
+        return PointLinks(grid: gridURL, forecast: onService(props["forecast"]), hourly: onService(props["forecastHourly"]), place: place,
+                          stations: onService(props["observationStations"]))
     }
 
     public func forecast(near coordinate: Coordinate) async throws -> NWSForecast {

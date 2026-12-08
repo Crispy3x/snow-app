@@ -28,7 +28,33 @@ public struct StormBatchRow: Identifiable, Equatable, Sendable {
     public let flags: [BillingFlag]
     /// The client can be emailed (agreed to messages, valid address, not opted out).
     public let canEmail: Bool
+    /// The deepest snow the crew recorded at the property in this storm. Billing uses this.
+    public var recordedDepthInches: Double? = nil
+    /// The National Weather Service grid estimate of snowfall for the storm at this property (VerifiedWeather.swift),
+    /// shown next to the recorded depth. Never used for billing.
+    public var verifiedSnowInches: Double? = nil
     public var id: UUID { siteID }
+
+    /// "Recorded 5 in · NWS grid estimate 4.6 in", or nil without either number.
+    public var depthComparison: String? {
+        var parts: [String] = []
+        if let r = recordedDepthInches { parts.append("Recorded \(MaterialFormat.number(r)) in") }
+        if let v = verifiedSnowInches { parts.append("\(VerifiedWeatherGridEstimate.label) \(MaterialFormat.number(v)) in") }
+        return parts.isEmpty ? nil : parts.joined(separator: " \u{00B7} ")
+    }
+}
+
+/// When recorded depth and the weather service's grid estimate disagree enough for the office to look.
+public enum StormWeatherCheck {
+    /// At least this many inches apart...
+    public static let minInches = 2.0
+    /// ...and the smaller is less than this share of the larger.
+    public static let maxRatio = 0.5
+
+    public static func disagrees(recorded: Double, verified: Double) -> Bool {
+        let hi = max(recorded, verified), lo = min(recorded, verified)
+        return hi - lo >= minInches && lo < hi * maxRatio
+    }
 }
 
 public struct StormBatchReview: Equatable, Sendable {
@@ -68,22 +94,33 @@ extension AppData {
                 continue
             }
             guard let contract = contracts.last(where: { $0.siteID == siteID }) else {
-                let flags = BillingFlags.review(visits: records.map { $0.asBillingVisit() }, triggerInches: site.triggerInches, checksDepth: true)
-                rows.append(StormBatchRow(siteID: siteID, customerName: name, address: site.address, state: .noContract, invoiceNumber: nil,
-                                          total: .zero, flags: flags, canEmail: canEmail))
+                var flags = BillingFlags.review(visits: records.map { $0.asBillingVisit() }, triggerInches: site.triggerInches, checksDepth: true)
+                let check = stormWeatherCheck(records: records, stormName: stormName)
+                if let flag = check.flag { flags.append(flag) }
+                var row = StormBatchRow(siteID: siteID, customerName: name, address: site.address, state: .noContract, invoiceNumber: nil,
+                                        total: .zero, flags: flags, canEmail: canEmail)
+                row.recordedDepthInches = check.recorded
+                row.verifiedSnowInches = check.verified
+                rows.append(row)
                 continue
             }
             let invoice = invoices.first { inv in inv.siteID == siteID && !inv.isVoid && inv.lines.contains { $0.stormID == stormName && !$0.isLateFee } }
             let billing = contractStormBilling(contract, stormID: stormName, excludingInvoice: invoice?.id)
-            let flags = billing.flags.filter { $0.stormID == nil || $0.stormID == stormName }
+            var flags = billing.flags.filter { $0.stormID == nil || $0.stormID == stormName }
+            let check = stormWeatherCheck(records: records, stormName: stormName)
+            if let flag = check.flag { flags.append(flag) }
+            var row: StormBatchRow
             if let invoice {
                 let state: StormBatchRow.State = invoice.status(now: now) == .draft ? .draft : .sent
-                rows.append(StormBatchRow(siteID: siteID, customerName: name, address: site.address, state: state, invoiceNumber: invoice.number,
-                                          total: invoice.total, flags: flags, canEmail: canEmail))
+                row = StormBatchRow(siteID: siteID, customerName: name, address: site.address, state: state, invoiceNumber: invoice.number,
+                                    total: invoice.total, flags: flags, canEmail: canEmail)
             } else {
-                rows.append(StormBatchRow(siteID: siteID, customerName: name, address: site.address, state: .nothingToBill, invoiceNumber: nil,
-                                          total: .zero, flags: flags, canEmail: canEmail))
+                row = StormBatchRow(siteID: siteID, customerName: name, address: site.address, state: .nothingToBill, invoiceNumber: nil,
+                                    total: .zero, flags: flags, canEmail: canEmail)
             }
+            row.recordedDepthInches = check.recorded
+            row.verifiedSnowInches = check.verified
+            rows.append(row)
         }
         // Flagged rows first, so the office looks at them before sending.
         let sorted = rows.enumerated().sorted { a, b in
@@ -91,6 +128,22 @@ extension AppData {
             return fa != fb ? fa < fb : a.offset < b.offset
         }.map(\.element)
         return StormBatchReview(stormName: stormName, rows: sorted)
+    }
+
+    /// Recorded depth against the weather service's grid estimate for one property in a storm: the deepest recorded depth,
+    /// the largest grid estimate among the property's stamped visits (else the storm's own), and a flag when they are far apart.
+    func stormWeatherCheck(records: [VisitRecord], stormName: String) -> (recorded: Double?, verified: Double?, flag: BillingFlag?) {
+        let done = records.filter { $0.status == .completed }
+        let depths = done.map(\.snowDepthInches).filter { $0 > 0 }
+        let recorded = depths.max()
+        var verified = done.compactMap { verifiedWeather(forVisit: $0.id)?.grid?.snowfallInches }.max()
+        if verified == nil { verified = stormRuns.last(where: { $0.stormName == stormName })?.verifiedWeather?.grid?.snowfallInches }
+        var flag: BillingFlag?
+        if let r = recorded, let v = verified, StormWeatherCheck.disagrees(recorded: r, verified: v) {
+            flag = BillingFlag(kind: .weatherDisagrees, stormID: stormName,
+                               detail: "Recorded \(MaterialFormat.number(r)) in, \(VerifiedWeatherGridEstimate.label) \(MaterialFormat.number(v)) in. Billing uses the recorded depth.")
+        }
+        return (recorded, verified, flag)
     }
 
     /// Drafts every property's invoice for the storm that is not invoiced yet (never twice), then the review.

@@ -8,6 +8,7 @@ struct ProofView: View {
     @State private var siteID: UUID?
     /// Photo fingerprint checks by file name, filled in the background (hashing big photos is slow).
     @State private var photoChecks: [String: PhotoCheck] = [:]
+    @State private var showClaimPacket = false
 
     private var site: Site? {
         model.data.sites.first { $0.id == siteID } ?? model.data.sites.first
@@ -35,17 +36,22 @@ struct ProofView: View {
                         let waiting = TeamSync.pendingIDs(.visit, in: model.data)   // empty when team sync is off
                         ForEach(Array(proofs.reversed())) { proof in VisitProofCard(proof: proof, waitingToSync: waiting.contains(proof.id)) }
                     }
+                    // One PDF for an insurer or a dispute: visits, photos, weather, maps, agreement, edits (ClaimPacketViews.swift).
+                    PrimaryActionButton(title: "Claim packet (PDF)", icon: "doc.richtext") { showClaimPacket = true }
                     ShareLink(item: text) {
                         HStack(spacing: 8) {
                             Image(systemName: "square.and.arrow.up")
-                            Text("Share packet").font(.title3.weight(.semibold))
+                            Text("Share as text").font(.title3.weight(.medium))
                         }
-                        .foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 16)
-                        .background(Theme.accent(model.data.profile.accentColor), in: Capsule())
+                        .foregroundStyle(.primary).frame(maxWidth: .infinity).padding(.vertical, 14)
+                        .background(Look.pill, in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
                 .navigationTitle("Proof")
+                .sheet(isPresented: $showClaimPacket) {
+                    ClaimPacketSheet(siteIDs: model.data.sites.map(\.id), startSiteID: site.id)
+                }
                 .task(id: "\(site.id)-\(model.data.visitLog.entries.count)") { await checkPhotos(for: site) }
             } else {
                 AppPage {
@@ -82,6 +88,7 @@ private struct VisitProofCard: View {
                 if index > 0 { RowDivider() }
                 FactRow(label: fact.label, value: fact.value, valueColor: color(fact.tone))
             }
+            VerifiedWeatherBlock(facts: proof.weather, fingerprint: proof.weatherFingerprint)
             RowDivider()
             Label(proof.custody.text, systemImage: proof.custody.isGood ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                 .font(.subheadline.weight(.semibold))

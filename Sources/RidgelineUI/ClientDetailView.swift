@@ -11,6 +11,7 @@ private enum ClientSheet: Identifiable {
     case measure(Site)
     case property(Site?)
     case photo(Int)
+    case claimPacket(UUID)
 
     var id: String {
         switch self {
@@ -21,6 +22,7 @@ private enum ClientSheet: Identifiable {
         case .measure(let site): return "measure-\(site.id.uuidString)"
         case .property(let site): return "property-\(site?.id.uuidString ?? "new")"
         case .photo(let index): return "photo-\(index)"
+        case .claimPacket(let id): return "claim-\(id.uuidString)"
         }
     }
 }
@@ -462,6 +464,11 @@ struct ClientDetailView: View {
     }
 
     @ViewBuilder private func propertyActions(_ site: Site, link: String?) -> some View {
+        // Proof of service for an insurer or a dispute, as one PDF (ClaimPacketViews.swift).
+        if model.data.visitLog.entries.contains(where: { $0.record.siteID == site.id }) {
+            RowDivider()
+            SecondaryActionButton(title: "Claim packet (PDF)", icon: "doc.richtext") { sheet = .claimPacket(site.id) }
+        }
         if canEdit {
             RowDivider()
             SecondaryActionButton(title: site.instructions.isEmpty ? "Add gate code or change address" : "Change address or instructions", icon: "pencil") {
@@ -665,6 +672,8 @@ struct ClientDetailView: View {
             }
         case .property(let site):
             PropertyEditorSheet(customerID: customerID, site: site) { message in propertyNote = message }
+        case .claimPacket(let siteID):
+            ClaimPacketSheet(siteIDs: (snapshot?.sites ?? model.data.sites.filter { $0.customerID == customerID }).map(\.id), startSiteID: siteID)
         case .photo(let index):
             ClientPhotoViewer(photos: Array((snapshot?.overview.photos ?? []).prefix(Self.photosShown)), index: index)
         }

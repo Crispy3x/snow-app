@@ -18,6 +18,9 @@ public enum BillingFlagKind: String, Codable, CaseIterable, Sendable {
     case missingProof
     /// No snow depth was recorded, so the trigger and depth tiers could not be checked.
     case noDepth
+    /// The recorded depth and the National Weather Service grid estimate are far apart (phase 5). Billing still uses
+    /// the recorded depth; the flag asks the office to look.
+    case weatherDisagrees
 
     public var title: String {
         switch self {
@@ -26,6 +29,7 @@ public enum BillingFlagKind: String, Codable, CaseIterable, Sendable {
         case .capReached: return "Cap reached"
         case .missingProof: return "Missing proof"
         case .noDepth: return "No depth"
+        case .weatherDisagrees: return "Weather differs"
         }
     }
 
@@ -36,6 +40,7 @@ public enum BillingFlagKind: String, Codable, CaseIterable, Sendable {
         case .capReached: return "gauge.with.dots.needle.100percent"
         case .missingProof: return "camera.badge.ellipsis"
         case .noDepth: return "ruler"
+        case .weatherDisagrees: return "cloud.snow"
         }
     }
 }

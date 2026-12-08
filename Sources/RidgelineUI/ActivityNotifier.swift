@@ -133,6 +133,8 @@ struct ActivityChecksModifier: ViewModifier {
                     await ActivityCenter.shared.check(model)
                     // Signed quotes, card payments and due installments (AppModel+ProBilling.swift); quiet without a server.
                     if ScreenshotMode.shot == nil, model.data.session != nil { await model.syncProBilling() }
+                    // Verified weather for visits saved with no signal and for finished storms (AppModel+VerifiedWeather.swift).
+                    await model.stampVerifiedWeather()
                     try? await Task.sleep(for: ActivityCenter.openInterval)
                 }
             }

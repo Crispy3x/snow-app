@@ -235,6 +235,11 @@ public struct VisitProof: Identifiable, Equatable, Sendable {
     public let custody: CustodyStatus
     /// The visit's hash in the log.
     public let fingerprint: String
+    /// The verified weather (VerifiedWeather.swift), set by the app from the National Weather Service. Empty until the
+    /// app has looked it up.
+    public var weather: [ProofFact] = []
+    /// The weather stamp's hash, when there is one.
+    public var weatherFingerprint: String? = nil
 }
 
 public enum ProofPacket {
@@ -245,11 +250,13 @@ public enum ProofPacket {
         return log.entries
             .filter { $0.record.siteID == site.id }
             .sorted { $0.record.arrival < $1.record.arrival }
-            .map { proof(for: $0, logVerified: verified, timeZone: timeZone, photoCheck: photoCheck) }
+            .map { proof(for: $0, logVerified: verified, timeZone: timeZone, photoCheck: photoCheck, weather: log.weatherStamp(for: $0.record.id),
+                         weatherIntact: log.weatherStamp(for: $0.record.id).map(log.stampIntact) ?? true) }
     }
 
     public static func proof(for entry: VisitLogEntry, logVerified: Bool, timeZone: TimeZone = .current,
-                             photoCheck: (PhotoRef) -> PhotoCheck = { _ in .notChecked }) -> VisitProof {
+                             photoCheck: (PhotoRef) -> PhotoCheck = { _ in .notChecked },
+                             weather: VisitWeatherStamp? = nil, weatherIntact: Bool = true) -> VisitProof {
         let r = entry.record
         let full = dateFormatter("MMM d, yyyy h:mm a", timeZone)
         let day = dateFormatter("MMM d, yyyy", timeZone)
@@ -262,7 +269,12 @@ public enum ProofPacket {
         facts.append(ProofFact("Time on site", r.departure == nil ? "Not recorded" : duration(r.durationHours * 3600)))
         switch r.status {
         case .completed: facts.append(ProofFact("Status", "Done", tone: .good))
-        case .skipped(let reason): facts.append(ProofFact("Status", reason.isEmpty ? "Skipped" : "Skipped: \(reason)", tone: .warning))
+        case .skipped(let reason):
+            if r.isCustomerDeclined {
+                facts.append(ProofFact("Status", reason.isEmpty ? "Customer declined service" : "Customer declined service: \(reason)", tone: .warning))
+            } else {
+                facts.append(ProofFact("Status", reason.isEmpty ? "Skipped" : "Skipped: \(reason)", tone: .warning))
+            }
         }
         facts.append(ProofFact("Crew", r.allCrewNames.joined(separator: ", ")))
         if r.status == .completed {
@@ -273,7 +285,7 @@ public enum ProofPacket {
             facts.append(ProofFact("Snow depth", r.snowDepthInches > 0 ? "\(MaterialFormat.number(r.snowDepthInches)) in" : "Not entered"))
             facts.append(ProofFact("Material", r.materialSummary))
         }
-        if !r.weatherNote.isEmpty { facts.append(ProofFact("Weather", r.weatherNote)) }
+        if !r.weatherNote.isEmpty { facts.append(ProofFact("Crew note (weather)", r.weatherNote)) }
         switch r.geofence {
         case .inside: facts.append(ProofFact("At the site", "Yes, phone was at the site", tone: .good))
         case .outside: facts.append(ProofFact("At the site", "No, phone was away from the site", tone: .bad))
@@ -282,11 +294,16 @@ public enum ProofPacket {
         if let point = r.gpsPoint { facts.append(ProofFact("GPS", point.text)) }
         facts.append(ProofFact("Photos", photoText(r.photos), tone: r.photos.isEmpty ? .warning : .normal))
 
-        let intact = entry.hash == VisitLog.hash(r, previous: entry.previousHash)
+        let intact = entry.hash == VisitLog.hash(r, previous: entry.previousHash) && weatherIntact
         let status = custody(entryIntact: intact, logVerified: logVerified, checks: r.photos.map(photoCheck))
         let storm = r.stormID.trimmingCharacters(in: .whitespacesAndNewlines)
         let heading = (storm.isEmpty ? "Visit" : "Storm \(storm)") + ", " + day.string(from: r.arrival)
-        return VisitProof(id: r.id, heading: heading, facts: facts, custody: status, fingerprint: entry.hash)
+        var proof = VisitProof(id: r.id, heading: heading, facts: facts, custody: status, fingerprint: entry.hash)
+        if let weather {
+            proof.weather = VerifiedWeatherText.facts(weather.weather, timeZone: timeZone)
+            proof.weatherFingerprint = weather.hash
+        }
+        return proof
     }
 
     /// Worst problem wins: a changed record, then a broken log, then photo trouble.
@@ -331,6 +348,12 @@ public enum ProofPacket {
             lines.append("")
             lines.append(p.heading)
             for fact in p.facts { lines.append("  \(fact.label): \(fact.value)") }
+            if p.weather.isEmpty {
+                lines.append("  Verified weather: not looked up yet")
+            } else {
+                lines.append("  Verified weather (set by the app, not editable):")
+                for fact in p.weather { lines.append("    \(fact.label): \(fact.value)") }
+            }
             lines.append("  Chain of custody: \(p.custody.text)")
             lines.append("  Record fingerprint: \(p.fingerprint)")
         }

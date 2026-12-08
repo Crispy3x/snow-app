@@ -146,6 +146,8 @@ struct VisitSheet: View {
     }
 
     @State private var skipped = false
+    /// Phase 5: a skipped visit the customer turned down (logged with outcome "customer declined").
+    @State private var customerDeclined = false
     @State private var reason = ""
     @State private var depth = 3.0
     @State private var material: MaterialType = .none
@@ -207,7 +209,11 @@ struct VisitSheet: View {
                 CardGroup(title: site.address, footer: skipped ? "The reason is saved in the proof record and the message preview." : nil) {
                     if !site.instructions.isEmpty { Text(site.instructions).foregroundStyle(.orange) }
                     Toggle("Could not service this visit", isOn: $skipped)
-                    if skipped { PillField(label: "Reason", required: true, placeholder: "Why the visit was skipped", text: $reason) }
+                    if skipped {
+                        Toggle("The customer declined the service", isOn: $customerDeclined)
+                        PillField(label: customerDeclined ? "Customer's reason" : "Reason", required: true,
+                                  placeholder: customerDeclined ? "What the customer said" : "Why the visit was skipped", text: $reason)
+                    }
                 }
                 CardGroup(title: "Who and where") {
                     // A signed-in employee is on the proof record under their own name; only the owner types one.
@@ -291,7 +297,8 @@ struct VisitSheet: View {
                                  saltPounds: !skipped && material.isSalt ? materialAmount : 0,
                                  photos: skipped ? problemPhotos : beforePhotos + afterPhotos, note: note,
                                  material: skipped ? nil : material,
-                                 materialAmount: skipped || material == MaterialType.none ? nil : materialAmount)
+                                 materialAmount: skipped || material == MaterialType.none ? nil : materialAmount,
+                                 outcome: skipped && customerDeclined ? .customerDeclined : nil)
         model.record(record)
         onSaved?(record)
         dismiss()

@@ -733,6 +733,7 @@ public final class AppModel {
     public func record(_ visit: VisitRecord) {
         data.visitLog.append(visit)
         data.markStormJobDone(after: visit)   // StormMode.swift
+        stampVerifiedWeatherSoon()            // AppModel+VerifiedWeather.swift: National Weather Service, code only
         let outcome = data.autoInvoice(afterVisit: visit, now: Date())
         save()
         if outcome.invoice != nil { notice = outcome.note }

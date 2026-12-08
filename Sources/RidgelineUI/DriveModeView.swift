@@ -1298,8 +1298,8 @@ struct DriveModeView: View {
                 }
             case .skip(let id):
                 if let stop = s.run.stop(id) {
-                    DriveSkipSheet(stop: stop, canRecord: stop.siteID != nil && d.can(.logVisits)) { reason, record in
-                        skip(s, stop, reason: reason, record: record)
+                    DriveSkipSheet(stop: stop, canRecord: stop.siteID != nil && d.can(.logVisits)) { reason, record, declined in
+                        skip(s, stop, reason: reason, record: record, declined: declined)
                     }
                     .presentationDetents([.medium, .large])
                 }
@@ -1588,14 +1588,16 @@ struct DriveModeView: View {
 
     /// Skips the stop with its reason. With `record`, a skipped visit goes in the proof of service (never billed).
     /// The job stays open, and the end of the route offers to go back to it.
-    private func skip(_ s: DriveSession, _ stop: RouteRun.Stop, reason: String, record: Bool) {
+    /// `declined`: the customer turned the service down; the visit is logged as skipped with outcome "customer declined".
+    private func skip(_ s: DriveSession, _ stop: RouteRun.Stop, reason: String, record: Bool, declined: Bool = false) {
         problem = nil
         editingNotes = false
         var visitID: UUID?
         let current = s.run.stop(stop.id) ?? stop
         if record, let site = site(for: current), d.can(.logVisits) {
             let why = VisitStatus.skipped(reason: reason.trimmingCharacters(in: .whitespacesAndNewlines))
-            let visit = FieldVisit.record(fieldInput(s, current, site: site, status: why), site: site)
+            var visit = FieldVisit.record(fieldInput(s, current, site: site, status: why), site: site)
+            if declined { visit.outcome = .customerDeclined }
             model.record(visit)
             visitID = visit.id
         }
@@ -1651,17 +1653,28 @@ private struct DriveSkipSheet: View {
     @Environment(\.dismiss) private var dismiss
     let stop: RouteRun.Stop
     let canRecord: Bool
-    let onSkip: (String, Bool) -> Void
+    let onSkip: (String, Bool, Bool) -> Void
 
     @State private var reason = ""
     @State private var record = true
+    /// The customer declined the service (phase 5): always recorded, the reason is optional.
+    @State private var declined = false
 
     private static let reasons = ["Car or gate blocking the way", "Client asked to skip", "Not enough snow to clear", "Come back later today"]
     private var clean: String { reason.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         DriveSheetScaffold(title: "Skip \(stop.title)") {
-            CardGroup(title: "Why") {
+            if canRecord {
+                CardGroup(footer: "Logged on the visit record for the client's proof of service and claim packet. Never billed.") {
+                    FieldCheckRow(title: "Customer declined service", detail: "They turned the service down or asked the crew to leave",
+                                  on: declined, tint: .orange) {
+                        declined.toggle()
+                        if declined { record = true }
+                    }
+                }
+            }
+            CardGroup(title: declined ? "Customer's reason (optional)" : "Why") {
                 ForEach(Self.reasons, id: \.self) { r in
                     Button {
                         reason = r
@@ -1680,17 +1693,21 @@ private struct DriveSkipSheet: View {
                 }
                 PillField(label: "Other reason", placeholder: "Type the reason", text: $reason)
             }
-            if canRecord {
+            if canRecord && !declined {
                 CardGroup(footer: "A skipped visit goes in the client's proof of service with the reason. It is never billed.") {
                     Toggle("Record it as a skipped visit", isOn: $record).font(.body.weight(.medium))
                 }
             }
-            PrimaryActionButton(title: "Skip stop", icon: "forward.fill") {
-                onSkip(clean, record && canRecord)
+            PrimaryActionButton(title: declined ? "Log declined and skip" : "Skip stop", icon: "forward.fill") {
+                if declined && canRecord {
+                    onSkip(clean.isEmpty ? "Declined by the customer" : clean, true, true)
+                } else {
+                    onSkip(clean, record && canRecord, false)
+                }
                 dismiss()
             }
-            .disabled(clean.isEmpty)
-            .opacity(clean.isEmpty ? 0.5 : 1)
+            .disabled(clean.isEmpty && !declined)
+            .opacity(clean.isEmpty && !declined ? 0.5 : 1)
         }
     }
 }
