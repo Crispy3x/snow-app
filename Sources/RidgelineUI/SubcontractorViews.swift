@@ -418,7 +418,10 @@ struct SubPayStatementView: View {
 
     var body: some View {
         let statement = model.data.subStatement(memberID: memberID, interval: period.interval(now: Date()))
-        AppPage(title: "Pay statement", icon: "doc.text.fill", trailing: statement?.displayName ?? "") {
+        AppPage(title: "Pay statement", icon: "doc.text.fill") {
+            if let name = statement?.displayName {
+                Text(name).font(.title3.weight(.semibold)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
+            }
             PillChoice(options: SubPayPeriod.allCases.map { ($0, $0.title, String?.none) }, selection: $period)
             if let s = statement {
                 SubStatementBody(statement: s)
@@ -431,7 +434,6 @@ struct SubPayStatementView: View {
                 EmptyCard(icon: "person.slash", title: "Not on the team", message: "This person is no longer a subcontractor here.")
             }
         }
-        .navigationTitle("Pay statement")
         .sheet(isPresented: $paying) { MarkSubPaidSheet(memberID: memberID) }
         .sheet(isPresented: $editingTerms) { SubPayTermsSheet(memberID: memberID) }
         .onChange(of: period) { files = nil }
@@ -640,7 +642,6 @@ struct MySubPayView: View {
                           message: "Your statement shows here after the office's phone syncs. It lists your visits by storm, what you are owed and what was paid.")
             }
         }
-        .navigationTitle("My pay")
     }
 }
 #endif

@@ -53,7 +53,6 @@ struct TimesheetApprovalView: View {
                 }
             }
         }
-        .navigationTitle("Approve timesheets")
         .onAppear { model.autoSubmitTimesheetsIfDue() }
         .onChange(of: start) { files = nil; personFiles = [:]; problem = nil }
         .sheet(item: $sendingBack) { row in SendBackTimesheetSheet(row: row, weekStart: start) }

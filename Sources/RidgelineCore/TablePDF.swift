@@ -87,7 +87,7 @@ public enum TablePDF {
                     func header() {
                         var x = left
                         for c in cols {
-                            if c.right { rightText(x + c.width - 4, y, 8.5, "F2", c.title) } else { text(x, y, 8.5, "F2", c.title.uppercased()) }
+                            if c.right { rightText(x + c.width - 10, y, 8.5, "F2", c.title.uppercased()) } else { text(x, y, 8.5, "F2", c.title.uppercased()) }
                             x += c.width
                         }
                         y -= 5; rule(y); y -= 12
@@ -103,7 +103,7 @@ public enum TablePDF {
                         var x = left
                         for (i, c) in cols.enumerated() {
                             for (j, l) in wrapped[i].enumerated() {
-                                if c.right { rightText(x + c.width - 4, y - Double(j) * 11, 9, "F1", l) } else { text(x, y - Double(j) * 11, 9, "F1", l) }
+                                if c.right { rightText(x + c.width - 10, y - Double(j) * 11, 9, "F1", l) } else { text(x, y - Double(j) * 11, 9, "F1", l) }
                             }
                             x += c.width
                         }
