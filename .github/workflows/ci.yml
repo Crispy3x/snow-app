@@ -106,7 +106,7 @@ jobs:
           SUFFIX="-mid"; shoot proofWeather -uiAnchor 0.5
           SUFFIX="-end"; shoot claimPacket -uiAnchor 1
           SUFFIX=""
-          for n in 1 2 3 4; do WAIT=10 SUFFIX="-p$n" shoot claimPacketPDF -uiPage "$n"; done
+          for n in 1 2 3 4 5 6; do WAIT=10 SUFFIX="-p$n" shoot claimPacketPDF -uiPage "$n"; done
           SUFFIX="-optimize"; shoot routeList -uiOptimize YES
           SUFFIX="-mid"; shoot routeList -uiAnchor 0.35
           SUFFIX=""

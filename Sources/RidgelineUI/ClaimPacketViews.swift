@@ -235,10 +235,10 @@ struct ClaimPacketSheet: View {
                 RowDivider()
                 FactRow(label: "Agreement", value: p.agreement == nil ? "None on file" : (p.agreement?.content?.signed != nil ? "Signed" : "On file"))
                 RowDivider()
-                FactRow(label: "Edit history", value: "\(p.audit.count) entries")
+                FactRow(label: "Edit history", value: p.audit.count == 1 ? "1 entry" : "\(p.audit.count) entries")
                 RowDivider()
                 let weather = p.visits.filter { $0.weather != nil }.count
-                FactRow(label: "Verified weather", value: p.visits.isEmpty ? "No visits" : "\(weather) of \(p.visits.count) visits",
+                FactRow(label: "Weather looked up", value: p.visits.isEmpty ? "No visits" : "\(weather) of \(p.visits.count) visits",
                         valueColor: weather < p.visits.count ? .orange : .primary)
                 Label(p.logVerified ? "Visit log verified: no changes since recording" : "Visit log has been altered",
                       systemImage: p.logVerified ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")

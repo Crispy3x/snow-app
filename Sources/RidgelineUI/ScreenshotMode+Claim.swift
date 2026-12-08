@@ -34,7 +34,7 @@ extension ScreenshotMode {
                                              longitude: -93.2289, distanceMiles: 6.8)
 
         // The storm, with the forecast saved when it was started and what the weather service observed.
-        let stormName = "Dec storm"
+        let stormName = "Alberta clipper"
         let event = StormEvent(name: stormName, start: at(-3, 1), forecastInches: 6)
         d.storms.append(event)
         let forecast = StormDispatchForecast(place: "Minneapolis, MN", retrievedAt: at(-3, 0, 40), savedAt: at(-3, 1),

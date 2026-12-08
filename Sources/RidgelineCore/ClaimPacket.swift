@@ -560,7 +560,7 @@ public enum ClaimPacketPDF {
         w.fact("Photos", "\(packet.photoCount)")
         w.fact("Storms", "\(packet.storms.count)")
         w.fact("Route runs", "\(packet.routeRuns.count) with GPS trail")
-        w.fact("Edit history", "\(packet.audit.count) entries")
+        w.fact("Edit history", packet.audit.count == 1 ? "1 entry" : "\(packet.audit.count) entries")
         w.heading("Integrity")
         w.fact("Visit log check", packet.logVerified ? "PASSED: every visit record and weather stamp matches the hash chain it was saved in"
                                                      : "FAILED: a saved record was changed after it was logged")
