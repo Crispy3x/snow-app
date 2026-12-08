@@ -117,8 +117,8 @@ struct ToolsView: View {
             list
                 .hideNavBar()
                 .navigationDestination(for: ToolID.self) { destination($0) }
-                .navigationDestination(isPresented: $upgrade) { pushed(SubscriptionView()) }
         }
+        .sheet(isPresented: $upgrade) { PlanPaywallSheet() }
         .onChange(of: upgrade) { _, open in if !open { FeedbackCenter.shared.record(.paywallDismissed) } }
         .sheet(isPresented: $showSeasonLinks) { SeasonLinksSheet() }
         .sheet(item: $blastAudience) { ClientBlastSheet(customerIDs: $0.ids, audienceName: "All clients") }   // ClientBlastViews.swift

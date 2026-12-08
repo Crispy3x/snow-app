@@ -247,24 +247,14 @@ struct PlanReadOnlyBanner: View {
     }
 }
 
-/// The plans in a sheet, with a close button.
+/// The plans in a sheet, with the round close button at the top left.
 struct PlanPaywallSheet: View {
     var highlight: PlanTier?
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                HStack {
-                    Text("Plans").font(.title3.weight(.medium))
-                    Spacer()
-                    CircleButton(icon: "xmark", label: "Close") { dismiss() }
-                }
-                .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
-                SubscriptionView(highlight: highlight)
-            }
-            .background(Look.page.ignoresSafeArea())
-            .hideNavBar()
+            SubscriptionView(highlight: highlight, showsClose: true)
+                .hideNavBar()
         }
     }
 }

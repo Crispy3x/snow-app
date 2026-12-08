@@ -125,8 +125,13 @@ jobs:
           # Phase 9: the plan screen on Free (in three parts), a locked feature's card, the team and client limits,
           # the Settings cards on Free, and approved timesheets kept read-only after a downgrade.
           shoot planLocked; shoot planSeatLimit; shoot planClientLimit; shoot planSettings; shoot planReadOnly
-          SUFFIX="-mid"; shoot paywall -uiAnchor 0.45
+          # The plan screen: Crew yearly (paywall), Solo, the Winter pass, the billing timeline and the legal footer.
+          SUFFIX="-solo"; shoot paywall -uiPaywallTier solo
+          SUFFIX="-winter"; shoot paywall -uiPaywallOption winter
+          SUFFIX="-winter-mid"; shoot paywall -uiPaywallOption winter -uiAnchor 0.6
+          SUFFIX="-mid"; shoot paywall -uiAnchor 0.6
           SUFFIX="-end"; shoot paywall -uiAnchor 1; shoot planReadOnly -uiAnchor 1
+          SUFFIX="-light-solo"; shoot paywall -uiLight YES -uiPaywallTier solo
           SUFFIX=""
           SUFFIX="-optimize"; shoot routeList -uiOptimize YES
           SUFFIX="-mid"; shoot routeList -uiAnchor 0.35

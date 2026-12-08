@@ -9,6 +9,17 @@ import RidgelineCore
 extension ScreenshotMode {
     static let phase9Shots: Set<String> = ["paywall", "planLocked", "planSeatLimit", "planClientLimit", "planSettings", "planReadOnly"]
 
+    /// `-uiPaywallTier solo` and `-uiPaywallOption winter|monthly`: the plan screen opens with that plan or row selected.
+    static var paywallTier: PlanTier? {
+        guard shot != nil, let raw = UserDefaults.standard.string(forKey: "uiPaywallTier") else { return nil }
+        return PlanTier(rawValue: raw)
+    }
+
+    static var paywallOption: PaywallOption? {
+        guard shot != nil, let raw = UserDefaults.standard.string(forKey: "uiPaywallOption") else { return nil }
+        return PaywallOption(rawValue: raw)
+    }
+
     /// A trial that ended a month ago: the Free plan.
     static var freeSubscription: Subscription { Subscription(trialStart: Date().addingTimeInterval(-44 * 86_400)) }
 
@@ -58,7 +69,7 @@ extension ScreenshotMode {
 
     @MainActor @ViewBuilder static func phase9View(_ model: AppModel) -> some View {
         switch shot {
-        case "paywall": NavigationStack { SubscriptionView().hideNavBar() }
+        case "paywall": NavigationStack { SubscriptionView(showsClose: true).hideNavBar() }
         case "planLocked": PlanUpsellSheet(feature: .stormDispatch, title: "Start from routes")
         case "planSeatLimit": AddMemberSheet()
         case "planClientLimit": AddCustomerSheet()

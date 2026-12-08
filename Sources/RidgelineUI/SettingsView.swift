@@ -17,6 +17,7 @@ struct SettingsView: View {
     @State private var yardAddress = ""
     @State private var nameDraft = ""
     @State private var nameLoaded = false
+    @State private var showPlans = false
     #if canImport(CoreLocation)
     @State private var locator = LocationFetcher()
     #endif
@@ -90,10 +91,11 @@ struct SettingsView: View {
     @ViewBuilder private var accountAndAbout: some View {
         if model.data.isOwnerSession {
             CardGroup {
-                NavigationLink { SubscriptionView().circleBack() } label: {
+                Button { showPlans = true } label: {
                     CardLinkRow(icon: "creditcard", tint: .blue, title: "Subscription and plan")
                 }
                 .buttonStyle(.plain)
+                .sheet(isPresented: $showPlans) { PlanPaywallSheet() }
                 RowDivider()
                 NavigationLink { ProfileView().circleBack() } label: {
                     CardLinkRow(icon: "person.crop.circle", tint: .purple, title: "Profile and sign-in")

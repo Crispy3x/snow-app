@@ -521,6 +521,7 @@ struct MemberDetailView: View {
 struct RevenueView: View {
     @Environment(AppModel.self) private var model
     @State private var period: RevenuePeriod = .thisMonth
+    @State private var showPlans = false
 
     var body: some View {
         let r = RevenueReport.compute(for: model.data, period: period, now: Date())
@@ -609,9 +610,10 @@ struct RevenueView: View {
                         }
                         if model.data.isOwnerSession {
                             Divider().padding(.leading, 70)
-                            NavigationLink { SubscriptionView().environment(\.embeddedInStack, true).circleBack() } label: {
+                            Button { showPlans = true } label: {
                                 MoreRow(icon: "creditcard.fill", tint: .purple, title: "Subscription", subtitle: "Free, Solo, Crew and the Winter pass", badge: 0)
                             }
+                            .sheet(isPresented: $showPlans) { PlanPaywallSheet() }
                         }
                     }
                     .buttonStyle(.plain)

@@ -47,7 +47,9 @@ final class PurchaseStore {
         return products.first { $0.id == id }
     }
 
-    func purchase(_ product: Product) async {
+    /// Buys a product. True when Apple signed the purchase (the plan is active); false when it is pending, cancelled or failed.
+    @discardableResult
+    func purchase(_ product: Product) async -> Bool {
         purchasing = true
         message = nil
         defer { purchasing = false }
@@ -55,8 +57,10 @@ final class PurchaseStore {
             switch try await product.purchase() {
             case .success(let result):
                 // Only a purchase Apple has signed counts. Anything else is not treated as a plan.
-                message = await handle(result) ? "Thank you. Your plan is active."
-                                               : "Apple could not confirm this purchase. If you were charged, tap Restore purchases."
+                let verified = await handle(result)
+                message = verified ? "Thank you. Your plan is active."
+                                   : "Apple could not confirm this purchase. If you were charged, tap Restore purchases."
+                return verified
             case .pending: message = "Waiting for approval from the Apple ID owner."
             case .userCancelled: break
             @unknown default: break
@@ -64,6 +68,7 @@ final class PurchaseStore {
         } catch {
             message = "The purchase did not go through. You were not charged."
         }
+        return false
     }
 
     func restore() async {
