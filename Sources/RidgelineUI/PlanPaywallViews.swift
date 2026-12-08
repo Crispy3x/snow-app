@@ -48,15 +48,21 @@ struct SubscriptionView: View {
                 timeline
                 footer
             }
-            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
+            .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 24)
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
         }
         .defaultScrollAnchor(ScreenshotMode.anchor)   // nil in normal use
         .scrollIndicators(.hidden)
+        // Content fades out at the top edge instead of running under the status bar or the sheet's edge.
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [Color.black.opacity(0), Color.black], startPoint: .top, endPoint: .bottom).frame(height: 14)
+                Rectangle()
+            }
+        }
         .background(backdrop)
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
-        .overlay(alignment: .top) { topFade }
         .overlay(alignment: .topLeading) {
             if showsClose { closeButton.padding(.leading, 16).padding(.top, 12) }
         }
@@ -89,20 +95,6 @@ struct SubscriptionView: View {
                 .frame(height: 460)
         }
         .ignoresSafeArea()
-    }
-
-    /// Content scrolling up fades out under the status bar instead of running into it.
-    private var topFade: some View {
-        ZStack { Look.page; tint.opacity(0.28) }
-            .frame(height: 16)
-            .ignoresSafeArea(edges: .top)
-            .mask {
-                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.55), .init(color: .clear, location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea(edges: .top)
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 
     private var closeButton: some View {
