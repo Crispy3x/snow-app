@@ -100,6 +100,18 @@ extension Money {
 
 // MARK: - Shared pieces
 
+/// Finds the business's state for the regional prices on any guide screen, wherever it was opened.
+private struct PGAreaTask: ViewModifier {
+    @Environment(AppModel.self) private var model
+    func body(content: Content) -> some View {
+        content.task { await PricingGuideStore.shared.findArea(model.data) }
+    }
+}
+
+extension View {
+    func pricingGuideArea() -> some View { modifier(PGAreaTask()) }
+}
+
 /// Low, typical and high on one bar: the market range filled, the typical price as a dot, and an optional mark for a
 /// price of your own. Reads as one sentence to VoiceOver.
 struct PGRangeBar: View {
@@ -114,7 +126,10 @@ struct PGRangeBar: View {
         let tint = Theme.accent(model.data.profile.accentColor)
         let lo = Double(min(range.low, yours ?? range.low))
         let hi = Double(max(range.high, yours ?? range.high))
-        let pad = max((hi - lo) * 0.08, 1)
+        // The bar runs from low to high so the labels under it line up with its ends; with your own price on it,
+        // it widens to take that in, with a little room on each side.
+        var pad = yours == nil ? 0 : (hi - lo) * 0.08
+        if hi - lo + 2 * pad <= 0 { pad = 1 }
         let start = lo - pad, span = (hi + pad) - (lo - pad)
         let x: (Int, CGFloat) -> CGFloat = { cents, width in CGFloat((Double(cents) - start) / span) * width }
         VStack(spacing: 6) {
@@ -358,6 +373,7 @@ struct PGSectionView: View {
                 PGSourcesCard(sourceIDs: sourceIDs(groups.flatMap(\.items)))
             }
         }
+        .pricingGuideArea()
     }
 
     private func sourceIDs(_ items: [PGItem]) -> [String] {
@@ -412,6 +428,7 @@ struct PGItemDetailView: View {
                     PGSourcesCard(sourceIDs: item.sourceIDs)
                 }
             }
+            .pricingGuideArea()
         }
     }
 
@@ -538,6 +555,7 @@ struct PGCalculatorView: View {
                 PGSourcesCard(sourceIDs: item.sourceIDs, title: "Where the market range comes from")
             }
         }
+        .pricingGuideArea()
         .onAppear {
             guard !loaded else { return }
             loaded = true
