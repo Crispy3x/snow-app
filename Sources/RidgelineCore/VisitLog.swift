@@ -79,6 +79,10 @@ public struct VisitRecord: Identifiable, Equatable, Codable, Sendable {
     /// (`.customerDeclined`). The status stays `.skipped(reason:)`, so older app versions read it as a skip and it is
     /// never billed. Nil on every other visit (left out of the JSON, so older visits keep their hash).
     public var outcome: VisitOutcome?
+    /// Ridgeline Ops Pro, phase 7: the team member whose login logged the visit (a subcontractor's pay statement counts
+    /// their visits by it). Set by the device; nil on older visits and on the owner's (left out of the JSON, so older
+    /// visits keep their hash).
+    public var byMemberID: UUID?
 
     public init(id: UUID = UUID(), siteID: UUID, crewMemberName: String, stormID: String, arrival: Date,
                 departure: Date? = nil, geofence: GeofenceStatus = .unknown, status: VisitStatus = .completed,
@@ -86,7 +90,8 @@ public struct VisitRecord: Identifiable, Equatable, Codable, Sendable {
                 photos: [PhotoRef] = [], note: String = "", material: MaterialType? = nil, materialAmount: Double? = nil,
                 checkInMethod: VisitCheckMethod? = nil, checkOutMethod: VisitCheckMethod? = nil, crewNames: [String]? = nil,
                 servicesDone: [String]? = nil, gpsPoint: VisitGPSPoint? = nil, materials: [VisitMaterialEntry]? = nil,
-                routeRunID: UUID? = nil, outcome: VisitOutcome? = nil) {
+                routeRunID: UUID? = nil, outcome: VisitOutcome? = nil, byMemberID: UUID? = nil) {
+        self.byMemberID = byMemberID
         self.id = id
         self.siteID = siteID
         self.crewMemberName = crewMemberName

@@ -36,6 +36,10 @@ public enum Permission: String, Codable, CaseIterable, Sendable {
 /// Roles the owner can hand out. Each starts with sensible permissions that the owner can change one by one.
 public enum TeamRole: String, Codable, CaseIterable, Sendable {
     case manager, dispatcher, crewLead, crewMember, office
+    /// An outside company or operator (Ridgeline Ops Pro, phase 7, Subcontractors.swift). Sees only the stops sent to
+    /// them and logs proof of service. Never prices, invoices, quotes, contracts, revenue or other clients: the app caps
+    /// their permissions (`allowedPermissions`) and the server does the same (0007_subcontractors.sql).
+    case subcontractor
 
     public var title: String {
         switch self {
@@ -44,6 +48,7 @@ public enum TeamRole: String, Codable, CaseIterable, Sendable {
         case .crewLead: return "Crew lead"
         case .crewMember: return "Crew member"
         case .office: return "Office"
+        case .subcontractor: return "Subcontractor"
         }
     }
 
@@ -54,6 +59,7 @@ public enum TeamRole: String, Codable, CaseIterable, Sendable {
         case .crewLead: return "Sees the whole route, logs visits and runs the crew's clock."
         case .crewMember: return "Sees only their own jobs, logs visits and clocks in."
         case .office: return "Clients, quotes, requests and invoices. No field tools."
+        case .subcontractor: return "An outside company or operator. Sees only the stops you send them and logs proof of service. Never sees prices, invoices or other clients."
         }
     }
 
@@ -69,8 +75,21 @@ public enum TeamRole: String, Codable, CaseIterable, Sendable {
             return [.logVisits, .useTimeClock]
         case .office:
             return [.viewAllJobs, .editJobs, .viewClients, .editClients, .viewRequests, .answerRequests, .viewQuotes, .editQuotes, .viewRevenue]
+        case .subcontractor:
+            return [.logVisits]
         }
     }
+
+    /// The permissions this role can ever have. A subcontractor can log visits and use the time clock, nothing else,
+    /// whatever is ticked: the server enforces the same cap (0007_subcontractors.sql `has_perm`).
+    public var allowedPermissions: Set<Permission> {
+        self == .subcontractor ? TeamRole.subcontractorPermissions : Set(Permission.allCases)
+    }
+
+    public static let subcontractorPermissions: Set<Permission> = [.logVisits, .useTimeClock]
+
+    /// Roles that run the business's own crew (not outside companies).
+    public var isSubcontractor: Bool { self == .subcontractor }
 }
 
 public enum MemberStatus: String, Codable, Sendable {
@@ -100,6 +119,14 @@ public struct TeamMember: Identifiable, Equatable, Codable, Sendable {
     public var pinIterations: Int?
     /// Wrong-PIN tries on this device. Never synced.
     public var pinLockout: PINLockout?
+    // Subcontractors (phase 7). Optional and left out of the JSON when nil, so other members keep their sync fingerprint.
+    /// The subcontractor's company ("Northside Plowing LLC").
+    public var company: String?
+    /// The owner lets this subcontractor see the client's phone number at the stop (never email, notes or prices).
+    public var subShowsClientPhone: Bool?
+    /// How this subcontractor is paid (SubPay.swift). Kept out of the `member` row like hourly pay: it travels in the
+    /// `memberPay` row, which only revenue and team managers read.
+    public var subPayTerms: SubPayTerms?
 
     public init(id: UUID = UUID(), name: String, phone: String = "", email: String = "", role: TeamRole,
                 permissions: Set<Permission>? = nil, status: MemberStatus = .invited, createdAt: Date, joinedAt: Date? = nil,
@@ -212,9 +239,21 @@ extension AppData {
         team[i].permissions = role.defaultPermissions
     }
 
+    /// A permission the person's role can never have (a subcontractor seeing revenue) is not added.
     public mutating func setPermission(_ permission: Permission, allowed: Bool, forMember id: UUID) throws {
         guard let i = team.firstIndex(where: { $0.id == id }) else { throw TeamError.notFound }
-        if allowed { team[i].permissions.insert(permission) } else { team[i].permissions.remove(permission) }
+        if allowed {
+            guard team[i].role.allowedPermissions.contains(permission) else { return }
+            team[i].permissions.insert(permission)
+        } else { team[i].permissions.remove(permission) }
+    }
+
+    /// Subcontractor details: company name and whether the client's phone shows at the stop.
+    public mutating func setSubcontractorDetails(company: String?, showsClientPhone: Bool, forMember id: UUID) throws {
+        guard let i = team.firstIndex(where: { $0.id == id }) else { throw TeamError.notFound }
+        let clean = company?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        team[i].company = clean.isEmpty ? nil : String(clean.prefix(80))
+        team[i].subShowsClientPhone = showsClientPhone ? true : nil
     }
 
     /// Switching a person off keeps their history. Switching back on counts against the plan's limit again.
@@ -244,10 +283,18 @@ extension AppData {
 
     public var isOwnerSession: Bool { session == nil || session?.role == .owner }
 
-    /// The owner can do everything. An employee can do what the owner allowed.
+    /// The owner can do everything. An employee can do what the owner allowed, within what their role may ever have.
     public func can(_ permission: Permission) -> Bool {
         if isOwnerSession { return true }
         guard let member = currentMember, member.status != .disabled else { return false }
-        return member.permissions.contains(permission)
+        if isSubcontractorSession && !TeamRole.subcontractorPermissions.contains(permission) { return false }
+        return member.permissions.contains(permission) && member.role.allowedPermissions.contains(permission)
+    }
+
+    /// A subcontractor is signed in on this phone (their own login, or the owner previewing one).
+    public var isSubcontractorSession: Bool {
+        if isOwnerSession { return false }
+        if currentMember?.role == .subcontractor { return true }
+        return teamSync.map { !$0.isOwner && $0.role == TeamRole.subcontractor.rawValue } ?? false
     }
 }

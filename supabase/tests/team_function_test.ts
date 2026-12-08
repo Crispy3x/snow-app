@@ -158,6 +158,16 @@ Deno.test("owner creates a login: lowercased username, crew email, members row",
   eq([row.business_id, row.user_id, row.role, row.permissions, row.disabled], [B, u.id, "crewMember", ["logVisits", "useTimeClock"], false], "row");
 });
 
+Deno.test("subcontractor role: accepted, and only logVisits / useTimeClock are kept", async () => {
+  reset();
+  const r = await call("t-owner", newMember({ role: "subcontractor", permissions: ["logVisits", "useTimeClock", "viewRevenue", "viewClients"] }));
+  eq(r.status, 200, "created");
+  const row = members.find((x) => x.username === "jake.s")!;
+  eq([row.role, row.permissions], ["subcontractor", ["logVisits", "useTimeClock"]], "capped");
+  eq((await call("t-owner", { action: "set_access", business_id: B, username: "jake.s", role: "subcontractor", permissions: ["logVisits", "manageTeam"], disabled: false })).status, 200, "set_access");
+  eq(members.find((x) => x.username === "jake.s")!.permissions, ["logVisits"], "capped again");
+});
+
 Deno.test("duplicate username -> 409 username taken", async () => {
   reset();
   await call("t-owner", newMember());

@@ -14,9 +14,13 @@ public struct TimeAdjustment: Equatable, Codable, Sendable {
     public var newEnd: Date?
     public var oldSiteID: UUID?
     public var newSiteID: UUID?
+    /// Phase 7: true when the shift's week was already approved (TimesheetApproval.swift). The approved copy stays as it
+    /// was; this change is a correction on top of it. Nil (left out) on every other change.
+    public var afterApproval: Bool?
 
     public init(by: String, reason: String, at: Date, oldStart: Date, oldEnd: Date?, kind: TimeAdjustmentKind? = nil,
-                newStart: Date? = nil, newEnd: Date? = nil, oldSiteID: UUID? = nil, newSiteID: UUID? = nil) {
+                newStart: Date? = nil, newEnd: Date? = nil, oldSiteID: UUID? = nil, newSiteID: UUID? = nil, afterApproval: Bool? = nil) {
+        self.afterApproval = afterApproval
         self.by = by
         self.reason = reason
         self.at = at

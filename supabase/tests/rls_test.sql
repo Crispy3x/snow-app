@@ -1,4 +1,5 @@
--- Row level security tests for the migrations (0001 team sync, 0002 tracker keys, 0003 saved routes, 0004 Pro foundation).
+-- Row level security tests for the migrations (0001 team sync, 0002 tracker keys, 0003 saved routes, 0004 Pro foundation,
+-- 0007 subcontractors and timesheet approval).
 -- Run with tests/run.sh (loads tests/supabase_stub.sql and the migration into a scratch database first).
 -- Every check prints one line starting with PASS or FAIL; a summary is printed at the end.
 \set ON_ERROR_STOP 1
@@ -446,7 +447,7 @@ insert into public.members (business_id, user_id, member_id, role, permissions, 
   (:'ba', :'officeA', :'MO', 'office', '{viewAllJobs,editJobs,viewClients,editClients,viewQuotes,editQuotes,viewRevenue}', 'office', false);
 
 select t.login(:'ownerA');
-select t.ok('ridgeline_schema_level() says 4', public.ridgeline_schema_level() = 4);
+select t.ok('ridgeline_schema_level() is at least 4', public.ridgeline_schema_level() >= 4);
 select t.succeeds('owner pushes invoice, quote, sitePrivate, storm, stormRun, routeRun and audit entries', format($f$
   select t.push(%1$L, 'invoice', %2$L, '{"number":"1002"}', false, '{}', %10$L, %11$L);
   select t.push(%1$L, 'quote', %3$L, '{"number":"Q-1"}', false, '{}', null, %11$L);
@@ -559,6 +560,154 @@ select t.fails('another business cannot upload into A',
   format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, :'ba' || '/' || :'S1' || '/siteMap/q.jpg'));
 reset role; select t.login(:'disA');
 select t.ok('a disabled member reads no documents', (select count(*) = 0 from storage.objects where bucket_id = 'documents'));
+reset role;
+
+\echo '--- subcontractors (0007_subcontractors.sql)'
+\set subA   'a0000000-0000-0000-0000-000000000008'
+\set sub2A  'a0000000-0000-0000-0000-000000000009'
+\set MS1 'c0000000-0000-0000-0000-000000000008'
+\set MS2 'c0000000-0000-0000-0000-000000000009'
+\set J7  '30000000-0000-0000-0000-000000000007'
+\set SC1 '57000000-0000-0000-0000-000000000001'
+\set SC2 '57000000-0000-0000-0000-000000000002'
+\set SP7 '58000000-0000-0000-0000-000000000001'
+\set CL1 '59000000-0000-0000-0000-000000000001'
+\set CL2 '59000000-0000-0000-0000-000000000002'
+\set V7  '40000000-0000-0000-0000-000000000007'
+\set V8  '40000000-0000-0000-0000-000000000008'
+reset role;
+insert into auth.users (id, email) values (:'subA', 'northside@crew.ridgelineops.app'), (:'sub2A', 'sub2@crew.ridgelineops.app');
+-- The sub's row lists money and client permissions on purpose: the server must ignore them for a subcontractor.
+insert into public.members (business_id, user_id, member_id, role, permissions, username, disabled) values
+  (:'ba', :'subA',  :'MS1', 'subcontractor', '{logVisits,useTimeClock,viewRevenue,viewClients,viewAllJobs,editJobs,viewQuotes,manageTeam}', 'northside', false),
+  (:'ba', :'sub2A', :'MS2', 'subcontractor', '{logVisits}', 'sub2', false);
+select t.fails('an unknown role is still refused',
+  format($$insert into public.members (business_id, user_id, role) values (%L, %L, 'boss')$$, :'ba', :'loner'));
+
+select t.login(:'ownerA');
+select t.ok('ridgeline_schema_level() says 7', public.ridgeline_schema_level() = 7);
+select t.succeeds('owner sends a route card to each sub, statements, a payment, the sub''s member row and a storm job', format($f$
+  select t.push(%1$L, 'subRoute', %2$L, jsonb_build_object('name', 'Crew 1', 'siteIDs', jsonb_build_array(upper(%4$L)), 'stops',
+         jsonb_build_array(jsonb_build_object('address', '1 Main', 'instructions', 'Gate 4411'))), false, array[%6$L]::uuid[]);
+  select t.push(%1$L, 'subRoute', %3$L, jsonb_build_object('name', 'Commercial', 'siteIDs', jsonb_build_array(upper(%5$L))), false, array[%7$L]::uuid[]);
+  select t.push(%1$L, 'subStatement', %6$L, '{"owed":{"cents":31500}}', false, array[%6$L]::uuid[]);
+  select t.push(%1$L, 'subStatement', %7$L, '{"owed":{"cents":9000}}', false, array[%7$L]::uuid[]);
+  select t.push(%1$L, 'subPayment', %8$L, '{"amount":{"cents":20000}}', false, array[%6$L]::uuid[]);
+  select t.push(%1$L, 'member', %6$L, '{"name":"Northside Plowing","role":"subcontractor"}');
+  select t.push(%1$L, 'job', %9$L, '{"status":"scheduled","priceLines":[{"amount":{"cents":6500}}]}', false, array[%6$L]::uuid[], %4$L, %10$L);
+$f$, :'ba', :'SC1', :'SC2', :'S1', :'S2', :'MS1', :'MS2', :'SP7', :'J7', :'C1'));
+select t.succeeds('the owner uploads a photo at each property', format($f$
+  insert into storage.objects (bucket_id, name) values ('photos', %1$L || '/' || %2$L || '/s1.jpg'), ('photos', %1$L || '/' || %3$L || '/s2.jpg')
+$f$, :'ba', :'S1', :'S2'));
+reset role; select t.login(:'crewA');
+select t.succeeds('a crew member claims a stop at each property', format($f$
+  select t.push(%1$L, 'stopClaim', %2$L, jsonb_build_object('memberID', %4$L, 'status', 'claimed', 'claimedAt', '2027-01-03T06:00:00Z'), false, array[%4$L]::uuid[], %5$L);
+  select t.push(%1$L, 'stopClaim', %3$L, jsonb_build_object('memberID', %4$L, 'status', 'claimed', 'claimedAt', '2027-01-03T06:00:00Z'), false, array[%4$L]::uuid[], %6$L);
+$f$, :'ba', :'CL1', :'CL2', :'M1', :'S1', :'S2'));
+
+reset role; select t.login(:'subA');
+select t.ok('sub: the listed money and client permissions do not count', not public.has_perm(:'ba', 'viewRevenue')
+  and not public.has_perm(:'ba', 'viewClients') and not public.has_perm(:'ba', 'viewAllJobs') and not public.has_perm(:'ba', 'editJobs')
+  and not public.has_perm(:'ba', 'manageTeam') and public.has_perm(:'ba', 'logVisits') and public.has_perm(:'ba', 'useTimeClock'));
+select t.ok('sub receives no clients, properties, jobs, prices, invoices, quotes, storms, pay rows, edit log or settings',
+  (select count(*) = 0 from public.records where kind in ('customer', 'site', 'job', 'sitePrivate', 'invoice', 'quote', 'contract',
+     'expense', 'memberPay', 'storm', 'stormRun', 'auditEntry', 'setting', 'subPayment')));
+select t.ok('sub does not even receive the storm job assigned to them (it carries prices)', (select count(*) = 0 from public.records where id = :'J7'));
+select t.ok('sub receives only their own route card', (select array_agg(id) = array[:'SC1']::uuid[] from public.records where kind = 'subRoute'));
+select t.ok('sub receives only their own statement', (select array_agg(id) = array[:'MS1']::uuid[] from public.records where kind = 'subStatement'));
+select t.ok('sub receives only their own member row', (select array_agg(id) = array[:'MS1']::uuid[] from public.records where kind = 'member'));
+select t.ok('sub sees only their own row in members', (select array_agg(user_id) = array[:'subA']::uuid[] from public.members));
+select t.ok('sub sees visits by others at none of the properties', (select count(*) = 0 from public.records where kind = 'visit'));
+select t.ok('sub sees stop claims only at the property on their card', (select array_agg(id) = array[:'CL1']::uuid[] from public.records where kind = 'stopClaim'));
+select t.ok('helper sub_sees_site: S1 yes (any letter case), S2 no', public.sub_sees_site(:'ba', :'S1') and not public.sub_sees_site(:'ba', :'S2'));
+select t.succeeds('sub logs a visit at the property on their card', format($$select t.push(%L, 'visit', %L, '{"note":"done"}', false, '{}', %L)$$, :'ba', :'V7', :'S1'));
+select t.fails('sub cannot log a visit at a property not on their card', format($$select t.push(%L, 'visit', %L, '{"note":"x"}', false, '{}', %L)$$, :'ba', :'V8', :'S2'));
+select t.fails('sub cannot log a visit with no property', format($$select t.push(%L, 'visit', gen_random_uuid(), '{}')$$, :'ba'));
+select t.ok('sub reads back the visit they logged', (select array_agg(id) = array[:'V7']::uuid[] from public.records where kind = 'visit'));
+select t.succeeds('sub claims a stop on their card', format($$select t.push(%L, 'stopClaim', gen_random_uuid(), %L::jsonb, false, array[%L]::uuid[], %L)$$,
+  :'ba', json_build_object('memberID', :'MS1', 'status', 'claimed', 'claimedAt', '2027-01-03T06:10:00Z')::text, :'MS1', :'S1'));
+select t.fails('sub cannot claim a stop that is not on their card', format($$select t.push(%L, 'stopClaim', gen_random_uuid(), %L::jsonb, false, array[%L]::uuid[], %L)$$,
+  :'ba', json_build_object('memberID', :'MS1', 'status', 'claimed', 'claimedAt', '2027-01-03T06:10:00Z')::text, :'MS1', :'S2'));
+select t.succeeds('sub drives a route run and clocks in', format($f$
+  select t.push(%1$L, 'routeRun', gen_random_uuid(), '{"day":"2027-01-03"}', false, array[%2$L]::uuid[]);
+  select t.push(%1$L, 'timeEntry', gen_random_uuid(), '{"in":"05:00"}', false, array[%2$L]::uuid[]);
+$f$, :'ba', :'MS1'));
+select t.fails('sub cannot change the storm job assigned to them', format($$select t.push(%L, 'job', %L, '{"status":"done"}', false, array[%L]::uuid[], %L, %L)$$, :'ba', :'J7', :'MS1', :'S1', :'C1'));
+select t.fails('sub cannot write a route card', format($$select t.push(%L, 'subRoute', %L, '{"siteIDs":[]}', false, array[%L]::uuid[])$$, :'ba', :'SC1', :'MS1'));
+select t.fails('sub cannot write their statement', format($$select t.push(%L, 'subStatement', %L, '{"owed":{"cents":99999}}', false, array[%L]::uuid[])$$, :'ba', :'MS1', :'MS1'));
+select t.fails('sub cannot record a payment', format($$select t.push(%L, 'subPayment', gen_random_uuid(), '{}', false, array[%L]::uuid[])$$, :'ba', :'MS1'));
+select t.fails('sub cannot write an invoice or a client', format($f$
+  select t.push(%1$L, 'invoice', gen_random_uuid(), '{}'); select t.push(%1$L, 'customer', gen_random_uuid(), '{}')$f$, :'ba'));
+select t.ok('sub reads the photo at their property only', (select array_agg(name) = array[:'ba' || '/' || :'S1' || '/s1.jpg'] from storage.objects where bucket_id = 'photos' and name like '%/s_.jpg'));
+select t.ok('sub reads only the site map at their property (no contract or insurance certificate)',
+  (select count(*) = 1 and bool_and(name like '%/siteMap/%') from storage.objects where bucket_id = 'documents'));
+select t.succeeds('sub uploads a visit photo at their property', format($$insert into storage.objects (bucket_id, name) values ('photos', %L)$$, :'ba' || '/' || :'S1' || '/sub.jpg'));
+select t.fails('sub cannot upload a photo at another property', format($$insert into storage.objects (bucket_id, name) values ('photos', %L)$$, :'ba' || '/' || :'S2' || '/sub.jpg'));
+select t.ok('sub cannot read the crew map', (select count(*) = 0 from public.crew_locations where user_id <> :'subA'));
+reset role; select t.login(:'ownerA');
+select t.succeeds('owner saves a route with the sub as its crew', format($f$
+  select t.push_route(%L, 'd0000000-0000-0000-0000-000000000007', '{"name":"Sub loop"}', '2026-12-05T10:00:00Z', array[%L]::uuid[])$f$, :'ba', :'MS1'));
+reset role; select t.login(:'subA');
+select t.ok('sub reads only the saved route they drive', (select array_agg(id) = array['d0000000-0000-0000-0000-000000000007']::uuid[] from public.saved_routes));
+select t.fails('sub cannot write saved routes', format($f$
+  select t.push_route(%L, 'd0000000-0000-0000-0000-000000000008', '{"name":"Mine"}', '2026-12-05T10:00:00Z', array[%L]::uuid[])$f$, :'ba', :'MS1'));
+
+reset role; select t.login(:'sub2A');
+select t.ok('the second sub gets their own card and statement, not the first sub''s',
+  (select array_agg(id order by id) = array[:'SC2', :'MS2']::uuid[] from public.records where kind in ('subRoute', 'subStatement')));
+select t.ok('the second sub cannot see the first sub''s visit', (select count(*) = 0 from public.records where kind = 'visit'));
+
+reset role; select t.login(:'crewA');
+select t.ok('crew does not see sub pay or route cards', (select count(*) = 0 from public.records where kind in ('subPayment', 'subRoute', 'subStatement')));
+reset role; select t.login(:'officeA');
+select t.ok('office (viewRevenue) sees every statement and the payment', (select count(*) = 2 from public.records where kind = 'subStatement')
+  and (select count(*) = 1 from public.records where kind = 'subPayment'));
+select t.succeeds('office records a payment and its edit-log line', format($f$
+  select t.push(%1$L, 'subPayment', gen_random_uuid(), '{"amount":{"cents":11500}}', false, array[%2$L]::uuid[]);
+  select t.push(%1$L, 'auditEntry', gen_random_uuid(), '{"entityKind":"subPayment","field":"amount"}');
+$f$, :'ba', :'MS1'));
+reset role; select t.login(:'mgrA');
+select t.ok('manager (editJobs, viewAllJobs) sees the route cards', (select count(*) = 2 from public.records where kind = 'subRoute'));
+select t.ok('manager sees the subs and the rest of the team in members', (select count(*) >= 8 from public.members));
+reset role; select t.login(:'subA');
+select t.ok('sub never sees the payment edit-log lines', (select count(*) = 0 from public.records where kind = 'auditEntry'));
+
+reset role;
+update public.members set disabled = true where user_id = :'subA';
+select t.login(:'subA');
+select t.ok('a switched-off sub reads nothing', (select count(*) = 0 from public.records));
+reset role;
+update public.members set disabled = false where user_id = :'subA';
+
+\echo '--- timesheet approval (0007)'
+\set TW1 '5a000000-0000-0000-0000-000000000001'
+\set TW2 '5a000000-0000-0000-0000-000000000002'
+reset role; select t.login(:'crewA');
+select t.succeeds('crew submits their own week', format($$select t.push(%L, 'timesheetWeek', %L, '{"status":"submitted","weekStart":"2027-01-04"}', false, array[%L]::uuid[])$$, :'ba', :'TW1', :'M1'));
+select t.fails('crew cannot approve their own week', format($$select t.push(%L, 'timesheetWeek', %L, '{"status":"approved","approved":[]}', false, array[%L]::uuid[])$$, :'ba', :'TW1', :'M1'));
+select t.fails('crew cannot submit someone else''s week', format($$select t.push(%L, 'timesheetWeek', gen_random_uuid(), '{"status":"submitted"}', false, array[%L]::uuid[])$$, :'ba', :'M2'));
+select t.fails('crew cannot write a timesheet edit-log line', format($$select t.push(%L, 'auditEntry', gen_random_uuid(), '{"entityKind":"timesheet"}')$$, :'ba'));
+reset role; select t.login(:'officeA');
+select t.ok('office without team access does not see timesheet weeks', (select count(*) = 0 from public.records where kind = 'timesheetWeek'));
+reset role; select t.login(:'mgrA');
+select t.ok('manager sees the submitted week', (select data->>'status' = 'submitted' from public.records where kind = 'timesheetWeek' and id = :'TW1'));
+select t.succeeds('manager approves it (locked copy) and logs it', format($f$
+  select t.push(%1$L, 'timesheetWeek', %2$L, '{"status":"approved","approved":[{"hours":8}],"approvedHours":8}', false, array[%3$L]::uuid[]);
+  select t.push(%1$L, 'auditEntry', gen_random_uuid(), '{"entityKind":"timesheet","field":"status"}');
+  select t.push(%1$L, 'timesheetWeek', %4$L, '{"status":"sentBack","weekStart":"2027-01-11"}', false, array[%3$L]::uuid[]);
+$f$, :'ba', :'TW1', :'M1', :'TW2'));
+reset role; select t.login(:'crewA');
+select seq as tw1_seq from public.records where kind = 'timesheetWeek' and id = :'TW1' \gset
+select t.succeeds('crew re-sending "submitted" over an approved week gives no error...',
+  format($$select t.push(%L, 'timesheetWeek', %L, '{"status":"submitted"}', false, array[%L]::uuid[])$$, :'ba', :'TW1', :'M1'));
+select t.ok('...but the approved week stays as approved', (select data->>'status' = 'approved' and seq = :tw1_seq from public.records where kind = 'timesheetWeek' and id = :'TW1'));
+select t.fails('crew cannot delete a week', format($$select t.push(%L, 'timesheetWeek', %L, '{"status":"submitted"}', true, array[%L]::uuid[])$$, :'ba', :'TW2', :'M1'));
+select t.succeeds('crew resubmits a week that was sent back', format($$select t.push(%L, 'timesheetWeek', %L, '{"status":"submitted","weekStart":"2027-01-11"}', false, array[%L]::uuid[])$$, :'ba', :'TW2', :'M1'));
+select t.ok('...it is waiting again', (select data->>'status' = 'submitted' from public.records where kind = 'timesheetWeek' and id = :'TW2'));
+select t.ok('crew sees only their own weeks and no timesheet edit-log lines', (select count(*) = 2 from public.records where kind = 'timesheetWeek')
+  and (select count(*) = 0 from public.records where kind = 'auditEntry' and data->>'entityKind' = 'timesheet'));
+reset role; select t.login(:'subA');
+select t.ok('a sub sees no one else''s timesheet weeks', (select count(*) = 0 from public.records where kind = 'timesheetWeek'));
 reset role;
 
 \echo '--- removing a user'

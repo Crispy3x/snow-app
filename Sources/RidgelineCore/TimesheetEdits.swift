@@ -67,11 +67,18 @@ extension AppData {
         let e = timeEntries[i]
         guard e.start != start || e.end != end || e.siteID != siteID else { throw TimesheetEditError.nothingChanged }
         try checkTimes(member: e.memberName, start: start, end: end, ignoring: id, now: now)
+        let locked = isTimeEntryLocked(e) || timesheetWeek(person: e.memberName, weekStart: start)?.isLocked == true
         timeEntries[i].adjustments.append(TimeAdjustment(by: by, reason: why, at: now, oldStart: e.start, oldEnd: e.end, kind: .edited,
-                                                         newStart: start, newEnd: end, oldSiteID: e.siteID, newSiteID: siteID))
+                                                         newStart: start, newEnd: end, oldSiteID: e.siteID, newSiteID: siteID,
+                                                         afterApproval: locked ? true : nil))
         timeEntries[i].start = start
         timeEntries[i].end = end
         timeEntries[i].siteID = siteID
+        if locked {
+            let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "EEE h:mm a"
+            noteCorrectionAfterApproval(person: e.memberName, at: e.start, by: by, reason: why,
+                                        summary: "Shift \(f.string(from: e.start)) changed to \(f.string(from: start))\(end.map { " - " + f.string(from: $0) } ?? "")", now: now)
+        }
     }
 
     /// Types in a shift someone forgot to punch. It is marked as added, with who added it and why.
@@ -82,10 +89,16 @@ extension AppData {
         guard !name.isEmpty else { throw TimesheetEditError.emptyName }
         let why = try Self.cleanReason(reason)
         try checkTimes(member: name, start: start, end: end, ignoring: nil, now: now)
+        let locked = timesheetWeek(person: name, weekStart: start)?.isLocked == true
         let entry = TimeEntry(memberName: String(name.prefix(80)), start: start, end: end, siteID: siteID,
                               adjustments: [TimeAdjustment(by: by, reason: why, at: now, oldStart: start, oldEnd: end, kind: .added,
-                                                           newStart: start, newEnd: end, oldSiteID: siteID, newSiteID: siteID)])
+                                                           newStart: start, newEnd: end, oldSiteID: siteID, newSiteID: siteID,
+                                                           afterApproval: locked ? true : nil)],
+                              memberID: team.first { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == name.lowercased() }?.id)
         timeEntries.append(entry)
+        if locked {
+            noteCorrectionAfterApproval(person: name, at: start, by: by, reason: why, summary: "Missed punch added", now: now)
+        }
         return entry
     }
 
@@ -93,9 +106,11 @@ extension AppData {
     public mutating func deleteTimeEntry(id: UUID, by: String, reason: String, now: Date) throws {
         guard let i = timeEntries.firstIndex(where: { $0.id == id }) else { throw TimesheetEditError.notFound }
         let why = try Self.cleanReason(reason)
+        let locked = isTimeEntryLocked(timeEntries[i])
         var e = timeEntries.remove(at: i)
         e.adjustments.append(TimeAdjustment(by: by, reason: why, at: now, oldStart: e.start, oldEnd: e.end, kind: .deleted,
-                                            oldSiteID: e.siteID))
+                                            oldSiteID: e.siteID, afterApproval: locked ? true : nil))
         deletedTimeEntries.append(e)
+        if locked { noteCorrectionAfterApproval(person: e.memberName, at: e.start, by: by, reason: why, summary: "Shift taken off", now: now) }
     }
 }

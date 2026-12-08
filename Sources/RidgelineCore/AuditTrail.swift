@@ -12,6 +12,9 @@ import Foundation
 
 public enum AuditEntityKind: String, Codable, CaseIterable, Sendable {
     case invoice, quote, customer, site, sitePrivate, storm, other
+    /// Phase 7: a week's timesheet submitted, approved, sent back or corrected after approval (TimesheetApproval.swift),
+    /// and a payment to a subcontractor (SubPay.swift).
+    case timesheet, subPayment
 
     public var title: String {
         switch self {
@@ -22,6 +25,8 @@ public enum AuditEntityKind: String, Codable, CaseIterable, Sendable {
         case .sitePrivate: return "Property pricing"
         case .storm: return "Storm"
         case .other: return "Record"
+        case .timesheet: return "Timesheet"
+        case .subPayment: return "Subcontractor payment"
         }
     }
 

@@ -8,7 +8,10 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const ROLES = ["manager", "dispatcher", "crewLead", "crewMember", "office"] as const;
+const ROLES = ["manager", "dispatcher", "crewLead", "crewMember", "office", "subcontractor"] as const;
+// A subcontractor (an outside company) can only ever log visits and use the time clock (0007_subcontractors.sql caps
+// them the same way); anything else asked for them is dropped.
+const SUBCONTRACTOR_PERMISSIONS = ["logVisits", "useTimeClock"];
 const PERMISSIONS = [
   "viewAllJobs", "editJobs", "logVisits", "useTimeClock", "viewClients", "editClients", "viewRequests",
   "answerRequests", "viewQuotes", "editQuotes", "viewRevenue", "viewTeam", "manageTeam", "manageSettings",
@@ -102,6 +105,10 @@ function permissions(body: Record<string, unknown>): string[] {
   return PERMISSIONS.filter((p) => v.includes(p)); // de-duplicated, canonical order
 }
 
+function capForRole(r: string, perms: string[]): string[] {
+  return r === "subcontractor" ? perms.filter((p) => SUBCONTRACTOR_PERMISSIONS.includes(p)) : perms;
+}
+
 function bool(body: Record<string, unknown>, key: string): boolean {
   const v = body[key];
   if (typeof v !== "boolean") throw new HttpError(400, `Please say whether the login is ${key} (true or false).`);
@@ -169,7 +176,7 @@ async function create(body: Record<string, unknown>, businessId: string, caller:
   const name = username(body);
   const pw = password(body);
   const r = role(body);
-  const perms = permissions(body);
+  const perms = capForRole(r, permissions(body));
   requireSubset(perms, caller);
 
   const { data: taken } = await admin.from("members").select("user_id").eq("username", name).maybeSingle();
@@ -225,7 +232,7 @@ async function setAccess(
 ) {
   const name = username(body);
   const r = role(body);
-  const perms = permissions(body);
+  const perms = capForRole(r, permissions(body));
   const disabled = bool(body, "disabled");
   const target = await findTarget(businessId, name);
   requireCanManage(target, caller, callerId);

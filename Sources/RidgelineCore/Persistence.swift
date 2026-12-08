@@ -90,6 +90,17 @@ public struct AppData: Equatable, Codable, Sendable {
     public var onlinePayments = OnlinePaymentSettings()
     /// Automatic customer emails, photos on client pages and what was already sent to the server (CustomerNotices.swift).
     public var customerNotices = CustomerNoticeSettings()
+    // Ridgeline Ops Pro, phase 7. Every one decodes to empty when missing.
+    /// Payments to subcontractors (SubPay.swift). Synced to the people who manage pay.
+    public var subPayments: [SubPayment] = []
+    /// On a subcontractor's phone: the stops sent to them (Subcontractors.swift), and what was made from them here.
+    public var subRoutes: [SubRouteCard] = []
+    public var subMaterialized = SubMaterializedIDs()
+    /// On a subcontractor's phone: their own pay statement, as the owner's phone worked it out.
+    public var subOwnStatement: SubStatement? = nil
+    /// Weekly timesheet submissions and approvals (TimesheetApproval.swift).
+    public var timesheetWeeks: [TimesheetWeek] = []
+    public var timesheetSettings = TimesheetSettings()
 
     public init() {}
 
@@ -151,6 +162,12 @@ public struct AppData: Equatable, Codable, Sendable {
         stormStopClaims = (try? c.decodeIfPresent([StormStopClaim].self, forKey: .stormStopClaims)) ?? []
         onlinePayments = (try? c.decodeIfPresent(OnlinePaymentSettings.self, forKey: .onlinePayments)) ?? OnlinePaymentSettings()
         customerNotices = (try? c.decodeIfPresent(CustomerNoticeSettings.self, forKey: .customerNotices)) ?? CustomerNoticeSettings()
+        subPayments = (try? c.decodeIfPresent([SubPayment].self, forKey: .subPayments)) ?? []
+        subRoutes = (try? c.decodeIfPresent([SubRouteCard].self, forKey: .subRoutes)) ?? []
+        subMaterialized = (try? c.decodeIfPresent(SubMaterializedIDs.self, forKey: .subMaterialized)) ?? SubMaterializedIDs()
+        subOwnStatement = try? c.decodeIfPresent(SubStatement.self, forKey: .subOwnStatement)
+        timesheetWeeks = (try? c.decodeIfPresent([TimesheetWeek].self, forKey: .timesheetWeeks)) ?? []
+        timesheetSettings = (try? c.decodeIfPresent(TimesheetSettings.self, forKey: .timesheetSettings)) ?? TimesheetSettings()
     }
 }
 
