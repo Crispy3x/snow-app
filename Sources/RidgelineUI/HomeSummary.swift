@@ -170,11 +170,12 @@ struct StatTile: View {
                 HStack(spacing: 8) {
                     Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(tint)
                     Text(title.uppercased()).font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(.secondary).lineLimit(1)
+                        .minimumScaleFactor(0.75)   // "CLIENTS" fits a third of a phone width
                 }
                 Text(value).font(.title2.weight(.heavy)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.6)
                 Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
             }
-            .padding(.horizontal, 16).padding(.vertical, 14)
+            .padding(.horizontal, 14).padding(.vertical, 14)
             // Tiles in a row share one height and start at the top, even when a long amount is drawn smaller.
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Look.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))

@@ -250,6 +250,9 @@ struct CircleBackModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .navigationBarBackButtonHidden(true)
+            #if os(iOS)
+            .toolbarBackground(.hidden, for: .navigationBar)   // the page's glow shows through, no grey band on top
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     CircleButton(icon: "chevron.left", label: "Back") { if let action { action() } else { dismiss() } }

@@ -137,8 +137,8 @@ struct StormFromRoutesSheet: View {
 
     private var startTitle: String {
         let r = drafts.count + (extras.subtracting(onRoutes).isEmpty ? 0 : 1)
-        let what = "\(r) route\(r == 1 ? "" : "s"), \(stopCount) stop\(stopCount == 1 ? "" : "s")"
-        return dispatchNow ? "Start and send · \(what)" : "Start storm · \(what)"
+        // One line on a phone: the hero above already shows the stop count and the chip the routes.
+        return dispatchNow ? "Start and send \(r) route\(r == 1 ? "" : "s")" : "Start storm · \(stopCount) stop\(stopCount == 1 ? "" : "s")"
     }
 
     @ViewBuilder private var forecastCard: some View {
