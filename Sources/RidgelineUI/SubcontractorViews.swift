@@ -218,10 +218,15 @@ struct SubPayTermsSheet: View {
     @State private var perVisit = ""
     @State private var hourly = ""
     @State private var perStorm = ""
-    @State private var tier1Inches = "", tier1 = ""
-    @State private var tier2Inches = "", tier2 = ""
+    @State private var tier1Inches = ""
+    @State private var tier1 = ""
+    @State private var tier2Inches = ""
+    @State private var tier2 = ""
     @State private var deeper = ""
-    @State private var salt = "", treated = "", iceMelt = "", brine = ""
+    @State private var salt = ""
+    @State private var treated = ""
+    @State private var iceMelt = ""
+    @State private var brine = ""
     @State private var requirePhotos = false
     @State private var note = ""
     @State private var problem: String?
