@@ -626,16 +626,6 @@ public final class AppModel {
         }
     }
 
-    /// Reads a chosen spreadsheet file (CSV) for client import. Returns the report, or a message if the file cannot be read.
-    public func readImportFile(at url: URL) -> (report: ImportReport?, problem: String?) {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url) else { return (nil, "Could not read that file.") }
-        guard data.count <= 2_000_000 else { return (nil, "That file is larger than 2 MB. Split it and import in parts.") }
-        guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return (nil, "That file is not text.") }
-        return (ClientImport.clients(from: text, existing: self.data), nil)
-    }
-
     // MARK: routing server
 
     public static let routingTokenKey = "routingToken"

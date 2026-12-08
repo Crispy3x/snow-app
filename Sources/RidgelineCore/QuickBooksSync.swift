@@ -96,10 +96,19 @@ public struct QBOResultWire: Equatable, Codable, Sendable {
     public var status: String
     public var qboId: String?
     public var message: String?
+
+    public init(key: String, status: String, qboId: String? = nil, message: String? = nil) {
+        self.key = key
+        self.status = status
+        self.qboId = qboId
+        self.message = message
+    }
 }
 
 public struct QBOPushAnswer: Equatable, Codable, Sendable {
     public var results: [QBOResultWire]
+
+    public init(results: [QBOResultWire]) { self.results = results }
 }
 
 /// A record QuickBooks changed since the last sync, waiting for the owner's choice.
@@ -111,6 +120,14 @@ public struct QBOConflict: Identifiable, Equatable, Codable, Sendable {
     public var reason: String
     public var fingerprint: String
     public var at: Date
+
+    public init(key: String, label: String, reason: String, fingerprint: String, at: Date) {
+        self.key = key
+        self.label = label
+        self.reason = reason
+        self.fingerprint = fingerprint
+        self.at = at
+    }
 }
 
 /// The sync's memory on the owner's phone.
@@ -118,6 +135,8 @@ public struct QBOSyncState: Equatable, Codable, Sendable {
     /// What the server said last time.
     public var connected: Bool = false
     public var companyName: String = ""
+    /// The QuickBooks company id, to notice a different company being connected.
+    public var realmId: String = ""
     /// Invoices dated before this are not sent (set at the first sync: the start of the snow season).
     public var syncFrom: Date? = nil
     /// Sync on its own every few hours while the owner's app is open.
@@ -137,13 +156,14 @@ public struct QBOSyncState: Equatable, Codable, Sendable {
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case connected, companyName, syncFrom, autoSync, lastSyncAt, lastResult, sent, qboIDs, conflicts, forceKeys, errors
+        case connected, companyName, realmId, syncFrom, autoSync, lastSyncAt, lastResult, sent, qboIDs, conflicts, forceKeys, errors
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         connected = (try? c.decodeIfPresent(Bool.self, forKey: .connected)) ?? false
         companyName = (try? c.decodeIfPresent(String.self, forKey: .companyName)) ?? ""
+        realmId = (try? c.decodeIfPresent(String.self, forKey: .realmId)) ?? ""
         syncFrom = try? c.decodeIfPresent(Date.self, forKey: .syncFrom)
         autoSync = (try? c.decodeIfPresent(Bool.self, forKey: .autoSync)) ?? true
         lastSyncAt = try? c.decodeIfPresent(Date.self, forKey: .lastSyncAt)
@@ -160,6 +180,12 @@ public enum QBOSync {
     public static let batchSize = 100
     /// How often the owner's open app syncs on its own.
     public static let autoInterval: TimeInterval = 6 * 3600
+
+    /// July 1 at the start of the snow season `date` falls in.
+    public static func seasonStart(_ date: Date, calendar: Calendar = .current) -> Date {
+        let y = calendar.component(.year, from: date), m = calendar.component(.month, from: date)
+        return calendar.date(from: DateComponents(year: m >= 7 ? y : y - 1, month: 7, day: 1)) ?? date
+    }
 
     public static func key(_ kind: String, _ id: UUID) -> String { "\(kind)/\(id.uuidString.lowercased())" }
 
@@ -336,6 +362,19 @@ extension AppData {
         quickBooks = QBOSyncState()
         quickBooks.syncFrom = keepFrom
         quickBooks.autoSync = auto
+    }
+
+    /// Saves what the server said. A different QuickBooks company than last time starts the sync over (its ids differ);
+    /// the first connection sends invoices from the start of this snow season (July 1) unless the owner picks a date.
+    public mutating func applyQBOStatus(_ s: QBOStatus, now: Date, calendar: Calendar = .current) {
+        let realm = s.realmId ?? ""
+        if s.connected, !realm.isEmpty, !quickBooks.realmId.isEmpty, realm != quickBooks.realmId { resetQuickBooksSync() }
+        quickBooks.connected = s.connected && s.configured
+        if s.connected {
+            quickBooks.companyName = String((s.companyName ?? "").prefix(120))
+            if !realm.isEmpty { quickBooks.realmId = realm }
+            if quickBooks.syncFrom == nil { quickBooks.syncFrom = QBOSync.seasonStart(now, calendar: calendar) }
+        }
     }
 
     /// Records waiting to be sent (not counting conflicts).

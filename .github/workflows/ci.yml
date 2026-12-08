@@ -117,6 +117,11 @@ jobs:
           SUFFIX="-end"; shoot subRoutes -uiAnchor 1; shoot subPay -uiAnchor 1; shoot timesheetApproval -uiAnchor 1
           SUFFIX=""
           for n in 1 2; do WAIT=6 SUFFIX="-p$n" shoot timesheetPDF -uiPage "$n"; done
+          # Phase 8: spreadsheet import (columns, check), storm and property reports, QuickBooks Online.
+          shoot bulkImportMap; shoot bulkImportCheck; shoot stormReports; shoot propertyReport; shoot quickBooks
+          SUFFIX="-mid"; shoot bulkImportMap -uiAnchor 0.5; shoot bulkImportCheck -uiAnchor 0.5; shoot stormReports -uiAnchor 0.5; shoot propertyReport -uiAnchor 0.5
+          SUFFIX="-end"; shoot bulkImportCheck -uiAnchor 1; shoot stormReports -uiAnchor 1; shoot propertyReport -uiAnchor 1; shoot quickBooks -uiAnchor 1; shoot settings -uiAnchor 0.75
+          SUFFIX=""
           SUFFIX="-optimize"; shoot routeList -uiOptimize YES
           SUFFIX="-mid"; shoot routeList -uiAnchor 0.35
           SUFFIX=""

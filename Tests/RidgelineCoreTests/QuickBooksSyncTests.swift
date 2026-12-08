@@ -189,4 +189,23 @@ final class QuickBooksSyncTests: XCTestCase {
         XCTAssertEqual(TimesheetWeekEvent(action: .autoSubmitted, by: "Automatic", at: t0).byLine, "Submitted automatically")
         XCTAssertEqual(TimesheetWeekEvent(action: .approved, by: "Jordan Lee", at: t0).byLine, "by Jordan Lee")
     }
+
+    func testStatusSetsTheSeasonStartAndADifferentCompanyStartsOver() {
+        var d = AppData()
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+        let dec = cal.date(from: DateComponents(year: 2026, month: 12, day: 8))!
+        d.applyQBOStatus(QBOStatus(configured: true, connected: true, companyName: "Acme Snow", realmId: "111"), now: dec, calendar: cal)
+        XCTAssertTrue(d.quickBooks.connected)
+        XCTAssertEqual(d.quickBooks.syncFrom, cal.date(from: DateComponents(year: 2026, month: 7, day: 1)))
+        XCTAssertEqual(QBOSync.seasonStart(cal.date(from: DateComponents(year: 2027, month: 2, day: 3))!, calendar: cal),
+                       cal.date(from: DateComponents(year: 2026, month: 7, day: 1)))
+        d.quickBooks.sent["customer/x"] = "fp"
+        d.applyQBOStatus(QBOStatus(configured: true, connected: true, companyName: "Acme Snow", realmId: "111"), now: dec, calendar: cal)
+        XCTAssertEqual(d.quickBooks.sent.count, 1)
+        d.applyQBOStatus(QBOStatus(configured: true, connected: true, companyName: "Other Co", realmId: "222"), now: dec, calendar: cal)
+        XCTAssertTrue(d.quickBooks.sent.isEmpty)
+        XCTAssertEqual(d.quickBooks.realmId, "222")
+        d.applyQBOStatus(QBOStatus(configured: false, connected: false), now: dec, calendar: cal)
+        XCTAssertFalse(d.quickBooks.connected)
+    }
 }

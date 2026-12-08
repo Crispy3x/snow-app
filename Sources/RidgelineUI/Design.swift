@@ -452,6 +452,7 @@ struct WizardScaffold<Content: View>: View {
                 VStack(alignment: .leading, spacing: 22) { content }
                     .padding(.top, 8).padding(.bottom, 30)
             }
+            .defaultScrollAnchor(ScreenshotMode.anchor)   // nil in normal use
         }
         .padding(.horizontal, 18).padding(.top, 16)
         .background(Look.sheet.ignoresSafeArea())

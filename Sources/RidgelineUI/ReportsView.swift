@@ -59,6 +59,7 @@ struct ReportsView: View {
                     operationsCard(s)
                     expensesCard(s)
                     if model.data.isOwnerSession && !usingSample { transactionsLink }   // TransactionsView.swift
+                    if !usingSample { opsReportLinks }                                   // OpsReportsViews.swift
                     clientsCard(s)
                     revenueByClientCard(s)
                     revenueByServiceCard(s)
@@ -263,6 +264,26 @@ struct ReportsView: View {
             Card(padding: 12) {
                 CardLinkRow(icon: "arrow.left.arrow.right", tint: .green, title: "See all transactions",
                             detail: "Every payment, expense and crew pay, day by day")
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Storm by storm and property by property, with CSV and PDF.
+    private var opsReportLinks: some View {
+        Card(padding: 12) {
+            VStack(spacing: 12) {
+                NavigationLink {
+                    OpsStormReportsView().environment(\.embeddedInStack, true).circleBack().pageBackground()
+                } label: {
+                    CardLinkRow(icon: "cloud.snow.fill", tint: .blue, title: "Storm reports", detail: "Visits, hours, salt, revenue, sub cost and margin per storm")
+                }
+                RowDivider()
+                NavigationLink {
+                    OpsPropertyReportsList().environment(\.embeddedInStack, true).circleBack().pageBackground()
+                } label: {
+                    CardLinkRow(icon: "house.fill", tint: .indigo, title: "Property reports", detail: "Season history, salt, billed and collected")
+                }
             }
         }
         .buttonStyle(.plain)

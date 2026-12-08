@@ -263,6 +263,34 @@ struct ProfitView: View {
             }
         }
         .buttonStyle(.plain)
+        accountingImportCard(r)
+    }
+
+    /// Files laid out the way accounting software imports them: one row per invoice line, tax per line (AccountingExportPro.swift).
+    @ViewBuilder private func accountingImportCard(_ r: ProfitReport) -> some View {
+        let qbo = CSVFile(name: fileName("quickbooks-invoices", r.interval), text: AccountingExportPro.quickBooksInvoicesCSV(model.data, in: r.interval))
+        let xero = CSVFile(name: fileName("xero-invoices", r.interval), text: AccountingExportPro.xeroInvoicesCSV(model.data, in: r.interval))
+        let customers = CSVFile(name: fileName("customers", r.interval), text: AccountingExportPro.customersCSV(model.data, now: Date()))
+        let money = CSVFile(name: fileName("payments-and-credits", r.interval), text: AccountingExportPro.paymentsAndCreditsCSV(model.data, in: r.interval))
+        CardGroup(title: "Import into accounting software",
+                  footer: "Sent invoices only, one row per line with its tax. Import the customers first. With QuickBooks Online connected in Settings this happens on its own.") {
+            ShareLink(item: qbo, preview: SharePreview(qbo.name)) {
+                CardLinkRow(icon: "doc.text.fill", tint: .green, title: "QuickBooks invoices", detail: "Invoice no, customer, dates, item, amount, tax")
+            }
+            RowDivider()
+            ShareLink(item: xero, preview: SharePreview(xero.name)) {
+                CardLinkRow(icon: "doc.text.fill", tint: .blue, title: "Xero invoices", detail: "Contact, invoice number, line, account code, tax type")
+            }
+            RowDivider()
+            ShareLink(item: customers, preview: SharePreview(customers.name)) {
+                CardLinkRow(icon: "person.2.fill", tint: .indigo, title: "Customers", detail: "Name, email, phone, address, properties, balance")
+            }
+            RowDivider()
+            ShareLink(item: money, preview: SharePreview(money.name)) {
+                CardLinkRow(icon: "banknote.fill", tint: .teal, title: "Payments and credits", detail: "Date, invoice, customer, amount, method, reference")
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     /// "expenses-2027-01-01-to-2027-01-31.csv"

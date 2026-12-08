@@ -48,6 +48,7 @@ struct SettingsView: View {
                 ReviewSettingsCard()
                 ServicePricesCard()   // QuickInvoiceViews.swift
                 StripeSettingsCard()  // AgreementViews.swift: card payments with Stripe, owner only
+                QuickBooksSettingsCard()   // QuickBooksViews.swift: QuickBooks Online sync, owner only
                 CustomerNoticeSettingsCard()   // CustomerNoticeViews.swift: automatic emails and photos on client pages, owner only
                 yardAndInvoices
                 drivingAndServer
@@ -378,6 +379,10 @@ struct SettingsView: View {
                     CardLinkRow(icon: "square.and.arrow.up", tint: .orange, title: "Share the safety copy of your previous data")
                 }
                 .buttonStyle(.plain)
+            }
+            RowDivider()
+            Label { Text(LegalText.retentionNote).font(.footnote).foregroundStyle(.secondary) } icon: {
+                Image(systemName: "clock.badge.checkmark").foregroundStyle(.secondary)
             }
         }
         CardGroup(title: "Plan", footer: "Pick or change your plan under Subscription and plan, at the top of Settings.") {

@@ -173,6 +173,7 @@ extension AppModel {
             await syncCardPayments()
         }
         billDueInstallments()
+        await autoSyncQuickBooks()          // QuickBooks Online every few hours when connected (AppModel+Phase8.swift)
     }
 }
 #endif
