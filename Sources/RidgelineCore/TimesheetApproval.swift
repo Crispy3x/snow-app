@@ -75,6 +75,12 @@ public struct TimesheetWeekEvent: Equatable, Codable, Sendable {
         case .corrected: return "Corrected after approval by \(by)"
         }
     }
+
+    /// The short line next to the status on the approval card: "by Dana Reyes", or "Submitted automatically" for a week
+    /// the app sent in at the end of the week (no person did it).
+    public var byLine: String {
+        action == .autoSubmitted ? "Submitted automatically" : "by \(by)"
+    }
 }
 
 /// One shift as it was approved.

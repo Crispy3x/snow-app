@@ -118,8 +118,8 @@ struct TimesheetApprovalView: View {
                 HStack(spacing: 8) {
                     StatusPill(text: row.status.title, color: statusColor(row.status))
                     if row.status == .approved { Image(systemName: "lock.fill").font(.footnote).foregroundStyle(.secondary) }
-                    if let by = row.record?.events.last?.by, row.status != .open {
-                        Text("by \(by)").font(.footnote).foregroundStyle(.secondary)
+                    if let last = row.record?.events.last, row.status != .open {
+                        Text(last.byLine).font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     Spacer()
                     Text("\(row.entries.count) shift\(row.entries.count == 1 ? "" : "s")").font(.footnote).foregroundStyle(.secondary)

@@ -8,6 +8,7 @@ import { SALT_RE, HASH_RE, cleanReviewUrl } from './lookup.mjs';
 import { createBlast } from './blast.mjs';
 import { createQuotes } from './quotes.mjs';
 import { createStripe, loadStripeConfig } from './stripe.mjs';
+import { createQbo, loadQboConfig } from './qbo.mjs';
 import { createHistory } from './history.mjs';
 import { createNotices, noticeKeyFrom, REPORT_DELAY_MINUTES } from './notices.mjs';
 import path from 'node:path';
@@ -97,6 +98,8 @@ export function loadPortalConfig(env = process.env) {
     lookupMinMs: num(env.PORTAL_LOOKUP_MIN_MS, 250),              // every answer takes at least this long
     // Card payments through Stripe Connect (stripe.mjs): off until STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are set.
     stripe: loadStripeConfig(env),
+    // QuickBooks Online sync (qbo.mjs): off until QBO_CLIENT_ID, QBO_CLIENT_SECRET and QBO_REDIRECT_URI are set.
+    qbo: loadQboConfig(env),
     // Service history photos and invoice PDFs on client pages (history.mjs): on disk next to the data file.
     filesDir: env.PORTAL_FILES_DIR || (env.PORTAL_DATA_FILE ? path.join(path.dirname(env.PORTAL_DATA_FILE), 'portal-files') : ''),
     photoTotalBytes: num(env.PORTAL_PHOTO_MAX_MB, 700) * 1_000_000,          // all businesses together; keep under the disk size
@@ -243,6 +246,7 @@ export function createPortal(config, deps = {}) {
   let blast = null;                    // email blasts and unsubscribe links (blast.mjs); state.unsubs: token -> { owner, at, c, out? }
   let quotes = null;                   // quotes signed from a link (quotes.mjs); state.quotes, state.quoteEvents
   let stripePay = null;                // card payments through Stripe Connect (stripe.mjs); state.stripe
+  let qbo = null;                      // QuickBooks Online sync (qbo.mjs); state.qbo
   let history = null;                  // service history, photos, invoice PDFs, client data (history.mjs); state.history, state.files
   let notices = null;                  // automatic customer emails (notices.mjs); state.notices
   // Truck positions are short-lived, so they live in memory only and are never saved to disk.
@@ -287,6 +291,7 @@ export function createPortal(config, deps = {}) {
     blast?.purge(t, state.companies);
     quotes?.purge(t, state.companies);
     stripePay?.purge(t, state.companies);
+    qbo?.purge(t, state.companies);
     history?.purge(t, state.companies);
     notices?.purge(t, state.companies);
     indexKeys();
@@ -420,6 +425,8 @@ h3{font-size:1rem;margin:0;font-weight:700}.visit{border-top:1px solid var(--lin
   quotes = createQuotes({ config, getState: () => state, save, now, log, sendJson, sendHtml, page, jsonBody, readBody, ipAllowed, escapeHtml, cleanText, clientIp, formatMoney });
   stripePay = createStripe({ config: config.stripe || loadStripeConfig({}), portalConfig: config, getState: () => state, save, now, fetchImpl, log, sendJson, sendHtml, page,
     jsonBody, ipAllowed, escapeHtml, cleanText, formatMoney, emailDaily });
+  qbo = createQbo({ config: config.qbo || loadQboConfig({}), portalConfig: config, getState: () => state, save, now, fetchImpl, log, sendJson, sendHtml, page,
+    jsonBody, ipAllowed, escapeHtml });
   notices = createNotices({ config, getState: () => state, save, now, fetchImpl, log, emailDaily, sendJson, jsonBody, escapeHtml, cleanText, isValidEmail, cleanTimeZone,
     history: () => history });
   history = createHistory({ config, getState: () => state, save, now, log, sendJson, sendHtml, page, jsonBody, readBody, escapeHtml, cleanText, cleanTimeZone, formatMoney,
@@ -916,6 +923,7 @@ h3{font-size:1rem;margin:0;font-weight:700}.visit{border-top:1px solid var(--lin
     blast.removeBusiness(id);
     quotes.removeBusiness(id);
     stripePay.removeBusiness(id);
+    qbo.removeBusiness(id);
     history.removeBusiness(id);
     notices.removeBusiness(id);
     indexKeys();
@@ -1064,7 +1072,7 @@ h3{font-size:1rem;margin:0;font-weight:700}.visit{border-top:1px solid var(--lin
     /** True for the paths this module owns, so another handler can take everything else. */
     matches(rawUrl) {
       const p = (rawUrl || '').split('?')[0];
-      return p.startsWith('/c/') || p.startsWith('/u/') || p.startsWith('/q/') || p.startsWith('/p/') || p.startsWith('/stripe/') || p.startsWith('/v1/stripe/') || p.startsWith('/assets/') || p.startsWith('/v1/portal/') || p.startsWith('/v1/send/') || p === '/embed.js' || p.startsWith('/embed/') || PUBLIC_PAGES.has(p.replace(/\/+$/, ''));
+      return p.startsWith('/c/') || p.startsWith('/u/') || p.startsWith('/q/') || p.startsWith('/p/') || p.startsWith('/stripe/') || p.startsWith('/v1/stripe/') || p.startsWith('/qbo/') || p.startsWith('/v1/qbo/') || p.startsWith('/assets/') || p.startsWith('/v1/portal/') || p.startsWith('/v1/send/') || p === '/embed.js' || p.startsWith('/embed/') || PUBLIC_PAGES.has(p.replace(/\/+$/, ''));
     },
     async handle(req, res) {
       let url;
@@ -1083,6 +1091,7 @@ h3{font-size:1rem;margin:0;font-weight:700}.visit{border-top:1px solid var(--lin
         if (blast.matches(path)) return await blast.handlePublic(req, res, path);
         if (quotes.matchesPublic(path)) return await quotes.handlePublic(req, res, path, url);
         if (stripePay.matchesPublic(path)) return await stripePay.handlePublic(req, res, path, url);
+        if (qbo.matchesPublic(path)) return await qbo.handlePublic(req, res, path, url);
         if (path.startsWith('/assets/')) {
           const name = path.slice('/assets/'.length);
           const asset = req.method === 'GET' && /^[a-z.]+$/.test(name) ? assets.get(name) : null;      // only the listed files, never a path
@@ -1175,6 +1184,7 @@ h3{font-size:1rem;margin:0;font-weight:700}.visit{border-top:1px solid var(--lin
         if (req.method === 'GET' && path === '/v1/portal/unsubscribes') return blast.getUnsubscribes(res, auth);
         if (await quotes.handleApi(req, res, path, url, auth)) return;
         if (await stripePay.handleApi(req, res, path, url, auth)) return;
+        if (await qbo.handleApi(req, res, path, url, auth)) return;
         if (await history.handleApi(req, res, path, url, auth)) return;
         if (await notices.handleApi(req, res, path, url, auth)) return;
         return sendJson(res, 404, { error: 'Not found' });
@@ -1191,6 +1201,7 @@ h3{font-size:1rem;margin:0;font-weight:700}.visit{border-top:1px solid var(--lin
     /** For tests. */
     _state: () => state,
     _stripe: () => stripePay,
+    _qbo: () => qbo,
     _notices: () => notices,
     _history: () => history,
   };

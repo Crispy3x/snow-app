@@ -101,6 +101,10 @@ public struct AppData: Equatable, Codable, Sendable {
     /// Weekly timesheet submissions and approvals (TimesheetApproval.swift).
     public var timesheetWeeks: [TimesheetWeek] = []
     public var timesheetSettings = TimesheetSettings()
+    /// Spreadsheet imports, newest last, kept so a whole import can be undone (BulkImport.swift).
+    public var importBatches: [BulkImportBatch] = []
+    /// QuickBooks Online sync: what was sent and what QuickBooks answered (QuickBooksSync.swift). Owner's phone only.
+    public var quickBooks = QBOSyncState()
 
     public init() {}
 
@@ -168,6 +172,8 @@ public struct AppData: Equatable, Codable, Sendable {
         subOwnStatement = try? c.decodeIfPresent(SubStatement.self, forKey: .subOwnStatement)
         timesheetWeeks = (try? c.decodeIfPresent([TimesheetWeek].self, forKey: .timesheetWeeks)) ?? []
         timesheetSettings = (try? c.decodeIfPresent(TimesheetSettings.self, forKey: .timesheetSettings)) ?? TimesheetSettings()
+        importBatches = (try? c.decodeIfPresent([BulkImportBatch].self, forKey: .importBatches)) ?? []
+        quickBooks = (try? c.decodeIfPresent(QBOSyncState.self, forKey: .quickBooks)) ?? QBOSyncState()
     }
 }
 
