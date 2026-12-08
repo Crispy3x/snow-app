@@ -144,6 +144,8 @@ extension AppModel {
         }
         // Invoices, quotes, storms, route runs and the edit log wait until the server has migration 0004.
         await refreshTeamServerLevel(cloud)
+        // Weeks that ended go in for approval (TimesheetApproval.swift), on a manager's or the owner's phone.
+        autoSubmitTimesheetsIfDue()
         // Push first, so a change made here is never overwritten by an older one from the cloud.
         let snapshot = data
         let out = await Task.detached(priority: .utility) { TeamSync.outgoing(snapshot) }.value

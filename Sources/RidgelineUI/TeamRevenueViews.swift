@@ -24,6 +24,19 @@ struct TeamView: View {
                         TeamRowCard(icon: "clock", tint: .green, title: "Timesheets", badge: 0, chevron: "chevron.right")
                     }
                     .buttonStyle(.plain)
+                    if model.data.allows(.timesheetApproval) {
+                        NavigationLink { TimesheetApprovalView().environment(\.embeddedInStack, true).circleBack().pageBackground() } label: {
+                            TeamRowCard(icon: "checkmark.rectangle.stack", tint: .orange, title: "Approve timesheets",
+                                        badge: model.data.timesheetWeeks.filter { $0.status == .submitted }.count, chevron: "chevron.right")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if model.data.allows(.subPayStatements) && !model.data.subcontractors.isEmpty {
+                        NavigationLink { SubPayListView().environment(\.embeddedInStack, true).circleBack().pageBackground() } label: {
+                            TeamRowCard(icon: "dollarsign.circle", tint: .indigo, title: "Subcontractor pay", badge: 0, chevron: "chevron.right")
+                        }
+                        .buttonStyle(.plain)
+                    }
                     if model.data.isOwnerSession && !model.previewingEmployee && !model.data.team.isEmpty {
                         OwnerPINCard()   // TimeClockPINViews.swift: the owner's own clock PIN, owner only
                     }
@@ -55,7 +68,7 @@ struct TeamView: View {
                                         AvatarView(name: m.name, size: 46)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(m.name).font(.headline).foregroundStyle(.primary)
-                                            Text(m.role.title).font(.footnote).foregroundStyle(.secondary)
+                                            Text(m.company.map { "\(m.role.title), \($0)" } ?? m.role.title).font(.footnote).foregroundStyle(.secondary)
                                         }
                                         Spacer()
                                         switch m.status {
@@ -118,6 +131,8 @@ struct AddMemberSheet: View {
     @State private var email = ""
     @State private var rate = ""
     @State private var role: TeamRole = .crewMember
+    /// A subcontractor's company (phase 7). Saved on the person after they are added.
+    @State private var company = ""
     @State private var username = ""
     @State private var password = ""
     @State private var problem: String?
@@ -178,6 +193,11 @@ struct AddMemberSheet: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    if role == .subcontractor {
+                        PillField(label: "Company", optional: true, placeholder: "Northside Plowing LLC", text: $company)
+                        Text("A subcontractor sees only the stops you send them, logs visits and photos, and sees what you owe them. Never prices, invoices or other clients.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     Text("You can change what this person can see and do after you add them.").font(.footnote).foregroundStyle(.secondary)
                 default:
                     SectionLabel(text: "Their sign-in")
@@ -221,15 +241,22 @@ struct AddMemberSheet: View {
             Task { @MainActor in
                 problem = await model.addTeamMemberWithCloud(name: who, role: r, phone: ph, email: mail, username: user, password: secret, hourlyRate: hourly)
                 cloudBusy = false
-                if problem == nil { created = (who, LoginRules.normalizedUsername(user), secret) }
+                if problem == nil { saveCompany(who); created = (who, LoginRules.normalizedUsername(user), secret) }
             }
             return
         }
         problem = model.addTeamMember(name: name, role: role, phone: phone.trimmingCharacters(in: .whitespacesAndNewlines),
                                       email: email.trimmingCharacters(in: .whitespacesAndNewlines), username: username, password: password, hourlyRate: pay)
         if problem == nil {
+            saveCompany(name.trimmingCharacters(in: .whitespacesAndNewlines))
             created = (name.trimmingCharacters(in: .whitespacesAndNewlines), LoginRules.normalizedUsername(username), password)
         }
+    }
+
+    private func saveCompany(_ who: String) {
+        let c = company.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard role == .subcontractor, !c.isEmpty, let m = model.data.team.last(where: { $0.name == who && $0.role == .subcontractor }) else { return }
+        _ = model.setSubcontractorDetails(company: c, showsClientPhone: false, forMember: m.id)
     }
 
     private func createdPage(_ c: (name: String, username: String, password: String)) -> some View {
@@ -379,18 +406,24 @@ struct MemberDetailView: View {
                     .disabled(!canEdit)
                     Text(m.role.summary).font(.footnote).foregroundStyle(.secondary)
                 }
+                if canEdit && m.role == .subcontractor {
+                    SubMemberCard(member: m)   // SubcontractorViews.swift: company, client phone, pay terms, statement
+                }
                 // What someone is paid is between them and whoever manages the team, so other employees never see it.
-                if canEdit {
+                if canEdit && m.role != .subcontractor {
                     CardGroup(title: "Pay", footer: "Used for the pay-owed total on timesheets.") {
                         PillStepper(label: "Hourly pay", value: Binding(get: { Double((m.hourlyRate?.cents ?? 0) / 100) }, set: { v in
                             message = model.edit { try $0.setHourlyRate(Int(v) == 0 ? nil : Money(dollars: Int(v)), forMember: m.id) }
                         }), range: 0...500, step: 1, format: { $0 == 0 ? "not set" : Money(dollars: Int($0)).formatted })
                     }
+                }
+                if canEdit {
                     MemberPINCard(member: m)   // TimeClockPINViews.swift: never shown to employees
                 }
                 CardGroup(title: "What they can see and do",
-                          footer: (canEdit && !canCustomize) ? "Choosing permissions one by one is part of the Max plan. Roles above work on every plan." : nil) {
-                    ForEach(Array(Permission.allCases.enumerated()), id: \.offset) { i, p in
+                          footer: m.role == .subcontractor ? "A subcontractor can only log visits and use the time clock, whatever else is chosen."
+                            : ((canEdit && !canCustomize) ? "Choosing permissions one by one is part of the Max plan. Roles above work on every plan." : nil)) {
+                    ForEach(Array(Permission.allCases.filter { m.role.allowedPermissions.contains($0) }.enumerated()), id: \.offset) { i, p in
                         if i > 0 { RowDivider() }
                         Toggle(p.title, isOn: Binding(get: { m.permissions.contains(p) }, set: { on in
                             message = model.edit { try $0.setPermission(p, allowed: on, forMember: m.id) }

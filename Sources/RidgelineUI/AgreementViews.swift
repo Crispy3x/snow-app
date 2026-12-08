@@ -547,7 +547,7 @@ struct StripeSettingsCard: View {
     }
 
     var body: some View {
-        if model.data.isOwnerSession {
+        if model.data.allows(.stripeSettings) {
             CardGroup(title: "Card payments",
                       footer: "Payments go straight to your own Stripe account; Stripe's fees apply. Ridgeline Ops never sees card numbers. Your own pay links above keep working.") {
                 status

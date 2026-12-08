@@ -732,6 +732,17 @@ public final class AppModel {
     /// Saves a visit. If automatic invoices are on, it also creates the invoice (and emails it if you chose that and
     /// the client agreed), then refreshes the client page.
     public func record(_ visit: VisitRecord) {
+        var visit = visit
+        // Phase 7: whose login logged it (a subcontractor's pay statement counts their visits by it).
+        if visit.byMemberID == nil, let me = data.currentMember?.id { visit.byMemberID = me }
+        if data.isSubcontractorSession {
+            // A sub's phone holds only the stops sent to it: no invoices, client pages or report emails start here.
+            // The office's phones do those when the visit arrives with the next sync.
+            data.visitLog.append(visit)
+            data.markStormJobDone(after: visit)
+            save()
+            return
+        }
         data.visitLog.append(visit)
         data.markStormJobDone(after: visit)   // StormMode.swift
         stampVerifiedWeatherSoon()            // AppModel+VerifiedWeather.swift: National Weather Service, code only

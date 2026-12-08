@@ -101,7 +101,7 @@ enum ScreenshotMode {
     }
 
     /// Screens shown on their own, outside the main shell.
-    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "crewClockIn", "memberPin", "timesheetEdit", "reports", "transactions", "customers", "broadcast", "taxCurrency", "propertyDetails", "stormFromRoutes", "stormBoard", "stormRouteStops", "crewMap", "quoteEditor", "stormBatch", "stripeSettings", "proofWeather", "claimPacket", "claimPacketPDF", "noticeSettings", "reportQueue"]
+    static let standalone: Set<String> = ["welcome", "onboarding", "clientDetail", "invoices", "quickInvoice", "jobEditor", "jobDetail", "invoiceDetail", "stormStart", "addMember", "paywall", "timeClockPin", "crewClockIn", "memberPin", "timesheetEdit", "reports", "transactions", "customers", "broadcast", "taxCurrency", "propertyDetails", "stormFromRoutes", "stormBoard", "stormRouteStops", "crewMap", "quoteEditor", "stormBatch", "stripeSettings", "proofWeather", "claimPacket", "claimPacketPDF", "noticeSettings", "reportQueue", "subMyPay", "subPay", "timesheetApproval", "timesheetPDF"]
 
     @MainActor static func prepare(_ model: AppModel) {
         guard let shot else { return }
@@ -183,6 +183,7 @@ enum ScreenshotMode {
         if shot == "weather" || shot == "stormFromRoutes" { model.useSampleWeather() }   // AppModel+Weather.swift: a storm day, never fetched
         if shot == "notifications" || shot == "notificationSettings" { addNotificationSamples(model) }   // ActivityNotifier.swift
         if shot == "aiRoute" { addAssistantRouteSample(model) }   // SavedRoutesViews.swift
+        if phase7Shots.contains(shot) { addPhase7Samples(model) }   // ScreenshotMode+Phase7.swift
         if shot == "assistant" {
             model.screenshotAssistantReady = true
             model.assistantLines = [
@@ -402,6 +403,7 @@ enum ScreenshotMode {
         case "reportQueue": NavigationStack { ServiceReportQueueView() }
         case "claimPacket": ClaimPacketSheet(siteIDs: model.data.sites.map(\.id), startSiteID: model.data.sites.first?.id)
         case "claimPacketPDF": ClaimPacketPagePreview(page: pdfPage)
+        case "subMyPay", "subPay", "timesheetApproval", "timesheetPDF": phase7View(model)   // ScreenshotMode+Phase7.swift
         case "propertyDetails":
             if let c = model.data.customers.first, let site = model.data.sites.first(where: { $0.customerID == c.id }) {
                 PropertyDetailsSheet(siteID: site.id, showMoney: true)

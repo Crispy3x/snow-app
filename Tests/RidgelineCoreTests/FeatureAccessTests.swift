@@ -52,13 +52,13 @@ final class FeatureAccessTests: XCTestCase {
     func testOfficeHasMoneyAndClientsButNoFieldClockOrSettings() {
         let a = allowed(.office)
         XCTAssertTrue(a.isSuperset(of: [.clients, .invoices, .revenue, .quotes, .requests, .stormBilling, .stormFinish, .crewMap,
-                                        .reportQueue, .subPayStatements]))
-        XCTAssertTrue(a.isDisjoint(with: [.timeClock, .stripeSettings, .customerNoticeSettings, .settings, .timesheetApproval, .logVisits]))
+                                        .subPayStatements]))
+        XCTAssertTrue(a.isDisjoint(with: [.timeClock, .stripeSettings, .reportQueue, .customerNoticeSettings, .settings, .timesheetApproval, .logVisits]))
     }
 
     func testDispatcherRunsStormsButNeverBillsThem() {
         let a = allowed(.dispatcher)
-        XCTAssertTrue(a.isSuperset(of: [.stormStart, .stormDispatch, .stormBoard, .crewMap, .reportQueue, .claimPacket]))
+        XCTAssertTrue(a.isSuperset(of: [.stormStart, .stormDispatch, .stormBoard, .crewMap, .claimPacket]))
         XCTAssertTrue(a.isDisjoint(with: [.stormBilling, .stormFinish, .invoices, .subPayStatements, .stripeSettings]))
     }
 

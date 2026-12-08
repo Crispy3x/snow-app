@@ -37,7 +37,10 @@ struct ProofView: View {
                         ForEach(Array(proofs.reversed())) { proof in VisitProofCard(proof: proof, waitingToSync: waiting.contains(proof.id)) }
                     }
                     // One PDF for an insurer or a dispute: visits, photos, weather, maps, agreement, edits (ClaimPacketViews.swift).
-                    PrimaryActionButton(title: "Claim packet (PDF)", icon: "doc.richtext") { showClaimPacket = true }
+                    // Holds the client's details and agreement: client access needed (FeatureAccess.swift, phase 7 audit).
+                    if model.data.allows(.claimPacket) {
+                        PrimaryActionButton(title: "Claim packet (PDF)", icon: "doc.richtext") { showClaimPacket = true }
+                    }
                     ShareLink(item: text) {
                         HStack(spacing: 8) {
                             Image(systemName: "square.and.arrow.up")

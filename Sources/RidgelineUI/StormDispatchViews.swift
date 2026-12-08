@@ -328,7 +328,7 @@ struct StormBoardView: View {
         }
         HStack(spacing: 12) {
             #if canImport(MapKit)
-            if CrewLocations.canView(model.data) {
+            if model.data.allows(.crewMap) {
                 SecondaryActionButton(title: "Crew map", icon: "map") { showMap = true }
             }
             #endif
@@ -342,7 +342,7 @@ struct StormBoardView: View {
         ForEach(rows) { row in
             routeCard(row, now: now)
         }
-        if canEdit && model.data.can(.viewRevenue) && totals.done > 0 {
+        if model.data.allows(.stormBilling) && totals.done > 0 {
             SecondaryActionButton(title: "Bill this storm (\(totals.done) done)", icon: "doc.text.fill") { billing = run.stormName }
         }
         if let problem { Text(problem).font(.footnote).foregroundStyle(.red) }

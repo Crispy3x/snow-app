@@ -24,6 +24,16 @@ struct TimesheetsView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    if model.data.allows(.timesheetApproval) {
+                        NavigationLink { TimesheetApprovalView().environment(\.embeddedInStack, true).circleBack().pageBackground() } label: {
+                            Card(padding: 12) {
+                                CardLinkRow(icon: "checkmark.rectangle.stack.fill", tint: .orange, title: "Approve weeks",
+                                            detail: "Approve, send back with a note, export for payroll",
+                                            badge: model.data.timesheetWeeks.filter { $0.status == .submitted }.count)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
                     HStack(spacing: 4) {
                         ForEach(TimesheetPeriod.allCases, id: \.self) { p in
                             Button { period = p } label: {
@@ -76,6 +86,9 @@ struct TimesheetsView: View {
                                         HStack(spacing: 6) {
                                             Text(e.start.formatted(date: .abbreviated, time: .shortened)).font(.footnote)
                                             if e.isEdited { EditedMarker() }
+                                            if model.data.isTimeEntryLocked(e) {
+                                                Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Approved, locked")
+                                            }
                                             Spacer()
                                             Text(e.end == nil ? "on the clock" : String(format: "%.1f h", e.hours(now: Date()))).font(.footnote).foregroundStyle(.secondary)
                                             if canEdit { Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary) }

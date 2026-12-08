@@ -154,3 +154,20 @@ final class SubPayStatementTests: XCTestCase {
                        Money(dollars: 80))
     }
 }
+
+final class SubPayTextTests: XCTestCase {
+    func testTypedAmounts() {
+        XCTAssertEqual(SubPayText.money("45"), Money(dollars: 45))
+        XCTAssertEqual(SubPayText.money("$0.12"), Money(cents: 12))
+        XCTAssertEqual(SubPayText.money("1,200.5"), Money(cents: 120_050))
+        XCTAssertNil(SubPayText.money(""))
+        XCTAssertNil(SubPayText.money("-3"))
+        XCTAssertNil(SubPayText.money("inf"))
+        XCTAssertNil(SubPayText.money("1e9"))
+        XCTAssertEqual(SubPayText.typed(Money(cents: 4550)), "45.50")
+        XCTAssertEqual(SubPayText.typed(Money(dollars: 45)), "45")
+        XCTAssertEqual(SubPayText.typed(nil), "")
+        XCTAssertEqual(SubPayText.inches("6.5"), 6.5)
+        XCTAssertNil(SubPayText.inches("0"))
+    }
+}

@@ -111,6 +111,12 @@ jobs:
           shoot noticeSettings; shoot reportQueue
           SUFFIX="-end"; shoot noticeSettings -uiAnchor 1
           SUFFIX=""
+          # Subcontractors and timesheets (phase 7): the sub's routes (no prices), their pay, the office's statement,
+          # weekly approval and a page of the approved timesheet PDF.
+          shoot subRoutes; shoot subMyPay; shoot subPay; shoot timesheetApproval
+          SUFFIX="-end"; shoot subRoutes -uiAnchor 1; shoot subPay -uiAnchor 1; shoot timesheetApproval -uiAnchor 1
+          SUFFIX=""
+          for n in 1 2; do WAIT=6 SUFFIX="-p$n" shoot timesheetPDF -uiPage "$n"; done
           SUFFIX="-optimize"; shoot routeList -uiOptimize YES
           SUFFIX="-mid"; shoot routeList -uiAnchor 0.35
           SUFFIX=""

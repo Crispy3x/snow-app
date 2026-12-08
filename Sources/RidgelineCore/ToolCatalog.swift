@@ -122,6 +122,9 @@ public enum ToolCatalog {
                  keywords: ["plan", "billing", "upgrade", "max", "pro"]),
     ]
 
+    /// What a subcontractor's Tools tab lists, at most (each still needs its permission).
+    public static let subcontractorTools: Set<ToolID> = [.route, .visits, .proof, .timeClock, .weather, .whatsNew]
+
     public static func info(_ id: ToolID) -> ToolInfo { all.first { $0.id == id }! }
 
     /// Whether this person sees the tool. The owner sees every tool; a team member sees only crew tools they have permission for.
@@ -158,7 +161,13 @@ public enum ToolCatalog {
 extension AppData {
     /// The Tools tab for whoever is signed in.
     public func toolSections(search: String = "") -> [ToolGroup] {
-        ToolCatalog.sections(isOwner: isOwnerSession, can: { can($0) }, search: search)
+        let groups = ToolCatalog.sections(isOwner: isOwnerSession, can: { can($0) }, search: search)
+        guard isSubcontractorSession else { return groups }
+        // A subcontractor gets only the field tools for the stops sent to them (FeatureAccess.swift).
+        return groups.compactMap { g in
+            let tools = g.tools.filter { ToolCatalog.subcontractorTools.contains($0.id) }
+            return tools.isEmpty ? nil : ToolGroup(section: g.section, tools: tools)
+        }
     }
 
     /// Requests waiting for an answer: the badge on the Tools tab now that Requests lives there.

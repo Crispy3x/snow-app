@@ -26,7 +26,7 @@ struct StormModeSection: View {
     private var canStart: Bool { d.can(.editJobs) && !d.sites.isEmpty && (!onHome || doesSnow) }
     private var canSeeProgress: Bool { d.can(.editJobs) || d.can(.logVisits) || d.can(.viewAllJobs) }
     /// The live board (StormDispatchViews.swift): the owner, office and dispatchers.
-    private var canSeeBoard: Bool { d.can(.editJobs) || d.can(.viewAllJobs) }
+    private var canSeeBoard: Bool { d.allows(.stormBoard) }
     private var hasStormRoutes: Bool { !d.visibleSavedRoutes.filter { $0.serviceFilter != .landscaping }.isEmpty }
 
     var body: some View {
@@ -127,7 +127,7 @@ private struct StormInProgressCard: View {
     /// Opens the live board (StormDispatchViews.swift). Nil for people who may not see it.
     var onBoard: (() -> Void)?
 
-    private var canFinish: Bool { model.data.can(.editJobs) && model.data.can(.viewRevenue) }
+    private var canFinish: Bool { model.data.allows(.stormFinish) }
 
     var body: some View {
         let p = StormMode.progress(run: run, data: model.data)
@@ -293,7 +293,7 @@ struct FinishStormSheet: View {
     @State private var showInvoices = false
     @State private var batchStorm: String?
 
-    private var canFinish: Bool { model.data.can(.editJobs) && model.data.can(.viewRevenue) }
+    private var canFinish: Bool { model.data.allows(.stormFinish) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -306,7 +306,7 @@ struct FinishStormSheet: View {
             AppPage(clearTabBar: false) {
                 if let r = finished ?? preview {
                     summaryCard(r.summary)
-                    if model.data.can(.viewRevenue) { billingCard(r.invoices, done: finished != nil) }
+                    if model.data.allows(.stormBilling) { billingCard(r.invoices, done: finished != nil) }
                     let count = r.invoices.created.count
                     let plural = count == 1 ? "" : "s"
                     if finished == nil {

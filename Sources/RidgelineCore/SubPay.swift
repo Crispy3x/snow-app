@@ -585,3 +585,24 @@ public enum SubStatementExport {
         return doc.render()
     }
 }
+
+/// Amounts typed on the pay screen: "45", "45.50", "$0.12", "1,200". Nil for empty, negative or silly values.
+public enum SubPayText {
+    public static func money(_ text: String) -> Money? {
+        let t = text.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "$", with: "").trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty, let v = Double(t), v.isFinite, v > 0, v <= 100_000 else { return nil }
+        return Money(cents: Int((v * 100).rounded()))
+    }
+
+    /// The amount as it is typed back into the field: "45", "45.50", "0.12".
+    public static func typed(_ m: Money?) -> String {
+        guard let m, m.cents > 0 else { return "" }
+        return m.cents % 100 == 0 ? String(m.cents / 100) : String(format: "%d.%02d", m.cents / 100, m.cents % 100)
+    }
+
+    /// Inches typed for a depth tier: "4", "6.5". Nil for empty or out of range.
+    public static func inches(_ text: String) -> Double? {
+        guard let v = Double(text.trimmingCharacters(in: .whitespaces)), v.isFinite, v > 0, v <= 120 else { return nil }
+        return v
+    }
+}

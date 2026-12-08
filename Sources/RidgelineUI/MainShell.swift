@@ -116,7 +116,9 @@ struct MainShell: View {
     private var role: SessionRole { model.data.isOwnerSession ? .owner : .employee }
 
     private var tabs: [ShellTab] {
-        ShellTab.allCases.filter { t in
+        // A subcontractor: their routes on Home, field tools in Tools. No calendar, jobs or clients (FeatureAccess.swift).
+        if model.data.isSubcontractorSession { return [.home, .tools] }
+        return ShellTab.allCases.filter { t in
             switch t {
             case .home, .calendar, .jobs: return true
             case .clients: return model.data.can(.viewClients)
@@ -160,7 +162,7 @@ struct MainShell: View {
                 if screen == nil || screen?.isPage == true {
                     HStack(spacing: 10) {
                         FloatingTabBar(tabs: tabs, selection: screen == nil ? tab : nil) { picked in screen = nil; tab = picked }
-                        SparkleButton { showAssistant = true }
+                        if !model.data.isSubcontractorSession { SparkleButton { showAssistant = true } }
                     }
                     .padding(.horizontal, 14).padding(.bottom, 10).padding(.top, 8)
                 }
@@ -231,6 +233,8 @@ struct MainShell: View {
 
     @ViewBuilder private var content: some View {
         switch tab {
+        case .home where model.data.isSubcontractorSession:
+            SubHomeView()   // SubcontractorViews.swift
         case .home:
             HomeView(startTour: { tutorialRequired = false; showTutorial = true }, openScreen: { screen = $0 }, openSmartRoute: { showSmartRoute = true })
         case .calendar: CalendarTabView()

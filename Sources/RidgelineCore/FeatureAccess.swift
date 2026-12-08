@@ -78,8 +78,9 @@ extension AppData {
         case .crewMap: return owner || can(.editJobs) || can(.manageTeam)
         // Stripe and the automatic email settings hold the business's money and client-email setup: owner only.
         case .stripeSettings, .customerNoticeSettings: return owner
-        // The report queue emails clients their visit photos: whoever answers client requests and sees clients.
-        case .reportQueue: return owner || (can(.answerRequests) && can(.viewClients))
+        // The report queue emails clients their visit photos from the owner's client-email setup: owner only, like
+        // the automatic email settings it lives in.
+        case .reportQueue: return owner
         case .settings: return owner || can(.manageSettings)
         case .logVisits, .proofOfService: return can(.logVisits)
         case .driveRoutes: return can(.logVisits) || can(.editJobs)
