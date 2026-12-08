@@ -88,12 +88,13 @@ struct StormFromRoutesSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Storm from routes").font(.title3.weight(.medium))
+                RoundIconButton(icon: "xmark", label: "Close") { dismiss() }
                 Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
             }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 4)
             AppPage(clearTabBar: false) {
+                HeroHeader(label: "Storm from routes", labelColor: Look.stormText, title: "\(stopCount) stop\(stopCount == 1 ? "" : "s")",
+                           chip: "\(drafts.count) route\(drafts.count == 1 ? "" : "s") · \(String(format: "%g", inches)) in expected")
                 forecastCard
                 CardGroup(title: "Storm") {
                     PillStepper(label: "Expected snow", value: $inches, range: 0...36, step: 0.5, format: { String(format: "%.1f in", $0) })
@@ -121,13 +122,15 @@ struct StormFromRoutesSheet: View {
                     .tint(tint)
                     .frame(minHeight: 44)
                 }
-                PrimaryActionButton(title: startTitle, icon: dispatchNow ? "paperplane.fill" : "snowflake") { start() }
-                    .disabled(stopCount == 0)
-                    .opacity(stopCount == 0 ? 0.4 : 1)
                 if let problem { Text(problem).font(.footnote).foregroundStyle(.red).padding(.horizontal, 6) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .pinnedBottomBar {
+            PrimaryActionButton(title: startTitle, icon: dispatchNow ? "paperplane.fill" : "snowflake") { start() }
+                .disabled(stopCount == 0)
+                .opacity(stopCount == 0 ? 0.4 : 1)
+        }
         .background(PageBackdrop())
         .onAppear(perform: load)
     }
@@ -273,17 +276,25 @@ struct StormBoardView: View {
 
     private var canEdit: Bool { model.data.can(.editJobs) }
 
+    private var unsent: Int { (model.data.activeStormRun?.routes ?? []).filter { !$0.isDispatched && !$0.crewMemberIDs.isEmpty }.count }
+    private var showsCrewMap: Bool {
+        #if canImport(MapKit)
+        return model.data.allows(.crewMap)
+        #else
+        return false
+        #endif
+    }
+
+    /// The live board in the paywall's look, with the orange storm glow: Close and a Live tag, the storm as the label,
+    /// "27 of 42 done" as the headline, three small numbers, a card per crew route, and the main action pinned below.
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model.data.activeStormRun.map { "Storm \($0.stormName)" } ?? "Storm board").font(.title3.weight(.medium))
-                    Text("Live board").font(.subheadline).foregroundStyle(.secondary)
-                }
+                RoundIconButton(icon: "xmark", label: "Close") { dismiss() }
                 Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
+                if model.data.activeStormRun != nil { StatusChip(text: "Live", tone: .live) }
             }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 4)
             TimelineView(.periodic(from: Date(), by: 30)) { context in
                 AppPage(clearTabBar: false) {
                     if let run = model.data.activeStormRun {
@@ -295,7 +306,19 @@ struct StormBoardView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(PageBackdrop())
+        .pinnedBottomBar(isPresented: (canEdit && unsent > 0) || showsCrewMap) {
+            if canEdit && unsent > 0 {
+                PrimaryActionButton(title: "Send \(unsent) route\(unsent == 1 ? "" : "s") to crews", icon: "paperplane.fill") {
+                    let n = model.dispatchAllStormRoutes()
+                    model.notice = n == 0 ? nil : "Sent \(n) route\(n == 1 ? "" : "s") to the crews."
+                }
+            }
+            if showsCrewMap {
+                SecondaryActionButton(title: "Open crew map", icon: "map") { showMap = true }
+            }
+        }
+        .background(PageBackdrop(glow: .storm))
+        .environment(\.pageGlow, .storm)
         .sheet(item: $openRoute) { StormRouteStopsSheet(routeID: $0.id) }
         .sheet(item: Binding(get: { billing.map { StormBatchOpenInvoice(number: $0) } }, set: { billing = $0?.number })) {
             StormBatchReviewSheet(stormName: $0.number)          // AgreementViews.swift: draft the whole storm, review, send all
@@ -308,39 +331,29 @@ struct StormBoardView: View {
     @ViewBuilder private func content(_ run: StormRun, now: Date) -> some View {
         let rows = StormBoard.rows(run: run, data: model.data, now: now)
         let totals = StormBoard.totals(rows)
-        let unsent = (run.routes ?? []).filter { !$0.isDispatched && !$0.crewMemberIDs.isEmpty }.count
-        Card {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(totals.text).font(.largeTitle.bold()).monospacedDigit()
-                ProgressView(value: Double(totals.done + totals.skipped), total: Double(max(totals.total, 1)))
-                    .tint(.green)
-                    .accessibilityLabel("Storm progress, \(totals.text)")
-                HStack(spacing: 8) {
-                    StatusPill(text: "\(totals.remaining) left", color: .blue)
-                    if totals.skipped > 0 { StatusPill(text: "\(totals.skipped) skipped", color: .orange) }
-                    StatusPill(text: "\(rows.count) route\(rows.count == 1 ? "" : "s")", color: .secondary)
-                }
-                if let f = run.dispatchForecast {
-                    Text("Forecast at dispatch: \(f.summary). \(f.source), retrieved \(f.retrievedAt.formatted(date: .omitted, time: .shortened)).")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-            }
+        let finish = rows.compactMap(\.finishETA).max()
+        let crewsOut = rows.filter { $0.route.isDispatched && !$0.isFinished }.count
+        let label = "Storm \(run.stormName) · started \(run.startedAt.formatted(date: .omitted, time: .shortened))"
+        HeroHeader(label: label, labelColor: Look.stormText, title: totals.text,
+                   chip: finish.map { "On pace to finish by \($0.formatted(date: .omitted, time: .shortened))" } ?? "\(totals.remaining) left")
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(label). Storm progress, \(totals.text)")
+        HStack(spacing: 10) {
+            MiniStat(value: "\(crewsOut)", caption: crewsOut == 1 ? "crew out" : "crews out")
+            MiniStat(value: "\(totals.remaining)", caption: "stops left")
+            MiniStat(value: "\(totals.skipped)", caption: "skipped")
         }
-        HStack(spacing: 12) {
-            #if canImport(MapKit)
-            if model.data.allows(.crewMap) {
-                SecondaryActionButton(title: "Crew map", icon: "map") { showMap = true }
-            }
-            #endif
-            if canEdit && unsent > 0 {
-                PrimaryActionButton(title: "Send \(unsent)", icon: "paperplane.fill") {
-                    let n = model.dispatchAllStormRoutes()
-                    model.notice = n == 0 ? nil : "Sent \(n) route\(n == 1 ? "" : "s") to the crews."
-                }
-            }
+        .fixedSize(horizontal: false, vertical: true)
+        if let f = run.dispatchForecast {
+            CheckRow(text: "Forecast at dispatch: \(f.summary). \(f.source), retrieved \(f.retrievedAt.formatted(date: .omitted, time: .shortened)).",
+                     icon: "cloud.snow.fill", tint: Look.storm, font: .footnote)
+                .padding(.horizontal, 4)
         }
-        ForEach(rows) { row in
-            routeCard(row, now: now)
+        VStack(alignment: .leading, spacing: 12) {
+            SectionLabel(text: rows.count == 1 ? "Crew" : "Crews").padding(.leading, 4)
+            ForEach(rows) { row in
+                routeCard(row, now: now)
+            }
         }
         if model.data.allows(.stormBilling) && totals.done > 0 {
             SecondaryActionButton(title: "Bill this storm (\(totals.done) done)", icon: "doc.text.fill") { billing = run.stormName }
@@ -350,26 +363,38 @@ struct StormBoardView: View {
             .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
     }
 
+    /// Orange while a route has no crew or is not sent, green when finished, the accent while it runs.
+    private func routeTint(_ row: StormBoardRow) -> Color {
+        if row.isFinished { return .green }
+        if row.crewNames.isEmpty || !row.route.isDispatched { return Look.storm }
+        return Theme.accent(model.data.profile.accentColor)
+    }
+
     private func routeCard(_ row: StormBoardRow, now: Date) -> some View {
-        Button { openRoute = StormRouteSheetID(id: row.route.id) } label: {
-            Card {
+        let tint = routeTint(row)
+        return Button { openRoute = StormRouteSheetID(id: row.route.id) } label: {
+            Card(padding: 18) {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(row.route.name).font(.title2.weight(.semibold)).foregroundStyle(.primary)
-                        Spacer()
+                    HStack(alignment: .center, spacing: 12) {
+                        InitialsBadge(name: row.crewNames.first ?? row.route.name, tint: tint, size: 44)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(row.route.name).font(.headline).foregroundStyle(.primary)
+                            Text(row.crewNames.isEmpty ? "No crew picked" : row.crewNames.joined(separator: ", "))
+                                .font(.subheadline).foregroundStyle(row.crewNames.isEmpty ? Look.stormText : Color.secondary)
+                                .lineLimit(2)
+                        }
+                        Spacer(minLength: 4)
                         statusPill(row)
                     }
-                    Text(row.crewNames.isEmpty ? "No crew picked" : row.crewNames.joined(separator: ", "))
-                        .font(.subheadline.weight(.medium)).foregroundStyle(row.crewNames.isEmpty ? Color.orange : Color.secondary)
-                    ProgressView(value: Double(row.done + row.skipped), total: Double(max(row.total, 1))).tint(row.isFinished ? .green : .blue)
+                    PillProgress(value: Double(row.done + row.skipped) / Double(max(row.total, 1)), tint: tint)
                     Text("\(row.progressText)" + (row.skipped > 0 ? " · \(row.skipped) skipped" : "") + " · \(row.remaining) left")
-                        .font(.title3.weight(.semibold)).foregroundStyle(.primary).monospacedDigit()
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.primary).monospacedDigit()
                     if let current = row.current { currentLine(current, now: now) }
                     HStack {
-                        Text(StormBoard.updatedText(row.lastUpdate, now: now)).font(.subheadline).foregroundStyle(.secondary)
+                        Text(StormBoard.updatedText(row.lastUpdate, now: now)).font(.footnote).foregroundStyle(.secondary)
                         Spacer()
                         if let eta = row.finishETA {
-                            Text("Done about \(eta.formatted(date: .omitted, time: .shortened))").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                            Text("Done about \(eta.formatted(date: .omitted, time: .shortened))").font(.footnote.weight(.semibold)).foregroundStyle(.primary)
                         }
                     }
                 }
@@ -381,18 +406,18 @@ struct StormBoardView: View {
     }
 
     @ViewBuilder private func statusPill(_ row: StormBoardRow) -> some View {
-        if row.isFinished { StatusPill(text: "Finished", color: .green) }
-        else if !row.route.isDispatched { StatusPill(text: "Not sent", color: .orange) }
-        else { StatusPill(text: "Sent", color: .blue) }
+        if row.isFinished { StatusChip(text: "Finished", tone: .good) }
+        else if !row.route.isDispatched { StatusChip(text: "Not sent", tone: .storm) }
+        else { StatusChip(text: "Sent", tone: .accent) }
     }
 
     @ViewBuilder private func currentLine(_ stop: StormBoardStop, now: Date) -> some View {
         switch stop.state {
         case .working(let by, let since):
             Label("At \(stop.title): \(by), \(max(1, Int(now.timeIntervalSince(since) / 60))) min", systemImage: "location.fill")
-                .font(.headline).foregroundStyle(.green).lineLimit(2)
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Look.good).lineLimit(2)
         default:
-            Label("Next: \(stop.title)", systemImage: "arrow.right.circle").font(.headline).foregroundStyle(.primary).lineLimit(2)
+            Label("Next: \(stop.title)", systemImage: "arrow.right.circle").font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
         }
     }
 }
@@ -433,7 +458,8 @@ struct StormRouteStopsSheet: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(PageBackdrop())
+        .background(PageBackdrop(glow: .storm))
+        .environment(\.pageGlow, .storm)
         .driveModeCover(item: $drive, onDismiss: { model.pickUpStormRouteChanges() })   // DriveModeView.swift
         .confirmationDialog("Replace the route in progress?", isPresented: $confirmReplace, titleVisibility: .visible) {
             Button("Drive this route instead", role: .destructive) { drive = model.prepareStormRouteDrive(routeID) }

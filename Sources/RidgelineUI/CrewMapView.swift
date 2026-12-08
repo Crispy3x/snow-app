@@ -190,19 +190,25 @@ struct CrewMapView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // Close, the title and a Live tag over the storm glow, like the live board.
             HStack {
-                Text("Crew map").font(.title3.weight(.medium))
+                RoundIconButton(icon: "xmark", label: "Close") { dismiss() }
                 Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
+                Text("Crew map").font(.headline).foregroundStyle(Look.sectionText)
+                Spacer()
+                StatusChip(text: "Live", tone: .live)
             }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 8)
+            .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 10)
             map
                 .frame(maxHeight: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .padding(.horizontal, 12)
+                .clipShape(RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous).stroke(Look.stroke, lineWidth: 1))
+                .padding(.horizontal, 16)
             list
+                .background(Look.card, in: RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous))
+                .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 8)
         }
-        .background(PageBackdrop())
+        .background(PageBackdrop(glow: model.data.activeStormRun == nil ? .accent : .storm))
         .task {
             while !Task.isCancelled {
                 let result = await model.fetchCrewLocations()
@@ -263,7 +269,7 @@ struct CrewMapView: View {
 
     private func truckRow(_ row: CrewLocationRow, color: Color) -> some View {
         HStack(spacing: 12) {
-            Circle().fill(color).frame(width: 14, height: 14)
+            InitialsBadge(name: row.name.isEmpty ? "Crew member" : row.name, tint: color, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.name.isEmpty ? "Crew member" : row.name).font(.headline)
                 Text(row.routeName ?? (row.clockedIn ? "Clocked in" : "On the move")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)

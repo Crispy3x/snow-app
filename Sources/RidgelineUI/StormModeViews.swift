@@ -85,7 +85,7 @@ private struct StormStartCard: View {
             if snowExpected {
                 CardGroup(title: "Snow on the way") {
                     HStack(spacing: 12) {
-                        IconTile(icon: "cloud.snow.fill", tint: .blue, size: 44)
+                        IconTile(icon: "cloud.snow.fill", tint: Look.storm, size: 44)
                         Text(forecastLine).font(.callout)
                     }
                     if let onFromRoutes {
@@ -141,13 +141,16 @@ private struct StormInProgressCard: View {
         let detail = "\(p.remaining) left" + (p.skipped > 0 ? ", \(p.skipped) could not be done" : "") + ". Started \(started)."
         CardGroup(title: "Storm \(run.stormName)") {
             HStack(spacing: 12) {
-                IconTile(icon: "snowflake", tint: .blue, size: 44)
+                IconTile(icon: "snowflake", tint: Look.storm, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Storm in progress: \(p.text)").font(.title3.weight(.semibold))
                     Text(detail).font(.footnote).foregroundStyle(.secondary)
                 }
+                Spacer(minLength: 4)
+                StatusChip(text: "Live", tone: .live)
             }
-            ProgressView(value: Double(p.done + p.skipped), total: Double(max(p.total, 1)))
+            PillProgress(value: Double(p.done + p.skipped) / Double(max(p.total, 1)), tint: Look.storm)
+                .accessibilityElement()
                 .accessibilityLabel("Storm progress, \(p.text)")
             if let onBoard {
                 PrimaryActionButton(title: "Live board", icon: "rectangle.grid.1x2") { onBoard() }
@@ -192,12 +195,14 @@ struct StartStormSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Start a storm").font(.title3.weight(.medium))
+                RoundIconButton(icon: "xmark", label: "Close") { dismiss() }
                 Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
             }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 4)
             AppPage(clearTabBar: false) {
+                HeroHeader(label: "Start a storm", labelColor: Look.stormText,
+                           title: "\(chosen.count) site\(chosen.count == 1 ? "" : "s")",
+                           chip: "\(String(format: "%g", inches)) in expected", chipIcon: "cloud.snow.fill", chipTone: .storm)
                 CardGroup(title: "Expected snow", footer: forecastNote) {
                     PillStepper(label: "Inches", value: $inches, range: 0...36, step: 0.5, format: { String(format: "%.1f in", $0) })
                     PillField(label: "Storm name", placeholder: "Storm name", text: $name)
@@ -225,15 +230,17 @@ struct StartStormSheet: View {
                         Toggle("Message clients who agreed", isOn: $messageClients).disabled(!canMessage)
                     }
                 }
-                PrimaryActionButton(title: "Start storm with \(chosen.count) site\(chosen.count == 1 ? "" : "s")", icon: "snowflake") { start() }
-                    .disabled(chosen.isEmpty)
-                    .opacity(chosen.isEmpty ? 0.4 : 1)
-                Text("Adds a plowing job for today at each ticked site, so they show on the map, the route and the calendar.")
-                    .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
                 if let problem { Text(problem).font(.footnote).foregroundStyle(.red).padding(.horizontal, 6) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .pinnedBottomBar {
+            PrimaryActionButton(title: "Start storm with \(chosen.count) site\(chosen.count == 1 ? "" : "s")", icon: "snowflake") { start() }
+                .disabled(chosen.isEmpty)
+                .opacity(chosen.isEmpty ? 0.4 : 1)
+            Text("Adds a plowing job for today at each ticked site, so they show on the map, the route and the calendar.")
+                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
         .background(PageBackdrop())
         .onAppear(perform: load)
         .onChange(of: inches) { _, _ in chosen = Set(suggested.map(\.id)) }
@@ -249,8 +256,7 @@ struct StartStormSheet: View {
             if on { chosen.remove(site.id) } else { chosen.insert(site.id) }
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                    .font(.title2).foregroundStyle(on ? tint : Color.secondary)
+                SelectionMark(selected: on)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(site.address.isEmpty ? customer : site.address).font(.headline).foregroundStyle(.primary)
                     Text("\(customer) · trigger \(String(format: "%g", site.triggerInches)) in").font(.footnote).foregroundStyle(.secondary)
