@@ -107,6 +107,10 @@ jobs:
           SUFFIX="-end"; shoot claimPacket -uiAnchor 1
           SUFFIX=""
           for n in 1 2 3 4 5 6; do WAIT=10 SUFFIX="-p$n" shoot claimPacketPDF -uiPage "$n"; done
+          # Client pages and automatic emails: the settings screen (in two parts) and the service report review queue.
+          shoot noticeSettings; shoot reportQueue
+          SUFFIX="-end"; shoot noticeSettings -uiAnchor 1
+          SUFFIX=""
           SUFFIX="-optimize"; shoot routeList -uiOptimize YES
           SUFFIX="-mid"; shoot routeList -uiAnchor 0.35
           SUFFIX=""

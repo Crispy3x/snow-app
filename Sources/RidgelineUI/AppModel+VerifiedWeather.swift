@@ -46,7 +46,10 @@ extension AppModel {
                 }
             }
         }
-        if changed { save() }
+        if changed {
+            save()
+            publishRecentVisitHistory()       // AppModel+CustomerNotices.swift: the weather reaches the client page and the report
+        }
     }
 
     /// After a visit is saved: give the phone a moment, then look the weather up (it waits if offline).

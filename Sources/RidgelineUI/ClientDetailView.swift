@@ -137,6 +137,7 @@ struct ClientDetailView: View {
                     if canEdit {
                         CardGroup(title: "Reviews") { ReviewAskButton(customerID: customerID) }
                         ClientTaxExemptCard(customerID: customerID)   // TaxCurrencySettingsView.swift: owner only
+                        ClientAutoEmailsCard(customerID: customerID)  // CustomerNoticeViews.swift: owner only, when an email is on
                         Button("Delete this client", role: .destructive) { confirmDelete = true }
                             .font(.callout).padding(.top, 4)
                     }

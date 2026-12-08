@@ -17,6 +17,8 @@ if (!portalConfig.dataFile) console.warn('PORTAL_DATA_FILE is not set: client re
 if (portalConfig.embedOriginsInvalid.length) console.warn(`EMBED_ORIGINS has entries that are not website origins (like https://example.com), ignored: ${portalConfig.embedOriginsInvalid.join(' ')}`);
 if (process.env.PORTAL_LOOKUP) console.warn('PORTAL_LOOKUP is no longer used: website tracker visitors always sign in with their email address and house number. You can remove it.');
 if (portalConfig.embedOrigins === null) console.warn('EMBED_ORIGINS is not set: any website may show the /embed widget in a frame. Set it to your own site, for example https://ridgeplow.com https://www.ridgeplow.com');
+if (!portalConfig.noticeKey) console.warn('NOTICE_KEY and API_TOKENS are not set: automatic customer emails are off (no key to encrypt the stored addresses).');
+if (!process.env.NOTICE_KEY) console.warn('NOTICE_KEY is not set: client email addresses for automatic emails are encrypted with a key made from API_TOKENS. Set NOTICE_KEY so a token change does not affect them.');
 if (!aiConfig.apiKey) console.warn('ANTHROPIC_API_KEY is not set: the in-app assistant is off (the app shows it as not set up).');
 else if (aiConfig.maxTokens < 8000) console.warn(`AI_MAX_TOKENS is ${aiConfig.maxTokens}: answers that need thinking plus a tool call are often cut off below 8000. Remove the setting or use 16000.`);
 if (feedbackSetupProblem(feedbackConfig)) console.warn(`${feedbackSetupProblem(feedbackConfig)} In-app feedback returns 503 and the app keeps it to try again later.`);

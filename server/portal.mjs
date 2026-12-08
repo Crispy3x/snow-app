@@ -8,6 +8,9 @@ import { SALT_RE, HASH_RE, cleanReviewUrl } from './lookup.mjs';
 import { createBlast } from './blast.mjs';
 import { createQuotes } from './quotes.mjs';
 import { createStripe, loadStripeConfig } from './stripe.mjs';
+import { createHistory } from './history.mjs';
+import { createNotices, noticeKeyFrom, REPORT_DELAY_MINUTES } from './notices.mjs';
+import path from 'node:path';
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{22,64}$/;
 // Hosted server: each business (company) gets an id and its own private publish key (POST /v1/portal/companies).
@@ -94,6 +97,13 @@ export function loadPortalConfig(env = process.env) {
     lookupMinMs: num(env.PORTAL_LOOKUP_MIN_MS, 250),              // every answer takes at least this long
     // Card payments through Stripe Connect (stripe.mjs): off until STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are set.
     stripe: loadStripeConfig(env),
+    // Service history photos and invoice PDFs on client pages (history.mjs): on disk next to the data file.
+    filesDir: env.PORTAL_FILES_DIR || (env.PORTAL_DATA_FILE ? path.join(path.dirname(env.PORTAL_DATA_FILE), 'portal-files') : ''),
+    photoTotalBytes: num(env.PORTAL_PHOTO_MAX_MB, 700) * 1_000_000,          // all businesses together; keep under the disk size
+    photoBusinessBytes: num(env.PORTAL_PHOTO_BUSINESS_MB, 150) * 1_000_000,  // one business: its oldest photos go first past this
+    // Automatic customer emails (notices.mjs): stored addresses are encrypted with a key from NOTICE_KEY (or API_TOKENS).
+    noticeKey: noticeKeyFrom(env),
+    reportDelayMinutes: num(env.NOTICE_REPORT_DELAY_MIN, REPORT_DELAY_MINUTES),
   };
 }
 
@@ -189,8 +199,28 @@ const SECURITY_HEADERS = {
   'X-Robots-Tag': 'noindex',
   'Strict-Transport-Security': 'max-age=31536000',     // ignored on plain http (local testing), honoured behind https
   // Scripts only from this server. Map tiles are the one outside request (OpenStreetMap), and only images.
-  'Content-Security-Policy': "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src https://tile.openstreetmap.org data:; connect-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' https://tile.openstreetmap.org data:; connect-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
 };
+
+/** The invoices of one client page, as the app sends them in a snapshot or in client data. Null when the list is not valid. */
+export function parseBills(list) {
+  if (list === undefined) return [];
+  if (!Array.isArray(list) || list.length > MAX_BILLS) return null;
+  const out = [];
+  for (const b of list) {
+    if (!b || !BILL_STATUSES.has(b.status)) return null;
+    // Amounts come as minor units plus the business currency (default US dollars) when the app sends them; older apps send text.
+    const money = b.amountMinor !== undefined ? formatMoney(b.amountMinor, b.currency ?? 'USD', b.minorUnits ?? 2) : '';
+    const bill = { number: cleanText(b.number, 24), label: cleanText(b.label, 120), total: money || cleanText(b.total, 24), status: b.status, due: cleanText(b.due, 40),
+      payUrl: b.status === 'Paid' ? '' : cleanBillPayUrl(b.payURL ?? b.payUrl) };
+    // For payment reminders (notices.mjs): the due day, automatic payment by saved card, and the app's own last reminder.
+    if (typeof b.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.dueDate)) bill.dueDate = b.dueDate;
+    if (b.autopay === true) bill.autopay = true;
+    if (Number.isSafeInteger(b.lastReminderAt) && b.lastReminderAt > 0) bill.lastReminderAt = b.lastReminderAt;
+    out.push(bill);
+  }
+  return out;
+}
 
 export function createPortal(config, deps = {}) {
   const fetchImpl = deps.fetch ?? fetch;
@@ -213,6 +243,8 @@ export function createPortal(config, deps = {}) {
   let blast = null;                    // email blasts and unsubscribe links (blast.mjs); state.unsubs: token -> { owner, at, c, out? }
   let quotes = null;                   // quotes signed from a link (quotes.mjs); state.quotes, state.quoteEvents
   let stripePay = null;                // card payments through Stripe Connect (stripe.mjs); state.stripe
+  let history = null;                  // service history, photos, invoice PDFs, client data (history.mjs); state.history, state.files
+  let notices = null;                  // automatic customer emails (notices.mjs); state.notices
   // Truck positions are short-lived, so they live in memory only and are never saved to disk.
   const trucks = new Map();            // "<scope>|<label>" -> { scope, label, latitude, longitude, updatedAt }; scope is the company id, '' for owner tokens
   // Live arrival times from crew phones, also in memory only: page token -> ("<scope>|<truck label>" -> entry). Each phone sends the
@@ -243,7 +275,7 @@ export function createPortal(config, deps = {}) {
   }
   function purge() {
     const t = now();
-    for (const [token, s] of Object.entries(state.snapshots)) if (t - s.updatedAt > config.snapshotTtlDays * DAY) delete state.snapshots[token];
+    for (const [token, s] of Object.entries(state.snapshots)) if (t - Math.max(s.updatedAt || 0, s.touchedAt || 0) > config.snapshotTtlDays * DAY) delete state.snapshots[token];
     state.requests = state.requests.filter((r) => t - Date.parse(r.createdAt) <= config.requestTtlDays * DAY);
     state.events = state.events.filter((e) => t - Date.parse(e.at) <= config.requestTtlDays * DAY);
     // A business that has published nothing for as long as a page lasts, and has no page left, is forgotten (its key stops working;
@@ -255,6 +287,8 @@ export function createPortal(config, deps = {}) {
     blast?.purge(t, state.companies);
     quotes?.purge(t, state.companies);
     stripePay?.purge(t, state.companies);
+    history?.purge(t, state.companies);
+    notices?.purge(t, state.companies);
     indexKeys();
   }
   function indexKeys() {
@@ -369,6 +403,15 @@ button{font:inherit;font-weight:700;padding:.85rem 1.3rem;border:0;border-radius
 #map{height:300px;border-radius:16px;overflow:hidden}.pin-site{display:block;width:18px;height:18px;border-radius:50%;background:var(--brand);border:3px solid #fff;box-shadow:0 0 0 2px var(--brand)}.pin-truck{display:block;font-size:24px;line-height:28px;text-align:center}
 input[type=radio]{width:auto;margin:0 .5rem 0 0}
 .doc p,.doc li{line-height:1.5}.doc ul{padding-left:1.2rem;margin:.2rem 0}.doc li{margin:.45rem 0}.doc h2{margin-top:1.3rem}.doc h2:first-of-type{margin-top:.4rem}.nav{text-align:center}.nav a{margin:0 .5rem}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.chips a{padding:.55rem 1rem;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--text);font-weight:600;text-decoration:none;font-size:.95rem}
+h3{font-size:1rem;margin:0;font-weight:700}.visit{border-top:1px solid var(--line);padding:.9rem 0}.visit:first-of-type{border-top:0;padding-top:.2rem}.vhead{display:flex;justify-content:space-between;align-items:center;gap:.6rem}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:.25rem .8rem;margin:.6rem 0 0;font-size:.95rem}.facts dt{color:var(--muted)}.facts dd{margin:0}
+.photos{list-style:none;padding:0;margin:.7rem 0 0;display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.photos li{margin:0}.photos img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:12px;background:var(--pill)}.photos .small{display:block;margin-top:.2rem}
+.acts{margin-top:.35rem}.acts a{margin:.25rem 0 0 .4rem}.pdf{display:inline-block;padding:.5rem .9rem;border-radius:999px;background:var(--pill);color:var(--text);font-weight:700;text-decoration:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.reqs{list-style:none;padding:0;margin:0}.reqs>li{border-top:1px solid var(--line);padding:.7rem 0}.reqs>li:first-child{border-top:0;padding-top:0}
+.timeline{list-style:none;padding:0;margin:.4rem 0 0}.timeline li{position:relative;padding:0 0 .45rem 1.2rem;font-size:.95rem}.timeline .dot{position:absolute;left:0;top:.4rem;width:.55rem;height:.55rem;border-radius:50%;background:var(--muted)}
+.timeline .ok .dot{background:var(--ok)}.timeline .no .dot{background:var(--warn)}.timeline .wait{color:var(--muted)}
 .embed main{max-width:none;padding:8px}.embed .card{margin:0 0 10px;padding:16px}.embed h1{font-size:1.35rem}.embed #map{height:220px}.err{color:var(--warn);font-weight:600}</style></head><body${extra.bodyAttrs || ''}><main>${inner}</main>${extra.tail || ''}</body></html>`;
   }
   const notFound = (res) => sendHtml(res, 404, page('Page not available', '<div class="card"><h1>This page is not available</h1><p>The link may be old or mistyped. Please contact your snow service provider.</p></div>'));
@@ -376,6 +419,11 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
   quotes = createQuotes({ config, getState: () => state, save, now, log, sendJson, sendHtml, page, jsonBody, readBody, ipAllowed, escapeHtml, cleanText, clientIp, formatMoney });
   stripePay = createStripe({ config: config.stripe || loadStripeConfig({}), portalConfig: config, getState: () => state, save, now, fetchImpl, log, sendJson, sendHtml, page,
     jsonBody, ipAllowed, escapeHtml, cleanText, formatMoney, emailDaily });
+  notices = createNotices({ config, getState: () => state, save, now, fetchImpl, log, emailDaily, sendJson, jsonBody, escapeHtml, cleanText, isValidEmail, cleanTimeZone,
+    history: () => history });
+  history = createHistory({ config, getState: () => state, save, now, log, sendJson, sendHtml, page, jsonBody, readBody, escapeHtml, cleanText, cleanTimeZone, formatMoney,
+    parseBills, notices });
+  if (deps.timers !== false) notices.start();
 
   // ---- map, weather, tips: what the client page adds on top of the status
   const round = (n, d) => Math.round(n * 10 ** d) / 10 ** d;
@@ -432,9 +480,38 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
   }
   const jsonForScript = (o) => JSON.stringify(o).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, ' ');
 
+  /** "Dec 5, 7:02 AM" in the business's time zone (from the app), or in UTC with the zone said. */
+  function whenText(iso, tz) {
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return '';
+    const text = new Intl.DateTimeFormat('en-US', { timeZone: tz, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(ms)).replace(/[\u202f\u00a0]/g, ' ');
+    return tz === 'UTC' ? `${text} UTC` : text;
+  }
+
+  /** The client's requests and notes of the last weeks, newest first, each with what happened to it and when. */
+  function requestsCard(token, s) {
+    const mine = state.requests.filter((r) => r.token === token).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8);
+    if (!mine.length) return '';
+    const tz = history.timeZoneOf(s.owner || '');
+    let html = '<section class="card" id="requests" aria-labelledby="reqh"><h2 id="reqh">Your requests</h2><ul class="reqs">';
+    for (const r of mine) {
+      const what = KIND_TEXT[r.kind] + (r.reason ? ` (${REASON_TEXT[r.reason]})` : '');
+      const steps = [`<li><span class="dot"></span>Sent <time datetime="${escapeHtml(r.createdAt)}">${escapeHtml(whenText(r.createdAt, tz))}</time>${r.note && r.kind !== 'thanks' ? `<br><span class="small">Your note: ${escapeHtml(r.note)}</span>` : ''}</li>`];
+      if (r.kind === 'thanks') {
+        steps.push(r.status === 'pending' ? '<li class="wait"><span class="dot"></span>Waiting for the crew to read it</li>' : `<li class="ok"><span class="dot"></span>Read by the crew${r.decidedAt ? ` <time datetime="${escapeHtml(r.decidedAt)}">${escapeHtml(whenText(r.decidedAt, tz))}</time>` : ''}</li>`);
+      } else if (r.status === 'pending') {
+        steps.push('<li class="wait"><span class="dot"></span>Waiting for an answer</li>');
+      } else {
+        const word = r.status === 'accepted' ? 'Accepted' : 'Declined';
+        steps.push(`<li class="${r.status === 'accepted' ? 'ok' : 'no'}"><span class="dot"></span>${word}${r.decidedAt ? ` <time datetime="${escapeHtml(r.decidedAt)}">${escapeHtml(whenText(r.decidedAt, tz))}</time>` : ''}${r.message ? `<br><span class="small">${escapeHtml(r.message)}</span>` : ''}</li>`);
+      }
+      html += `<li><strong>${escapeHtml(what)}</strong><ol class="timeline">${steps.join('')}</ol></li>`;
+    }
+    return `${html}</ul></section>`;
+  }
+
   function renderClientPage(token, sentFlag) {
     const s = state.snapshots[token];
-    const mine = state.requests.filter((r) => r.token === token && r.stormId === s.stormId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5);
     let html = `<div class="card"><p class="small">${escapeHtml(s.company)}</p><h1>${escapeHtml(s.label)}</h1>`;
     if (s.stormName) html += `<p>${escapeHtml(s.stormName)}${s.expected ? ': ' + escapeHtml(s.expected) : ''}</p>`;
     const view = liveView(token);
@@ -446,12 +523,20 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     if (s.summary) html += `<p class="small">${escapeHtml(s.summary)}</p>`;
     // The script rewrites the time in the reader's own time zone; without scripts it stays in UTC, and says so.
     html += `<p class="small">Updated <span id="updated">${escapeHtml(new Date(s.updatedAt).toUTCString())}</span>. Forecasts can change.</p></div>`;
+    if (sentFlag === 'thanks') html += '<div class="card" role="status"><p><strong>Message sent.</strong> Thank you! Your driver will see it.</p></div>';
+    else if (sentFlag) html += '<div class="card" role="status"><p><strong>Request sent.</strong> Your snow service will review it. This page shows their answer.</p></div>';
+    const extra = history.sections(token, s);
+    const requests = requestsCard(token, s);
+    // Jump links to the parts of a long page, only for the parts that are there.
+    const chips = [[extra.history, 'history', 'History'], [extra.invoices, 'invoices', 'Invoices'], [extra.quotes, 'quotes', 'Quotes'], [requests, 'requests', 'Requests']].filter(([h]) => h);
+    if (chips.length >= 2) html += `<nav class="chips" aria-label="On this page">${chips.map(([, id, label]) => `<a href="#${id}">${label}</a>`).join('')}</nav>`;
     if (view.site && assets.has('leaflet.js')) {
       html += '<div class="card"><h2>Where is the truck?</h2><div id="map" role="img" aria-label="Map showing your property and the truck"></div><p class="small" id="mapnote"></p></div>';
     }
     if (s.weather && (s.weather.summary || s.weather.alerts.length)) {
       html += `<div class="card"><h2>Weather</h2><p id="wxsummary">${escapeHtml(s.weather.summary)}</p><p class="small" id="wxalerts">${escapeHtml(s.weather.alerts.join(' · '))}</p><p class="small">From the National Weather Service. Forecasts can change.</p></div>`;
     }
+    html += extra.invoices + extra.quotes + extra.history;
     html += `<div class="card" id="thanks"><h2>Say thanks</h2>`;
     if (s.payApps && s.payApps.length) {
       html += '<p class="small">Optional. You choose Venmo, PayPal or Cash App on the next page. The money goes straight to the crew.</p><p>';
@@ -461,29 +546,9 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     if (s.reviewURL) html += `<p><a class="btn alt" href="/c/${escapeHtml(token)}/review" rel="noopener noreferrer">Leave us a review</a></p>`;
     html += `<form method="post" action="/c/${escapeHtml(token)}/thanks"><label>Send a kind message to your driver
 <textarea name="message" maxlength="${MAX_THANKS_CHARS}" rows="3" placeholder="Thank you for clearing the drive so early!"></textarea></label>
-<label>Your first name (optional) <input name="from" maxlength="40" style="width:100%;font:inherit;padding:.4rem;box-sizing:border-box"></label>
+<label>Your first name (optional) <input name="from" maxlength="40" autocomplete="given-name"></label>
 <button type="submit">Send message</button></form></div>`;
-    if (s.bills && s.bills.length) {
-      html += '<div class="card"><h2>Your bills this winter</h2><table>';
-      for (const b of s.bills) {
-        const cls = b.status === 'Paid' ? 'paid' : b.status === 'Overdue' ? 'overdue' : '';
-        const pay = b.payUrl ? `<br><a class="paybtn" href="${escapeHtml(b.payUrl)}" rel="noopener noreferrer">Pay now</a>` : '';
-        html += `<tr><td>${escapeHtml(b.number)}<br><span class="small">${escapeHtml(b.label)}${b.due ? ' · ' + escapeHtml(b.due) : ''}</span></td><td class="r">${b.total ? escapeHtml(b.total) + '<br>' : ''}<span class="pill ${cls}">${escapeHtml(b.status)}</span>${pay}</td></tr>`;
-      }
-      html += '</table><p class="small">Paying goes through your snow service payment page. We never see your card.</p></div>';
-    }
-    if (sentFlag === 'thanks') html += '<div class="card"><p><strong>Message sent.</strong> Thank you! Your driver will see it.</p></div>';
-    else if (sentFlag) html += '<div class="card"><p><strong>Request sent.</strong> Your snow service will review it. This page shows their answer.</p></div>';
-    if (mine.length) {
-      html += '<div class="card"><h2>Your requests</h2>';
-      for (const r of mine) {
-        const what = KIND_TEXT[r.kind] + (r.reason ? ` (${REASON_TEXT[r.reason]})` : '');
-        const answer = r.kind === 'thanks' ? (r.status === 'pending' ? 'Sent' : 'Read by the crew')
-          : r.status === 'pending' ? 'Waiting for an answer' : r.status === 'accepted' ? 'Accepted' : 'Declined';
-        html += `<p>${escapeHtml(what)}<br><span class="small">${answer}${r.message ? ': ' + escapeHtml(r.message) : ''}</span></p>`;
-      }
-      html += '</div>';
-    }
+    html += requests;
     if (s.canRequest) {
       html += `<form class="card" id="ask" method="post" action="/c/${escapeHtml(token)}/request"><h2>Ask for something</h2>
 <label><input type="radio" name="kind" value="service" checked> ${KIND_TEXT.service}</label>
@@ -636,6 +701,12 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
       if (per.size > MAX_TRUCKS) per.delete([...per].sort((a, b) => a[1].updatedAt - b[1].updatedAt)[0][0]);   // never grow without bound
     }
     sendJson(res, 200, { stored: next.length, ignored });
+    // "On my way" emails (notices.mjs): a property that just became this crew's next stop. Sent once per storm or day.
+    for (const [token, entry] of next) {
+      if (entry.stopsAhead === 0 && !entry.onSite && entry.doneAt === null) {
+        notices.onMyWay(state.snapshots[token]?.owner || '', token, { arrival: entry.arrival, timeZone: entry.timeZone }).catch(() => {});
+      }
+    }
   }
 
   async function putSnapshot(req, res, auth) {
@@ -658,17 +729,8 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     const next = [];
     for (const s of body.sites) {
       if (!s || !TOKEN_RE.test(String(s.token)) || !STATUSES.has(s.status)) return sendJson(res, 400, { error: 'each site needs a valid token and status' });
-      let bills = [];
-      if (s.bills !== undefined) {
-        if (!Array.isArray(s.bills) || s.bills.length > MAX_BILLS) return sendJson(res, 400, { error: `bills must be a list of at most ${MAX_BILLS}` });
-        for (const b of s.bills) {
-          if (!b || !BILL_STATUSES.has(b.status)) return sendJson(res, 400, { error: 'each bill needs a status of Paid, Due or Overdue' });
-          // Amounts come as minor units plus the business currency (default US dollars) when the app sends them; older apps send text.
-          const money = b.amountMinor !== undefined ? formatMoney(b.amountMinor, b.currency ?? 'USD', b.minorUnits ?? 2) : '';
-          bills.push({ number: cleanText(b.number, 24), label: cleanText(b.label, 120), total: money || cleanText(b.total, 24), status: b.status, due: cleanText(b.due, 40),
-            payUrl: b.status === 'Paid' ? '' : cleanBillPayUrl(b.payURL ?? b.payUrl) });
-        }
-      }
+      const bills = parseBills(s.bills);
+      if (bills === null) return sendJson(res, 400, { error: `bills must be a list of at most ${MAX_BILLS}, each with a status of Paid, Due or Overdue` });
       next.push([s.token, { company, stormId, stormName, expected, routeDay, label: cleanText(s.label, 120) || 'Your property', status: s.status,
         detail: cleanText(s.detail, 200), eta: cleanText(s.eta, 120), summary: cleanText(s.summary, 160), bills,
         siteLocation: cleanSite(s.siteLocation), stopsAhead: Number.isInteger(s.stopsAhead) && s.stopsAhead >= 0 && s.stopsAhead <= 500 ? s.stopsAhead : null,
@@ -686,7 +748,10 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     for (const [token, snap] of next) {
       // Who owns the page: the business whose key published it. An owner token keeps whatever owner the page already had.
       const owner = auth.owner ? state.snapshots[token]?.owner : auth.company;
-      state.snapshots[token] = owner ? { ...snap, owner } : snap;
+      // Quotes come with the client data (history.mjs), not with the storm snapshot: keep them.
+      const prev = state.snapshots[token];
+      const kept = prev && prev.quotes ? { quotes: prev.quotes, touchedAt: prev.touchedAt } : {};
+      state.snapshots[token] = owner ? { ...snap, ...kept, owner } : { ...snap, ...kept };
     }
     // What the public tips widget (/embed/tips) may show: no addresses, no tokens, counts only. Kept per business, so one
     // business never shows up on another's website.
@@ -739,6 +804,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
   function removePages(tokens) {
     if (!tokens.size) return;
     for (const token of tokens) { delete state.snapshots[token]; etas.delete(token); }
+    notices.removePages(tokens);
     state.requests = state.requests.filter((r) => !tokens.has(r.token));
     state.events = state.events.filter((e) => !tokens.has(e.token));
     save();
@@ -849,6 +915,8 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     blast.removeBusiness(id);
     quotes.removeBusiness(id);
     stripePay.removeBusiness(id);
+    history.removeBusiness(id);
+    notices.removeBusiness(id);
     indexKeys();
     removePages(pages);
     save();
@@ -1033,6 +1101,18 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
           res.writeHead(200, { 'content-type': 'application/manifest+json', 'content-length': Buffer.byteLength(body), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
           return res.end(body);
         }
+        const file = path.match(/^\/c\/([^/]+)\/(photo|invoice)\/([^/]+)\.(jpg|pdf)$/);
+        if (file) {
+          if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'Method not allowed' });
+          if (!ipAllowed(req)) return sendJson(res, 429, { error: 'Too many requests' });
+          const token = file[1];
+          if (!TOKEN_RE.test(token) || !state.snapshots[token]) return sendJson(res, 404, { error: 'Not found' });
+          let name = '';
+          try { name = decodeURIComponent(file[3]); } catch { return sendJson(res, 404, { error: 'Not found' }); }
+          if (file[2] === 'photo' && file[4] === 'jpg') return history.servePhoto(req, res, token, name);
+          if (file[2] === 'invoice' && file[4] === 'pdf') return history.servePdf(req, res, token, name);
+          return sendJson(res, 404, { error: 'Not found' });
+        }
         const m = path.match(/^\/c\/([^/]+)(\/request|\/thanks|\/pay|\/review)?$/);
         if (m) {
           if (!ipAllowed(req)) return sendHtml(res, 429, page('Slow down', '<div class="card"><p>Too many requests from your connection. Please try again in a minute.</p></div>'));
@@ -1063,7 +1143,10 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
         const auth = authOf(req);
         if (!auth) return sendJson(res, 401, { error: 'Missing or invalid token' });
         // A crew key: truck positions and live arrival times only.
-        if (auth.crew && !(req.method === 'PUT' && (path === '/v1/portal/trucks' || path === '/v1/portal/eta'))) return sendJson(res, 403, { error: 'Forbidden' });
+        // A crew phone may also send its visits and their photos for the client pages, and say it is on the way.
+        const crewAllowed = (req.method === 'PUT' && (path === '/v1/portal/trucks' || path === '/v1/portal/eta' || path === '/v1/portal/history' || /^\/v1\/portal\/photos\/[^/]+$/.test(path)))
+          || (req.method === 'POST' && path === '/v1/portal/notices/on-my-way');
+        if (auth.crew && !crewAllowed) return sendJson(res, 403, { error: 'Forbidden' });
         const crewPath = path.match(/^\/v1\/portal\/crew-keys(?:\/([^/]+))?$/);
         if (crewPath) {
           if (!auth.company) return sendJson(res, 400, { error: 'Only a business key can do this' });
@@ -1091,6 +1174,8 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
         if (req.method === 'GET' && path === '/v1/portal/unsubscribes') return blast.getUnsubscribes(res, auth);
         if (await quotes.handleApi(req, res, path, url, auth)) return;
         if (await stripePay.handleApi(req, res, path, url, auth)) return;
+        if (await history.handleApi(req, res, path, url, auth)) return;
+        if (await notices.handleApi(req, res, path, url, auth)) return;
         return sendJson(res, 404, { error: 'Not found' });
       } catch {
         return sendJson(res, 500, { error: 'Internal error' });
@@ -1105,5 +1190,7 @@ input[type=radio]{width:auto;margin:0 .5rem 0 0}
     /** For tests. */
     _state: () => state,
     _stripe: () => stripePay,
+    _notices: () => notices,
+    _history: () => history,
   };
 }

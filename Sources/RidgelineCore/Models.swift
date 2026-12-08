@@ -23,6 +23,9 @@ public struct Customer: Identifiable, Equatable, Codable, Sendable {
     public var portalLastName: String = ""
     /// The client does not pay sales tax (a charity, a school, a reseller). New invoices for them get no tax.
     public var taxExempt: Bool = false
+    /// The owner switched this client's automatic emails off (On my way, service reports, payment reminders; see
+    /// CustomerNotices.swift). Their page and the emails sent by hand are not affected.
+    public var autoEmailsOff: Bool = false
 
     public init(id: UUID = UUID(), name: String, phone: String = "", email: String = "", notes: String = "",
                 emailConsent: Bool = false, smsConsent: Bool = false, consentRecordedAt: Date? = nil,
@@ -42,6 +45,7 @@ public struct Customer: Identifiable, Equatable, Codable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, phone, email, notes, emailConsent, smsConsent, consentRecordedAt, consentSource, optedOutAt, isLead, reviewAskedAt, portalLastName, taxExempt
+        case autoEmailsOff
     }
 
     // Older saved files have no consent fields, so they fall back to "no consent".
@@ -61,6 +65,28 @@ public struct Customer: Identifiable, Equatable, Codable, Sendable {
         reviewAskedAt = try c.decodeIfPresent(Date.self, forKey: .reviewAskedAt)
         portalLastName = try c.decodeIfPresent(String.self, forKey: .portalLastName) ?? ""
         taxExempt = try c.decodeIfPresent(Bool.self, forKey: .taxExempt) ?? false
+        autoEmailsOff = try c.decodeIfPresent(Bool.self, forKey: .autoEmailsOff) ?? false
+    }
+
+    // Written like the synthesized encoder, except that `autoEmailsOff` is left out while it is false, so every client saved
+    // before it existed keeps the same JSON (and the same team sync fingerprint).
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(phone, forKey: .phone)
+        try c.encode(email, forKey: .email)
+        try c.encode(notes, forKey: .notes)
+        try c.encode(emailConsent, forKey: .emailConsent)
+        try c.encode(smsConsent, forKey: .smsConsent)
+        try c.encodeIfPresent(consentRecordedAt, forKey: .consentRecordedAt)
+        try c.encode(consentSource, forKey: .consentSource)
+        try c.encodeIfPresent(optedOutAt, forKey: .optedOutAt)
+        try c.encode(isLead, forKey: .isLead)
+        try c.encodeIfPresent(reviewAskedAt, forKey: .reviewAskedAt)
+        try c.encode(portalLastName, forKey: .portalLastName)
+        try c.encode(taxExempt, forKey: .taxExempt)
+        if autoEmailsOff { try c.encode(true, forKey: .autoEmailsOff) }
     }
 }
 

@@ -48,6 +48,7 @@ struct SettingsView: View {
                 ReviewSettingsCard()
                 ServicePricesCard()   // QuickInvoiceViews.swift
                 StripeSettingsCard()  // AgreementViews.swift: card payments with Stripe, owner only
+                CustomerNoticeSettingsCard()   // CustomerNoticeViews.swift: automatic emails and photos on client pages, owner only
                 yardAndInvoices
                 drivingAndServer
                 costsAndFees

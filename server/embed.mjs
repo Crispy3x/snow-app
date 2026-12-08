@@ -266,9 +266,9 @@ export function createEmbed(ctx) {
 <label>Your first name (optional) <input name="from" maxlength="40" autocomplete="given-name"></label>
 <button type="submit">Send note</button></form></div>`;
     html += '<p class="small links">';
-    html += s.canRequest
-      ? `<a href="/c/${t}#ask" target="_blank" rel="noopener">Request service</a>`
-      : `<a href="/c/${t}" target="_blank" rel="noopener">Open my full page</a>`;
+    // The full page has the service history with photos, invoices and quotes; signing in here is the way to it from the website.
+    html += `<a href="/c/${t}" target="_blank" rel="noopener">Open my full page: history, invoices and quotes</a>`;
+    if (s.canRequest) html += ` · <a href="/c/${t}#ask" target="_blank" rel="noopener">Request service</a>`;
     html += ` · <a href="${withCompany('/embed/tracker', s.owner && COMPANY_RE.test(s.owner) ? s.owner : '')}">Look up a different property</a></p>`;
     return framePage('Track your service', html, {
       head: mapOn ? '<link rel="stylesheet" href="/assets/leaflet.css">' : '',

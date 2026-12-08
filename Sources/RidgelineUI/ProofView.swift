@@ -78,6 +78,7 @@ struct ProofView: View {
 
 /// One visit's proof packet: times, work, location check, photos and whether the record is untouched.
 private struct VisitProofCard: View {
+    @Environment(AppModel.self) private var model
     let proof: VisitProof
     /// Saved on this phone, not sent to the team yet (no signal): it goes up on its own.
     var waitingToSync = false
@@ -89,6 +90,10 @@ private struct VisitProofCard: View {
                 FactRow(label: fact.label, value: fact.value, valueColor: color(fact.tone))
             }
             VerifiedWeatherBlock(facts: proof.weather, fingerprint: proof.weatherFingerprint)
+            if model.data.isOwnerSession {
+                RowDivider()
+                VisitPortalToggle(visitID: proof.id)   // CustomerNoticeViews.swift: hide a visit from the client page and its report
+            }
             RowDivider()
             Label(proof.custody.text, systemImage: proof.custody.isGood ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                 .font(.subheadline.weight(.semibold))

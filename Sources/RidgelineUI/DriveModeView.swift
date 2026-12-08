@@ -631,6 +631,11 @@ struct DriveModeView: View {
         }
         .onChange(of: muted) { _, on in session?.muted = on }
         .onChange(of: officeKey) { _, _ in pickUpOfficeChanges() }   // after each team sync during a storm
+        .onChange(of: session?.currentStop?.id, initial: true) { _, _ in
+            // The stop just became the next one: the server may email the client "On my way" (AppModel+CustomerNotices.swift).
+            guard let s = session, !s.isDemo, let stop = s.currentStop, stop.state == .pending else { return }
+            model.noteDriveNextStop(siteID: stop.siteID, etaSeconds: s.remainingSeconds)
+        }
         .onChange(of: session?.arrived ?? false) { _, now in
             // The GPS says the truck is at the stop: the same check-in as Arrived.
             if now, let s = session, let stop = s.currentStop, stop.state == .pending {
@@ -1274,6 +1279,11 @@ struct DriveModeView: View {
             }
             if let stop = s.currentStop {
                 Button { sheet = .skip(stop.id) } label: { Label("Failed / skip this stop", systemImage: "xmark.square") }
+                if let site = stop.siteID {
+                    Button {
+                        Task { problem = await model.sendOnMyWay(siteID: site, etaSeconds: s.remainingSeconds) }
+                    } label: { Label("Email the client: on my way", systemImage: "envelope") }
+                }
             }
             Divider()
             Button { dismiss() } label: { Label("Back to the planner (route keeps going)", systemImage: "chevron.down") }

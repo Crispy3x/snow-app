@@ -76,7 +76,7 @@ test('client page shows the status and has strict security headers', async (t) =
   // No inline code: every script tag is either our own file or inert data.
   for (const tag of html.match(/<script[^>]*>/gi) || []) assert.ok(/src="\/assets\/[a-z.]+"/.test(tag) || /type="application\/json"/.test(tag), tag);
   assert.match(res.headers.get('content-security-policy'), /script-src 'self'/);
-  assert.match(res.headers.get('content-security-policy'), /img-src https:\/\/tile\.openstreetmap\.org/);
+  assert.match(res.headers.get('content-security-policy'), /img-src 'self' https:\/\/tile\.openstreetmap\.org data:;/);  // photos only from this server
 });
 
 test('wrong, old and malformed links all get the same plain page', async (t) => {
@@ -135,9 +135,9 @@ test('the page shows the arrival window, the winter summary and the bills, with 
   const html = await (await fetch(`${s.base}/c/${TOKEN}`)).text();
   assert.ok(html.includes('Estimated arrival')); assert.ok(html.includes('Expected between 7:15 AM and 8:45 AM.'));
   assert.ok(html.includes('3 storms serviced so far this winter.'));
-  assert.ok(html.includes('Your bills this winter')); assert.ok(html.includes('INV-0003')); assert.ok(html.includes('$60.00'));
+  assert.ok(html.includes('<h2 id="invh">Invoices</h2>')); assert.ok(html.includes('INV-0003')); assert.ok(html.includes('$60.00'));
   assert.ok(html.includes('pill paid')); assert.ok(html.includes('pill overdue')); assert.ok(html.includes('Due Dec 2, 2026'));
-  assert.ok(html.includes('We never see your card.'));
+  assert.ok(html.includes('Thank you for your business.'));            // nothing to pay online: no card wording
   assert.ok(!html.includes('Pay now'));                                  // no link sent, no button
 });
 

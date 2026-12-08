@@ -38,6 +38,12 @@ public struct PortalBill: Codable, Equatable, Sendable {
     public var amountMinor: Int? = nil
     public var currency: String? = nil
     public var minorUnits: Int? = nil
+    /// Ridgeline Ops Pro, phase 6 (payment reminders sent by the server, CustomerNotices.swift): the due day as
+    /// "yyyy-MM-dd" in the business's time zone, whether a saved card pays it automatically on that day, and when the
+    /// app last emailed a reminder for it (milliseconds since 1970). Nil leaves each out of the JSON.
+    public var dueDate: String? = nil
+    public var autopay: Bool? = nil
+    public var lastReminderAt: Int64? = nil
 }
 
 public struct PortalSiteSnapshot: Codable, Equatable, Sendable {
@@ -357,6 +363,10 @@ extension PortalSnapshotBuilder {
         f.dateFormat = "MMM d, yyyy"
         f.timeZone = timeZone
         f.locale = Locale(identifier: "en_US_POSIX")
+        let day = DateFormatter()
+        day.dateFormat = "yyyy-MM-dd"
+        day.timeZone = timeZone
+        day.locale = Locale(identifier: "en_US_POSIX")
         return data.invoices
             .filter { $0.siteID == site.id && !$0.isVoid && $0.sentAt != nil }
             .sorted { $0.issueDate > $1.issueDate }
@@ -365,12 +375,23 @@ extension PortalSnapshotBuilder {
                 let state = inv.status(now: now)
                 let status = state == .paid ? "Paid" : (state == .overdue ? "Overdue" : "Due")
                 let label = inv.lines.count == 1 ? inv.lines[0].description : "\(inv.lines.count) items"
-                return PortalBill(number: inv.number, label: label, total: data.profile.portalShowsAmounts ? inv.total.formatted(in: data.currency) : "",
-                                  status: status, due: state == .paid ? "" : "Due \(f.string(from: inv.dueDate))",
-                                  payURL: state == .paid ? nil : (data.onlinePayments.isLive && inv.payToken != nil ? "/p/\(inv.payToken!)" : data.profile.payLink.flatMap(PayLink.clean)),
-                                  amountMinor: data.profile.portalShowsAmounts ? inv.total.cents : nil,
-                                  currency: data.profile.portalShowsAmounts ? data.currency.code : nil,
-                                  minorUnits: data.profile.portalShowsAmounts ? data.currency.minorUnits : nil)
+                var bill = PortalBill(number: inv.number, label: label, total: data.profile.portalShowsAmounts ? inv.total.formatted(in: data.currency) : "",
+                                      status: status, due: state == .paid ? "" : "Due \(f.string(from: inv.dueDate))",
+                                      payURL: state == .paid ? nil : (data.onlinePayments.isLive && inv.payToken != nil ? "/p/\(inv.payToken!)" : data.profile.payLink.flatMap(PayLink.clean)),
+                                      amountMinor: data.profile.portalShowsAmounts ? inv.total.cents : nil,
+                                      currency: data.profile.portalShowsAmounts ? data.currency.code : nil,
+                                      minorUnits: data.profile.portalShowsAmounts ? data.currency.minorUnits : nil)
+                if state != .paid {
+                    bill.dueDate = day.string(from: inv.dueDate)
+                    let customerRef = inv.customerID.uuidString.lowercased()
+                    if data.onlinePayments.isLive, data.onlinePayments.autopayEnabled, inv.payToken != nil, data.onlinePayments.savedCards[customerRef] != nil {
+                        bill.autopay = true
+                    }
+                    if let last = data.reminderLog.filter({ $0.invoiceNumber == inv.number }).map(\.sentAt).max() {
+                        bill.lastReminderAt = Int64((last.timeIntervalSince1970 * 1000).rounded())
+                    }
+                }
+                return bill
             }
     }
 

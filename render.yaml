@@ -68,3 +68,10 @@ services:
         sync: false          # optional (ca_...); not needed for the account links the app uses
       - key: STRIPE_APPLICATION_FEE_PERCENT
         value: "0"           # the platform's cut of each card payment; 0 means none
+      # Client page service history and automatic customer emails (history.mjs, notices.mjs).
+      - key: NOTICE_KEY
+        generateValue: true  # encrypts the client email addresses kept for automatic emails; changing it only makes the app send them again
+      - key: PORTAL_PHOTO_MAX_MB
+        value: "700"         # visit photos and invoice PDFs on the disk (/data/portal-files), all businesses; keep under the disk size
+      - key: PORTAL_PHOTO_BUSINESS_MB
+        value: "150"         # one business's share; past it, its oldest photos are removed first

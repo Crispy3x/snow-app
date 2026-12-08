@@ -88,6 +88,8 @@ public struct AppData: Equatable, Codable, Sendable {
     public var stormStopClaims: [StormStopClaim] = []
     /// Card payments through Stripe Connect: settings, fee pass-through and sync cursors (StripePayments.swift).
     public var onlinePayments = OnlinePaymentSettings()
+    /// Automatic customer emails, photos on client pages and what was already sent to the server (CustomerNotices.swift).
+    public var customerNotices = CustomerNoticeSettings()
 
     public init() {}
 
@@ -148,6 +150,7 @@ public struct AppData: Equatable, Codable, Sendable {
         uploadQueue = (try? c.decodeIfPresent(MediaUploadQueue.self, forKey: .uploadQueue)) ?? MediaUploadQueue()
         stormStopClaims = (try? c.decodeIfPresent([StormStopClaim].self, forKey: .stormStopClaims)) ?? []
         onlinePayments = (try? c.decodeIfPresent(OnlinePaymentSettings.self, forKey: .onlinePayments)) ?? OnlinePaymentSettings()
+        customerNotices = (try? c.decodeIfPresent(CustomerNoticeSettings.self, forKey: .customerNotices)) ?? CustomerNoticeSettings()
     }
 }
 

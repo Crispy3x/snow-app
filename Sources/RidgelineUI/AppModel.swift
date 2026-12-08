@@ -458,6 +458,7 @@ public final class AppModel {
             edit { added = $0.importRequests(incoming) }
             await syncBlastOptOuts()            // clients who unsubscribed from an email blast (AppModel+ClientBlasts.swift)
             await syncProBilling()              // signed quotes, card payments, due installments (AppModel+ProBilling.swift)
+            await syncCustomerNotices()         // client page history, invoices, quotes, automatic emails (AppModel+CustomerNotices.swift)
             var text = added == 0 ? "No new requests." : "\(added) new request\(added == 1 ? "" : "s")."
             if resent > 0 { text += " Sent \(resent) earlier answer\(resent == 1 ? "" : "s") to client pages." }
             return text
@@ -734,6 +735,7 @@ public final class AppModel {
         data.visitLog.append(visit)
         data.markStormJobDone(after: visit)   // StormMode.swift
         stampVerifiedWeatherSoon()            // AppModel+VerifiedWeather.swift: National Weather Service, code only
+        publishVisitHistorySoon(siteIDs: [visit.siteID])   // AppModel+CustomerNotices.swift: the client page's history and the report email
         let outcome = data.autoInvoice(afterVisit: visit, now: Date())
         save()
         if outcome.invoice != nil { notice = outcome.note }
