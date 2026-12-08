@@ -39,10 +39,10 @@ struct SettingsView: View {
     var body: some View {
         ScreenStack {
             AppPage(title: "Settings", icon: "gearshape.fill") {
+                AccountBackupCard()   // AccountSyncViews.swift: save the business to an account, then whether it is synced
                 accountAndAbout
                 FeedbackSettingsCard()   // FeedbackViews.swift: Suggest a feature, Report a problem, Feedback prompts
                 CrashReportSettingsCard()   // CrashReporter.swift: Send crash reports to the developer
-                TeamSyncCard()        // TeamSyncViews.swift: hidden when team sync is off
                 RemindersSettingsCard()
                 tippingAndBusiness
                 // Plan features (phase 9, PlanConfig.swift): a locked one shows one row that opens its upsell card.

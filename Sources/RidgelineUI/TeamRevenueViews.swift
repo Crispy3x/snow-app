@@ -88,6 +88,12 @@ struct TeamView: View {
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(m.name).font(.headline).foregroundStyle(.primary)
                                             Text(m.company.map { "\(m.role.title), \($0)" } ?? m.role.title).font(.footnote).foregroundStyle(.secondary)
+                                            if model.teamSyncOn {
+                                                // When their phone last reached the account (AccountSync.swift, migration 0008).
+                                                let seen = model.data.teamSync?.memberLastSeen[m.id.uuidString] != nil
+                                                Label(TeamSync.memberPhoneText(m, state: model.data.teamSync, now: Date()), systemImage: seen ? "checkmark.icloud" : "iphone.slash")
+                                                    .font(.footnote).foregroundStyle(seen ? Color.green : Color.secondary)
+                                            }
                                         }
                                         Spacer()
                                         switch m.status {
@@ -161,6 +167,8 @@ struct AddMemberSheet: View {
     @State private var cloudBusy = false
     /// The Subcontractor role was tapped on a plan without it (phase 9).
     @State private var subUpsell = false
+    /// "Set up my account" on the sign-in step, when the owner has no account yet (AccountSyncViews.swift).
+    @State private var showAccount = false
 
     /// What is wrong with the optional phone, email or pay on the first step, if anything.
     private var personProblem: String? {
@@ -241,12 +249,44 @@ struct AddMemberSheet: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    Text("You make the username and password. They use them under \"I'm an employee\". Give them to the person after you save.").font(.footnote).foregroundStyle(.secondary)
+                    Text("We filled these in for you; change them if you like. They use them under \"I'm an employee\". Give them to the person after you save.").font(.footnote).foregroundStyle(.secondary)
+                    accountNote
                     if cloudBusy { ProgressView("Making their login…").font(.callout) }
                     if let problem { Label(problem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange) }
                 }
             }
             .sheet(isPresented: $subUpsell) { PlanUpsellSheet(feature: .subcontractors) }
+            .sheet(isPresented: $showAccount) { AccountSignInSheet() }
+            .onChange(of: step) { prefillSignIn() }
+            .onAppear {
+                if ScreenshotMode.addMemberStartsOnSignIn && name.isEmpty { name = "Dana Cole"; step = 2 }   // ScreenshotMode+AccountSync.swift
+                prefillSignIn()
+            }
+        }
+    }
+
+    /// On the sign-in step: a username from their name and a suggested password, so nothing has to be typed.
+    private func prefillSignIn() {
+        guard step == 2 else { return }
+        if username.isEmpty {
+            username = LoginRules.suggestedUsername(forName: name, taken: Set(model.data.logins.map(\.username)))
+        }
+        if password.isEmpty { password = model.suggestedPassword() }
+    }
+
+    /// Whether this person can sign in on their own phone, and what reaches the owner from it.
+    @ViewBuilder private var accountNote: some View {
+        if model.teamCloudManagesLogins {
+            Label("They can sign in on their own phone. Their clock-ins, breaks, visits, photos and timesheets come straight to you.", systemImage: "checkmark.icloud.fill")
+                .font(.callout).foregroundStyle(.green)
+        } else if model.teamSyncAvailable && model.data.teamSync == nil && model.data.isOwnerSession {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("For their own phone, save your business to an account first.", systemImage: "icloud.slash")
+                    .font(.callout.weight(.semibold)).foregroundStyle(.orange)
+                Text("Without an account they can only sign in on this phone. With one, their clock-ins and visits reach you right away.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                SecondaryActionButton(title: "Set up my account", icon: "icloud.and.arrow.up") { showAccount = true }
+            }
         }
     }
 
@@ -465,6 +505,10 @@ struct MemberDetailView: View {
                         FactRow(label: "Access", value: m.status == .disabled ? "Switched off" : "On")
                     } else if let username = model.data.username(forMember: m.id) {
                         FactRow(label: "Username", value: username)
+                        if model.teamSyncOn {
+                            RowDivider()
+                            FactRow(label: "Their phone", value: TeamSync.memberPhoneText(m, state: model.data.teamSync, now: Date()))
+                        }
                         RowDivider()
                         SecondaryActionButton(title: "Set a new password") { resetting = true }
                     } else {

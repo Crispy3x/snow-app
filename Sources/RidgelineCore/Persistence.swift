@@ -105,6 +105,8 @@ public struct AppData: Equatable, Codable, Sendable {
     public var importBatches: [BulkImportBatch] = []
     /// QuickBooks Online sync: what was sent and what QuickBooks answered (QuickBooksSync.swift). Owner's phone only.
     public var quickBooks = QBOSyncState()
+    /// Photos, documents and receipts this phone could not download from the account yet (MediaUploads.swift). Per phone.
+    public var mediaDownloads = MediaDownloadState()
 
     public init() {}
 
@@ -174,6 +176,7 @@ public struct AppData: Equatable, Codable, Sendable {
         timesheetSettings = (try? c.decodeIfPresent(TimesheetSettings.self, forKey: .timesheetSettings)) ?? TimesheetSettings()
         importBatches = (try? c.decodeIfPresent([BulkImportBatch].self, forKey: .importBatches)) ?? []
         quickBooks = (try? c.decodeIfPresent(QBOSyncState.self, forKey: .quickBooks)) ?? QBOSyncState()
+        mediaDownloads = (try? c.decodeIfPresent(MediaDownloadState.self, forKey: .mediaDownloads)) ?? MediaDownloadState()
     }
 }
 

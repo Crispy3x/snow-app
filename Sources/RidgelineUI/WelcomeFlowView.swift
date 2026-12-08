@@ -51,7 +51,11 @@ struct WelcomeFlowView: View {
             Text("Let's set up your business").font(.largeTitle.bold())
             Text("A few quick questions and the app is ready: your services, prices and first clients. Only the first one is required. You can change everything later.")
                 .font(.title3).foregroundStyle(.secondary)
-            Card { SignInSection() }
+            if model.teamSyncAvailable {
+                AccountBackupCard(title: "Save to an account")   // AccountSyncViews.swift
+            } else {
+                Card { SignInSection() }
+            }
         }
     }
 

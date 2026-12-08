@@ -11,12 +11,17 @@ import Foundation
 //   answering "already there" counts as done.
 
 public enum MediaUploadKind: String, Codable, Sendable {
-    case photo, document
+    /// A visit photo (photos bucket). `receipt`: an expense's receipt photo, kept in the documents bucket under the
+    /// expense, readable only with revenue access (migration 0008). On the phone it lives in the photo folder.
+    case photo, document, receipt
 
     public var bucket: String { self == .photo ? "photos" : "documents" }
 
-    /// Largest file sent: photos 10 MB, documents 25 MB (the buckets allow the same).
-    public var maxBytes: Int { self == .photo ? 10 * 1024 * 1024 : PropertyDetailsLimits.maxDocumentBytes }
+    /// Largest file sent: photos and receipts 10 MB, documents 25 MB (the buckets allow the same).
+    public var maxBytes: Int { self == .document ? PropertyDetailsLimits.maxDocumentBytes : 10 * 1024 * 1024 }
+
+    /// Which folder on the phone holds it.
+    public var inPhotoFolder: Bool { self != .document }
 }
 
 public enum MediaUploadState: String, Codable, Sendable {
@@ -234,24 +239,34 @@ public enum MediaUploads {
         "\(lower(businessID))/\(lower(siteID))/\(document.kind.rawValue)/\(document.sha256).\(document.fileExtension)"
     }
 
+    /// "<business>/<expense>/receipt/<file name>": the documents bucket policy reads "receipt" (third folder) and allows
+    /// it only with revenue access (migration 0008). Receipts carry no hash, so the path uses the file's unique name.
+    public static func receiptPath(businessID: UUID, expenseID: UUID, filename: String) -> String? {
+        let name = URL(fileURLWithPath: filename).lastPathComponent.lowercased()
+        let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789-_.")
+        guard !name.isEmpty, name.count <= 80, !name.hasPrefix("."), name.allSatisfy({ allowed.contains($0) }) else { return nil }
+        return "\(lower(businessID))/\(lower(expenseID))/receipt/\(name)"
+    }
+
     /// Whether uploads run at all: team sync is set up and the server has the storage policies (migration 0004).
     public static func isEnabled(_ data: AppData) -> Bool {
         guard let s = data.teamSync, !s.disabled else { return false }
         return s.serverLevel >= TeamSync.proFoundationLevel
     }
 
-    /// Queues every visit photo and property document on this phone that is not queued yet. Only files this login may
-    /// upload: visit photos need logVisits, documents need editClients (contracts also need revenue access).
-    /// Returns how many were added. Does nothing when uploads are off.
+    /// Queues every visit photo, property document and receipt on this phone that is not queued yet. Only files this login
+    /// may upload: visit photos need logVisits, documents need editClients (contracts also need revenue access), receipts
+    /// need revenue access and the server at level 8. `hasFile` says whether the file is on this phone (a photo that came
+    /// from another phone and was not downloaded yet is not queued). Returns how many were added.
     @discardableResult
-    public static func enqueueNew(_ data: inout AppData, now: Date) -> Int {
+    public static func enqueueNew(_ data: inout AppData, now: Date, hasFile: (MediaUploadKind, String) -> Bool = { _, _ in true }) -> Int {
         guard isEnabled(data), let state = data.teamSync else { return 0 }
         let writer = SyncWriter(state: state)
         var queue = data.uploadQueue
         var added = 0
         if writer.isOwner || writer.permissions.contains(.logVisits) {
             for entry in data.visitLog.entries {
-                for photo in entry.record.photos where photo.sha256.count == 64 {
+                for photo in entry.record.photos where photo.sha256.count == 64 && hasFile(.photo, photo.filename) {
                     let item = MediaUploadItem(kind: .photo, localFilename: photo.filename, sha256: photo.sha256,
                                                contentType: contentType(forExtension: safeExtension(photo.filename)),
                                                remotePath: photoPath(businessID: state.businessID, siteID: entry.record.siteID, photo: photo),
@@ -262,7 +277,7 @@ public enum MediaUploads {
         }
         if writer.isOwner || writer.permissions.contains(.editClients) {
             for site in data.sites {
-                for doc in site.documents where doc.sha256.count == 64 {
+                for doc in site.documents where doc.sha256.count == 64 && hasFile(.document, doc.filename) {
                     if doc.kind.isPrivate && !(writer.isOwner || writer.permissions.contains(.viewRevenue)) { continue }
                     let item = MediaUploadItem(kind: .document, localFilename: doc.filename, sha256: doc.sha256,
                                                contentType: contentType(forExtension: doc.fileExtension),
@@ -272,7 +287,136 @@ public enum MediaUploads {
                 }
             }
         }
+        if state.serverLevel >= AccountSync.level && writer.mayWrite(.expense) {
+            for e in data.expenses {
+                guard let name = e.receiptPhoto, hasFile(.receipt, name),
+                      let path = receiptPath(businessID: state.businessID, expenseID: e.id, filename: name) else { continue }
+                let local = URL(fileURLWithPath: name).lastPathComponent
+                let item = MediaUploadItem(kind: .receipt, localFilename: local, sha256: "",
+                                           contentType: contentType(forExtension: safeExtension(local)), remotePath: path, addedAt: now)
+                if queue.enqueue(item) { added += 1 }
+            }
+        }
         if added > 0 { data.uploadQueue = queue }
         return added
+    }
+}
+
+// MARK: - Downloads (a new or second phone gets the files)
+
+/// One file this phone should have but does not: a visit photo, a property document or a receipt that was uploaded from
+/// another phone (or before a reinstall).
+public struct MediaDownloadItem: Equatable, Sendable {
+    public var kind: MediaUploadKind
+    public var remotePath: String
+    /// The name it gets in the phone's photo or document folder (the name the record refers to).
+    public var localFilename: String
+    /// The SHA-256 the record carries; the download is kept only when it matches. Empty for receipts.
+    public var sha256: String
+    public var bucket: String { kind.bucket }
+}
+
+/// Files that could not be downloaded yet, with backoff, so a missing file is not asked for on every sync.
+public struct MediaDownloadState: Equatable, Codable, Sendable {
+    public struct Miss: Equatable, Codable, Sendable {
+        public var attempts: Int
+        public var nextAttemptAt: Date
+        public var lastError: String
+    }
+    /// remote path -> the last failure.
+    public var misses: [String: Miss] = [:]
+    public var downloaded = 0
+
+    public init() {}
+
+    /// Tries per file before it waits for "Try again" (it may simply not be uploaded yet from the other phone).
+    public static let maxAttempts = 10
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        misses = (try? c.decodeIfPresent([String: Miss].self, forKey: .misses)) ?? [:]
+        downloaded = (try? c.decodeIfPresent(Int.self, forKey: .downloaded)) ?? 0
+    }
+
+    public func isDue(_ path: String, now: Date) -> Bool {
+        guard let m = misses[path] else { return true }
+        return m.attempts < Self.maxAttempts && m.nextAttemptAt <= now
+    }
+
+    public mutating func noteFailure(_ path: String, error: String, now: Date) {
+        let attempts = (misses[path]?.attempts ?? 0) + 1
+        misses[path] = Miss(attempts: attempts, nextAttemptAt: now.addingTimeInterval(MediaUploadQueue.backoff(afterAttempts: attempts)), lastError: error)
+    }
+
+    public mutating func noteSuccess(_ path: String) {
+        misses[path] = nil
+        downloaded += 1
+    }
+
+    /// Files given up on (shown with a Try again button).
+    public var stuckCount: Int { misses.values.filter { $0.attempts >= Self.maxAttempts }.count }
+
+    public mutating func retryAll(now: Date) {
+        for key in misses.keys { misses[key] = Miss(attempts: 0, nextAttemptAt: now, lastError: misses[key]?.lastError ?? "") }
+    }
+}
+
+/// How one download ended.
+public enum MediaDownloadOutcome: Equatable, Sendable {
+    case downloaded(Data)
+    /// Not in storage (not uploaded yet from the other phone): tried again later.
+    case missing
+    /// This login may not read it (row security): not tried again until "Try again".
+    case notAllowed
+    case failed(String)
+}
+
+extension MediaUploads {
+    /// The files this phone refers to but does not have, that this login may read, newest visits first. `hasFile` says
+    /// whether the file is on this phone already. Empty until uploads are on (team sync and migration 0004).
+    public static func downloadsWanted(_ data: AppData, now: Date, limit: Int = 40,
+                                       hasFile: (MediaUploadKind, String) -> Bool) -> [MediaDownloadItem] {
+        guard isEnabled(data), let state = data.teamSync else { return [] }
+        let writer = SyncWriter(state: state)
+        var out: [MediaDownloadItem] = []
+        func add(_ item: MediaDownloadItem) -> Bool {
+            guard data.mediaDownloads.isDue(item.remotePath, now: now), !out.contains(where: { $0.remotePath == item.remotePath }) else { return true }
+            out.append(item)
+            return out.count < limit
+        }
+        for entry in data.visitLog.entries.reversed() {
+            for photo in entry.record.photos where photo.sha256.count == 64 && !hasFile(.photo, photo.filename) {
+                let local = URL(fileURLWithPath: photo.filename).lastPathComponent
+                guard !add(MediaDownloadItem(kind: .photo, remotePath: photoPath(businessID: state.businessID, siteID: entry.record.siteID, photo: photo),
+                                             localFilename: local, sha256: photo.sha256)) else { continue }
+                return out
+            }
+        }
+        let seesPrivate = writer.isOwner || writer.permissions.contains(.viewRevenue) || writer.permissions.contains(.viewQuotes)
+            || writer.permissions.contains(.editQuotes)
+        for site in data.sites {
+            for doc in site.documents where doc.sha256.count == 64 && !hasFile(.document, doc.filename) {
+                if doc.kind.isPrivate && !seesPrivate { continue }
+                let local = URL(fileURLWithPath: doc.filename).lastPathComponent
+                guard !add(MediaDownloadItem(kind: .document, remotePath: documentPath(businessID: state.businessID, siteID: site.id, document: doc),
+                                             localFilename: local, sha256: doc.sha256)) else { continue }
+                return out
+            }
+        }
+        if state.serverLevel >= AccountSync.level && writer.mayRead(.expense) {
+            for e in data.expenses.sorted(by: { $0.date > $1.date }) {
+                guard let name = e.receiptPhoto, !hasFile(.receipt, name),
+                      let path = receiptPath(businessID: state.businessID, expenseID: e.id, filename: name) else { continue }
+                guard !add(MediaDownloadItem(kind: .receipt, remotePath: path, localFilename: URL(fileURLWithPath: name).lastPathComponent, sha256: "")) else { continue }
+                return out
+            }
+        }
+        return out
+    }
+
+    /// Whether downloaded bytes may be kept: the hash the record carries matches (receipts carry none).
+    public static func downloadMatches(_ item: MediaDownloadItem, bytes: Data) -> Bool {
+        guard !bytes.isEmpty, bytes.count <= item.kind.maxBytes else { return false }
+        return item.sha256.isEmpty || TeamSync.hexDigest(bytes) == item.sha256
     }
 }

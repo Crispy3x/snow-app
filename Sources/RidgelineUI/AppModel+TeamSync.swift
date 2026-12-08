@@ -10,6 +10,13 @@ private let teamCloudSessionKey = "teamCloudSession"
 public final class TeamSyncRuntime {
     public internal(set) var busy = false
     public internal(set) var signedIn = false
+    /// The last try could not reach the server (AppModel+AccountSync.swift retries with a growing wait).
+    public internal(set) var offline = false
+    /// Changes made here that are not on the account yet: records to send plus files waiting to upload.
+    public internal(set) var pending = 0
+    @ObservationIgnored var failures = 0
+    @ObservationIgnored var pendingTask: Task<Void, Never>?
+    @ObservationIgnored var lastSeenFetchedAt: Date?
     @ObservationIgnored var cloud: TeamCloud?
     @ObservationIgnored var debounce: Task<Void, Never>?
     @ObservationIgnored var applying = false
@@ -30,7 +37,9 @@ extension AppModel {
     }()
 
     /// The app was built with team sync.
-    public var teamSyncAvailable: Bool { Self.teamCloudConfig != nil && ScreenshotMode.shot == nil }
+    public var teamSyncAvailable: Bool {
+        (Self.teamCloudConfig != nil && ScreenshotMode.shot == nil) || ScreenshotMode.showsAccountSync   // ScreenshotMode+AccountSync.swift
+    }
     /// This phone is linked to a team sync business.
     public var teamSyncOn: Bool { teamSyncAvailable && data.teamSync != nil }
     /// People's own-phone logins are made and changed from this phone (the owner, or someone who manages the team).
@@ -92,7 +101,9 @@ extension AppModel {
     /// Called after every save (AppModel.save): a change made here goes out about 5 seconds later.
     func teamSyncDidSave() {
         guard !teamSyncRuntime.applying, data.teamSync != nil, teamSyncAvailable else { return }
-        scheduleTeamSync(after: 5)
+        scheduleTeamSync(after: fieldWorkDelay())            // 1 s after a clock in or out or a visit, else 5 s
+        refreshTeamPendingSoon()                             // AppModel+AccountSync.swift: "Waiting to sync"
+
     }
 
     func scheduleTeamSync(after seconds: Double) {
@@ -114,15 +125,24 @@ extension AppModel {
         guard !runtime.busy else { runtime.runAgain = true; return }
         guard await cloud.isSignedIn else { runtime.signedIn = false; return }
         runtime.busy = true
+        var failed = false
         do {
             try await teamSyncRound(cloud)
+            runtime.offline = false
+            runtime.failures = 0
         } catch {
             recordTeamSyncError(error)
+            failed = true
+            runtime.offline = Self.isOfflineError(error)
+            runtime.failures += 1
         }
         runtime.busy = false
+        refreshTeamPendingSoon(after: 0)
         if runtime.runAgain {
             runtime.runAgain = false
             scheduleTeamSync(after: 1)
+        } else if failed {
+            scheduleTeamSyncRetry()                          // AppModel+AccountSync.swift: 30 s, 1 min, 2 min … up to 5 min
         }
     }
 
@@ -167,12 +187,16 @@ extension AppModel {
         guard let current = data.teamSync, current.businessID == businessID else { return }
         let rows = try await cloud.pull(businessID: businessID, after: TeamSync.cursor(for: current))
         let beforePull = data
+        let firstAccountPull = current.accountPulledAt == nil
         mutateQuietly { d in
             guard d.teamSync?.businessID == businessID else { return }
             TeamSync.apply(rows, to: &d)
             d.teamSync?.lastSyncAt = Date()
             d.teamSync?.lastError = pushProblem ?? accessProblem
+            if var s = d.teamSync { TeamSync.noteAccountPulled(&s, now: Date()); d.teamSync = s }
         }
+        // The account's settings were just taken: this phone's own settings may go up now, in a quick second round.
+        if firstAccountPull && data.teamSync?.accountPulledAt != nil { teamSyncRuntime.runAgain = true }
         teamSyncRuntime.signedIn = true
         // Storm routes sent to this person, new stop orders and other drivers' stops (AppModel+StormDispatch.swift).
         stormDispatchAfterPull(before: beforePull)
@@ -184,6 +208,10 @@ extension AppModel {
         await syncPortalKeysWithTeam(cloud)
         // Photos and property documents to the team's private storage (AppModel+MediaUploads.swift).
         await runMediaUploads(cloud)
+        // Files that came from another phone or from before a reinstall (AppModel+AccountSync.swift).
+        await runMediaDownloads(cloud)
+        // The owner's Team page: when each person's phone last reached the account. Crew phones say they were here.
+        await noteTeamPresence(cloud, businessID: businessID)
     }
 
     /// Pull, merge and push saved routes (RouteSync.swift runs the same steps). Never fails the round: routes are a
@@ -273,6 +301,18 @@ extension AppModel {
             } catch TeamCloudError.wrongLogin {
                 try await cloud.signUp(email: email, password: password)
             }
+            return try await adoptOwnerBusiness(cloud, login: email)
+        } catch TeamCloudError.wrongLogin {
+            return "That email or password is not right."
+        } catch {
+            return teamCloudMessage(error)
+        }
+    }
+
+    /// After the owner's cloud sign-in (email or Apple): finds their business, or makes it, and links this phone to it.
+    /// Returns a message when this login cannot run the business.
+    func adoptOwnerBusiness(_ cloud: TeamCloud, login email: String) async throws -> String? {
+        do {
             let memberships = try await cloud.myMembership()
             let businessID: UUID
             let name: String
@@ -298,10 +338,6 @@ extension AppModel {
             }
             teamSyncRuntime.signedIn = true
             return nil
-        } catch TeamCloudError.wrongLogin {
-            return "That email or password is not right."
-        } catch {
-            return teamCloudMessage(error)
         }
     }
 

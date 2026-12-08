@@ -124,6 +124,13 @@ struct OwnerAccessView: View {
                         .opacity(email.isEmpty || password.isEmpty || confirm.isEmpty ? 0.4 : 1)
                     }
                 }
+                // A new or reinstalled phone: the account brings the business back (AccountSyncViews.swift).
+                if !hasLogin && !model.data.ownerIsProtected && model.teamSyncAvailable {
+                    CardGroup(title: "New phone? Bring your business back",
+                              footer: "Sign in with your account's email and password. Your clients, jobs, team, invoices, photos and settings come back to this phone.") {
+                        AccountSignInForm(mode: .restore) { dismiss() }
+                    }
+                }
                 // Right under the sign-in button, so a wrong password is not answered off the bottom of the screen.
                 if let problem {
                     Label(problem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.red)

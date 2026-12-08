@@ -21,7 +21,9 @@ struct SignInSection: View {
                 SignInWithAppleButton(.signIn, onRequest: { $0.requestedScopes = [.fullName, .email] }, onCompletion: handle)
                     .frame(height: 48)
                 #endif
-                Text("Optional. Signing in identifies you. Your records stay on this device either way.")
+                Text(model.teamSyncAvailable
+                     ? "Signing in with Apple identifies you on this phone. To save your records online, use Account at the top of Settings."
+                     : "Optional. Signing in identifies you. Your records stay on this device either way.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             if let message { Text(message).font(.footnote).foregroundStyle(.red) }

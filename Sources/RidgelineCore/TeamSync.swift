@@ -95,6 +95,9 @@ public enum SyncKind: String, CaseIterable, Codable, Sendable {
     // Phase 7 (server migration 0007): stops sent to a subcontractor (Subcontractors.swift), their pay statement and the
     // payments made to them (SubPay.swift), and weekly timesheet approvals (TimesheetApproval.swift).
     case subRoute, subStatement, subPayment, timesheetWeek
+    // Account sync (server migration 0008, AccountSync.swift): contracts and expenses (revenue access), the verified
+    // weather of each visit (append-only), and the business's settings in a few rows of fixed ids.
+    case contract, expense, visitWeather, setting, moneySetting, ownerData
 
     /// The kinds synced since team sync first shipped (migration 0001).
     public static let roundOne: Set<SyncKind> = [.customer, .site, .member, .memberPay, .job, .visit, .timeEntry]
@@ -105,6 +108,7 @@ public enum SyncKind: String, CaseIterable, Codable, Sendable {
         switch self {
         case .stopClaim: return TeamSync.stormDispatchLevel
         case .subRoute, .subStatement, .subPayment, .timesheetWeek: return TeamSync.subcontractorLevel
+        case .contract, .expense, .visitWeather, .setting, .moneySetting, .ownerData: return AccountSync.level
         default: return TeamSync.proFoundationLevel
         }
     }
@@ -120,7 +124,10 @@ public enum SyncKind: String, CaseIterable, Codable, Sendable {
     public static let subcontractorWritable: Set<SyncKind> = [.visit, .timeEntry, .routeRun, .stopClaim, .timesheetWeek]
 
     /// Append-only kinds: pushed once, never deleted, never overwritten by a pull.
-    public var isAppendOnly: Bool { self == .visit || self == .auditEntry }
+    public var isAppendOnly: Bool { self == .visit || self == .auditEntry || self == .visitWeather }
+
+    /// Settings rows of fixed ids (AccountSection): merged on pull, never deleted.
+    public var isAccountSection: Bool { self == .setting || self == .moneySetting || self == .ownerData }
 }
 
 /// What a `memberPay` row holds: pay is kept out of the `member` row, which every employee can read.
@@ -188,6 +195,11 @@ public struct TeamSyncState: Equatable, Codable, Sendable {
     /// with the `ridgeline_schema_level` function; kinds that need a higher level stay on this phone until then.
     public var serverLevel: Int = 0
     public var serverLevelCheckedAt: Date?
+    /// When this phone first pulled from a server with account sync (AccountSync.swift). Until then it sends none of its
+    /// settings, so a new phone takes the account's instead of pushing blank ones over them.
+    public var accountPulledAt: Date?
+    /// Owner side: member id (uuidString) -> when their own phone last reached the account (`team_last_seen`).
+    public var memberLastSeen: [String: Date] = [:]
 
     public init(businessID: UUID, businessName: String = "", role: String = "owner", memberID: UUID? = nil, login: String = "") {
         self.businessID = businessID
@@ -202,6 +214,7 @@ public struct TeamSyncState: Equatable, Codable, Sendable {
     enum CodingKeys: String, CodingKey {
         case businessID, businessName, role, memberID, permissions, disabled, login, cursor, kindsVersion, fingerprints, tombstones
         case lastSyncAt, lastError, cloudLogins, accessSent, routesSynced, routeTombstones, serverLevel, serverLevelCheckedAt
+        case accountPulledAt, memberLastSeen
     }
 
     public init(from decoder: Decoder) throws {
@@ -225,6 +238,8 @@ public struct TeamSyncState: Equatable, Codable, Sendable {
         routeTombstones = (try? c.decodeIfPresent([String: Date].self, forKey: .routeTombstones)) ?? [:]
         serverLevel = (try? c.decodeIfPresent(Int.self, forKey: .serverLevel)) ?? 0
         serverLevelCheckedAt = try? c.decodeIfPresent(Date.self, forKey: .serverLevelCheckedAt)
+        accountPulledAt = try? c.decodeIfPresent(Date.self, forKey: .accountPulledAt)
+        memberLastSeen = (try? c.decodeIfPresent([String: Date].self, forKey: .memberLastSeen)) ?? [:]
     }
 
     /// After restoring a backup: keep the link, forget what was synced, so the backup's items are pushed and the
@@ -320,6 +335,11 @@ public struct SyncWriter: Equatable, Sendable {
             if p.contains(.manageTeam) { return true }
             guard p.contains(.useTimeClock), let me = memberID else { return false }
             return assignees.contains(me)
+        case .contract, .expense: return p.contains(.viewRevenue)
+        case .visitWeather: return p.contains(.logVisits)
+        case .setting: return p.contains(.manageSettings)
+        case .moneySetting: return p.contains(.manageSettings) && p.contains(.viewRevenue)
+        case .ownerData: return false
         }
     }
 
@@ -357,6 +377,8 @@ public struct SyncWriter: Equatable, Sendable {
             case .other: return false
             }
         case .subPayment: return p.contains(.viewRevenue) || p.contains(.manageTeam)
+        case .contract, .expense, .moneySetting: return p.contains(.viewRevenue)
+        case .ownerData: return false
         default: return true
         }
     }
@@ -364,7 +386,7 @@ public struct SyncWriter: Equatable, Sendable {
 
 public enum TeamSync {
     /// Bump when the app starts syncing more kinds, so devices pull everything again.
-    public static let kindsVersion = 4
+    public static let kindsVersion = 5
     /// The server level of supabase/migrations/0004_pro_foundation.sql.
     public static let proFoundationLevel = 4
     /// The server level of supabase/migrations/0006_storms_dispatch.sql (stop claims and crew locations).
@@ -577,6 +599,25 @@ public enum TeamSync {
                 if let i = item(.timesheetWeek, w.id, w, assignees: w.memberID.map { [$0] } ?? []) { out.append(i) }
             }
         }
+        if kinds.contains(.contract) {
+            for c in data.contracts where wanted(c.id) {
+                if let i = item(.contract, c.id, c, siteID: c.siteID, customerID: siteOwner[c.siteID]) { out.append(i) }
+            }
+        }
+        if kinds.contains(.expense) {
+            for e in data.expenses where wanted(e.id) { if let i = item(.expense, e.id, e) { out.append(i) } }
+        }
+        if kinds.contains(.visitWeather) {
+            let siteOf = Dictionary(data.visitLog.entries.map { ($0.record.id, $0.record.siteID) }, uniquingKeysWith: { a, _ in a })
+            for stamp in data.visitLog.weatherStamps ?? [] where wanted(stamp.visitID) {
+                let site = siteOf[stamp.visitID]
+                if let i = item(.visitWeather, stamp.visitID, stamp.weather, siteID: site, customerID: site.flatMap { siteOwner[$0] }) { out.append(i) }
+            }
+        }
+        for section in AccountSection.allCases where kinds.contains(section.kind) && wanted(section.id) {
+            guard let value = AccountSync.payload(section, data), let i = item(section.kind, section.id, value) else { continue }
+            out.append(i)
+        }
         return out
     }
 
@@ -621,6 +662,13 @@ public enum TeamSync {
             if item.kind == .sitePrivate, synced == nil, data.sites.first(where: { $0.id == item.id }).map({ $0.privateDetails.isEmpty }) ?? true { continue }
             // An audit entry is pushed once; it is never sent again (the server keeps the first copy anyway).
             if item.kind == .auditEntry, synced != nil { continue }
+            if item.kind == .visitWeather, synced != nil { continue }
+            // Settings: only after this phone took the account's (first pull), only by logins that may change them (others
+            // keep theirs quietly, no warning), and never a new install's blank defaults.
+            if item.kind.isAccountSection {
+                guard state.accountPulledAt != nil, writer.mayWrite(item.kind) else { continue }
+                if synced == nil, let section = AccountSection(id: item.id), AccountSync.isEmptyHere(section, data) { continue }
+            }
             guard writer.mayWrite(item.kind, assignees: item.assignees, existing: synced != nil, entity: item.entity) else { out.notAllowed += 1; continue }
             guard let value = try? makeDecoder().decode(JSONValue.self, from: item.json) else { continue }
             out.rows.append(SyncRow(businessID: state.businessID, kind: item.kind.rawValue, id: item.id, data: value,
@@ -711,6 +759,29 @@ public enum TeamSync {
             if kind.isDerived {
                 state.tombstones[key] = nil
                 state.fingerprints[key] = row.deleted ? nil : derivedFingerprint(kind, row)
+                result.applied += 1
+                continue
+            }
+            if kind.isAccountSection {
+                guard let section = AccountSection(id: row.id), section.kind == kind, !row.deleted else { result.skipped += 1; continue }
+                let synced = state.fingerprints[key]
+                let local = localFingerprint(data, kind: kind, id: row.id)
+                let mayPush = writer.mayWrite(kind)
+                // First meeting with something set here: join, the account's values first. A change made here and not
+                // sent yet: join, this phone's values first. Otherwise the account's section replaces this phone's.
+                let firstMeet = synced == nil && mayPush && !AccountSync.isEmptyHere(section, data)
+                let unsent = synced != nil && local != synced && mayPush
+                var asPulled = data
+                guard AccountSync.apply(section, row.data, to: &asPulled, mergeWithLocal: false, localWins: false) else { result.skipped += 1; continue }
+                let pulledPrint = localFingerprint(asPulled, kind: kind, id: row.id)
+                if firstMeet || unsent {
+                    AccountSync.apply(section, row.data, to: &data, mergeWithLocal: true, localWins: unsent)
+                } else {
+                    asPulled.teamSync = data.teamSync
+                    data = asPulled
+                }
+                state.fingerprints[key] = pulledPrint
+                state.tombstones[key] = nil
                 result.applied += 1
                 continue
             }
@@ -852,6 +923,18 @@ public enum TeamSync {
         case .timesheetWeek:
             guard let v = decode(TimesheetWeek.self, from: row.data), v.id == row.id else { return false }
             put(v, &data.timesheetWeeks)
+        case .contract:
+            guard let v = decode(SnowContract.self, from: row.data), v.id == row.id else { return false }
+            put(v, &data.contracts)
+        case .expense:
+            guard let v = decode(Expense.self, from: row.data), v.id == row.id else { return false }
+            put(v, &data.expenses)
+        case .visitWeather:
+            guard let v = decode(VerifiedWeather.self, from: row.data) else { return false }
+            data.visitLog.attachWeather(v, toVisit: row.id)     // already stamped here, or the visit is not here: left as is
+        case .setting, .moneySetting, .ownerData:
+            guard let section = AccountSection(id: row.id) else { return false }
+            return AccountSync.apply(section, row.data, to: &data, mergeWithLocal: false, localWins: false)
         }
         return true
     }
@@ -891,6 +974,9 @@ public enum TeamSync {
         case .subStatement: if data.subOwnStatement?.memberID == id { data.subOwnStatement = nil }
         case .subPayment: data.subPayments.removeAll { $0.id == id }
         case .timesheetWeek: data.timesheetWeeks.removeAll { $0.id == id }
+        case .contract: data.contracts.removeAll { $0.id == id }
+        case .expense: data.expenses.removeAll { $0.id == id }
+        case .visitWeather, .setting, .moneySetting, .ownerData: break       // proof and settings are never removed
         }
     }
 
@@ -920,6 +1006,7 @@ public enum TeamSync {
         report.pulled = rows.count
         report.apply = apply(rows, to: &data)
         data.teamSync?.lastSyncAt = now
+        if var s = data.teamSync { noteAccountPulled(&s, now: now); data.teamSync = s }
         return report
     }
 
@@ -956,7 +1043,8 @@ public enum TeamSync {
     /// True when the device holds business records worth keeping.
     public static func holdsBusinessRecords(_ data: AppData) -> Bool {
         !(data.customers.isEmpty && data.sites.isEmpty && data.invoices.isEmpty && data.jobs.isEmpty && data.quotes.isEmpty
-          && data.team.isEmpty && data.timeEntries.isEmpty && data.visitLog.entries.isEmpty)
+          && data.team.isEmpty && data.timeEntries.isEmpty && data.visitLog.entries.isEmpty && data.expenses.isEmpty
+          && data.contracts.isEmpty)
     }
 
     /// Why an employee may not link this device to `businessID`, or nil when they may. A device already linked to that

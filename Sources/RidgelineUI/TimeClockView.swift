@@ -113,6 +113,7 @@ struct TimeClockView: View {
                 if let problem {
                     Text(problem).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
                 }
+                CrewSyncStatusCard()    // AccountSyncViews.swift: did the punch reach the boss yet
                 MyTimesheetWeekCard()   // TimesheetApprovalViews.swift: submit my week (crew and subs, not the owner)
                 recentCard
             }

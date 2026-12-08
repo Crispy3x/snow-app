@@ -8,8 +8,8 @@ import RidgelineCore
 extension AppModel {
     /// Asks the server once in a while which migrations it has, until it reports the Pro foundation (0004).
     func refreshTeamServerLevel(_ cloud: TeamCloud) async {
-        guard let state = data.teamSync, state.serverLevel < TeamSync.proFoundationLevel else { return }
-        if let checked = state.serverLevelCheckedAt, Date().timeIntervalSince(checked) < 15 * 60 { return }
+        // Until it reports the newest level (account sync, 0008), not only 0004: a server updated later is noticed too.
+        guard let state = data.teamSync, TeamSync.needsServerLevelCheck(state, now: Date()) else { return }
         guard let level = try? await cloud.schemaLevel() else { return }
         let businessID = state.businessID
         mutateQuietly { d in
@@ -27,7 +27,7 @@ extension AppModel {
         defer { mediaUploadsRunning = false }
         mutateQuietly { d in
             d.uploadQueue.recoverInterrupted(now: Date())
-            MediaUploads.enqueueNew(&d, now: Date())
+            MediaUploads.enqueueNew(&d, now: Date()) { kind, name in self.hasLocalMediaFile(kind, name) }
         }
         var tried = 0
         while tried < 30, MediaUploads.isEnabled(data) {
@@ -49,10 +49,20 @@ extension AppModel {
     }
 
     private func localFileURL(_ item: MediaUploadItem) -> URL? {
-        switch item.kind {
-        case .photo: return photoStorage?.directory.appendingPathComponent(item.localFilename)
-        case .document: return documentStorage?.directory.appendingPathComponent(item.localFilename)
-        }
+        localMediaURL(item.kind, item.localFilename)
+    }
+
+    /// Where a photo, receipt or document lives on this phone. Only ever a file directly inside its folder.
+    func localMediaURL(_ kind: MediaUploadKind, _ filename: String) -> URL? {
+        let name = URL(fileURLWithPath: filename).lastPathComponent
+        guard !name.isEmpty, name != ".", name != ".." else { return nil }
+        let folder = kind.inPhotoFolder ? photoStorage?.directory : documentStorage?.directory
+        return folder?.appendingPathComponent(name)
+    }
+
+    func hasLocalMediaFile(_ kind: MediaUploadKind, _ filename: String) -> Bool {
+        guard let url = localMediaURL(kind, filename) else { return false }
+        return FileManager.default.fileExists(atPath: url.path)
     }
 
     private func uploadOne(_ item: MediaUploadItem, _ cloud: TeamCloud) async -> MediaUploadOutcome {
@@ -64,7 +74,7 @@ extension AppModel {
             guard FileManager.default.fileExists(atPath: url.path), let bytes = try? Data(contentsOf: url) else { return .failure(.missing) }
             if let problem = MediaUploadQueue.sizeProblem(bytes: bytes.count, kind: kind) { return .failure(.size(problem)) }
             let hash = SHA256.hash(Array(bytes)).map { String(format: "%02x", $0) }.joined()
-            return hash == expected ? .success(bytes) : .failure(.changed)
+            return expected.isEmpty || hash == expected ? .success(bytes) : .failure(.changed)   // receipts carry no hash
         }.value
         switch read {
         case .failure(let problem): return .rejected(problem.message)

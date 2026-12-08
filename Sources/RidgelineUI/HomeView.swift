@@ -46,6 +46,8 @@ struct HomeView: View {
         ScrollView {
             VStack(spacing: 16) {
                 HomeSummaryCard(openScreen: openScreen, openRoute: openSmartRoute)   // HomeSummary.swift
+                AccountPromptBanner()   // AccountSyncViews.swift: owner, no account yet
+                CrewSyncStatusCard()    // AccountSyncViews.swift: a crew phone, Synced / Waiting to sync / Offline
                 if model.data.activeStormRun != nil { StormModeSection(onHome: true, openRoute: openSmartRoute) }   // StormModeViews.swift
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {

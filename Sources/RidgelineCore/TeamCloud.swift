@@ -216,6 +216,19 @@ public actor TeamCloud: TeamSyncRemote, SavedRouteRemote {
         return try await signIn(email: Self.crewEmail(for: username), password: password)
     }
 
+    /// Signs in (or makes the account on first use) with Sign in with Apple: the identity token Apple gave the app, and the
+    /// raw nonce whose SHA-256 was put in Apple's request. Needs the Apple provider switched on in the Supabase project.
+    @discardableResult
+    public func signInWithApple(idToken: String, nonce: String) async throws -> TeamCloudSession {
+        let body = try JSONEncoder().encode(["provider": "apple", "id_token": idToken, "nonce": nonce])
+        let req = request("POST", "/auth/v1/token", query: [URLQueryItem(name: "grant_type", value: "id_token")], body: body, bearer: nil)
+        let (data, status) = try await transport(req)
+        guard status == 200 else { throw Self.authError(status: status, data: data, apple: true) }
+        let fresh = try parseSession(data, email: "")
+        setSession(fresh)
+        return fresh
+    }
+
     /// Makes the owner's cloud account. Email confirmation is off in the project, so a session comes back at once;
     /// if it does not, a normal sign-in is tried.
     @discardableResult
@@ -410,6 +423,55 @@ public actor TeamCloud: TeamSyncRemote, SavedRouteRemote {
         if status == 404 { return .rejected("Team storage is not set up yet.") }
         if status == 429 || status >= 500 { return .failed("Team storage is busy. It will try again.") }
         return .rejected("The upload was refused (code \(status)).")
+    }
+
+    /// Downloads one file from a private bucket (another phone uploaded it). Never throws: the outcome says what happened.
+    public func downloadObject(bucket: String, path: String) async -> MediaDownloadOutcome {
+        let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789-_./")
+        guard ["photos", "documents"].contains(bucket), !path.isEmpty, !path.contains(".."), path.allSatisfy({ allowed.contains($0) }) else {
+            return .notAllowed
+        }
+        do {
+            let (data, status) = try await authorized { token -> URLRequest in
+                var req = self.request("GET", "/storage/v1/object/authenticated/\(bucket)/\(path)", bearer: token)
+                req.setValue("*/*", forHTTPHeaderField: "Accept")
+                req.timeoutInterval = 120
+                return req
+            }
+            return Self.downloadOutcome(status: status, data: data)
+        } catch TeamCloudError.signedOut {
+            return .failed("Signed out of team sync.")
+        } catch {
+            return .failed("No connection. It will try again.")
+        }
+    }
+
+    static func downloadOutcome(status: Int, data: Data) -> MediaDownloadOutcome {
+        if status == 200 { return .downloaded(data) }
+        let said = [ErrorBody.read(data)?.error, ErrorBody.read(data)?.message].compactMap { $0?.lowercased() }.joined(separator: " ")
+        // Storage answers 400 or 404 "Object not found" both for a missing file and for one row security hides.
+        if status == 404 || said.contains("not found") { return .missing }
+        if status == 401 || status == 403 { return .notAllowed }
+        if status == 429 || status >= 500 { return .failed("Team storage is busy. It will try again.") }
+        return .failed("The download was refused (code \(status)).")
+    }
+
+    // MARK: last seen (migration 0008)
+
+    /// Tells the server this login's phone just synced (members.last_seen_at). Quietly does nothing before migration 0008.
+    public func noteSeen(businessID: UUID) async {
+        let body = Data(#"{"p_business":"\#(businessID.uuidString.lowercased())"}"#.utf8)
+        _ = try? await authorized { self.request("POST", "/rest/v1/rpc/note_seen", body: body, bearer: $0) }
+    }
+
+    /// When each person's own phone last synced (owner, manageTeam or viewTeam). Nil before migration 0008.
+    public func teamLastSeen(businessID: UUID) async throws -> [TeamLastSeen]? {
+        let body = Data(#"{"p_business":"\#(businessID.uuidString.lowercased())"}"#.utf8)
+        let (data, status) = try await authorized { self.request("POST", "/rest/v1/rpc/team_last_seen", body: body, bearer: $0) }
+        if status == 404 || Self.isMissingTable(status: status, data: data) { return nil }
+        guard (200..<300).contains(status) else { throw Self.dataError(status: status, data: data) }
+        guard let rows = try? JSONDecoder().decode([TeamLastSeen].self, from: data) else { throw TeamCloudError.unreadable }
+        return rows
     }
 
     // MARK: client tracker keys (table portal_keys)
@@ -633,11 +695,18 @@ public actor TeamCloud: TeamSyncRemote, SavedRouteRemote {
         return t
     }
 
-    static func authError(status: Int, data: Data, signingUp: Bool = false) -> TeamCloudError {
+    static func authError(status: Int, data: Data, signingUp: Bool = false, apple: Bool = false) -> TeamCloudError {
         let body = ErrorBody.read(data)
         let code = (body?.errorCode ?? body?.error ?? "").lowercased()
         let text = (body?.msg ?? body?.errorDescription ?? body?.message ?? "").lowercased()
         if status == 429 || code.contains("rate_limit") { return .rejected("Too many tries. Wait a minute and try again.") }
+        if apple {
+            if code == "provider_disabled" || text.contains("not enabled") || text.contains("unsupported provider") {
+                return .rejected("Sign in with Apple is not set up for accounts yet. Use your email and a password instead.")
+            }
+            if status >= 500 { return .rejected("Accounts are having trouble right now. Try again in a few minutes.") }
+            return .rejected("Apple's sign-in was not accepted. Try again, or use your email and a password.")
+        }
         if code == "user_already_exists" || code == "email_exists" || text.contains("already registered") { return .accountExists }
         if code == "weak_password" || text.contains("password should") { return .rejected("Pick a stronger password with at least 8 characters.") }
         if code == "email_not_confirmed" || text.contains("not confirmed") {

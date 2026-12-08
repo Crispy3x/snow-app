@@ -140,6 +140,13 @@ jobs:
           SUFFIX="-end"; shoot pricingSnow -uiAnchor 1; shoot pricingCalculator -uiAnchor 1; shoot pricingDetail -uiAnchor 1
           SUFFIX="-light"; shoot pricingGuide -uiLight YES; shoot pricingSnow -uiLight YES; shoot pricingCalculator -uiLight YES -uiAnchor 1
           SUFFIX=""
+          # Account sync: Settings with no account yet, the Home banner's sheet, Settings once synced, adding a member
+          # with and without an account, a crew phone offline with changes waiting and once synced, the owner's Team page.
+          shoot accountPrompt; shoot accountSheet; shoot accountSynced; shoot addMemberAccount; shoot addMemberNoAccount
+          shoot crewSync; shoot crewSynced; shoot teamSyncStatus
+          SUFFIX="-end"; shoot addMemberAccount -uiAnchor 1; shoot addMemberNoAccount -uiAnchor 1; shoot teamSyncStatus -uiAnchor 1; shoot accountSheet -uiAnchor 1
+          SUFFIX="-light"; shoot crewSync -uiLight YES; shoot accountPrompt -uiLight YES
+          SUFFIX=""
           SUFFIX="-optimize"; shoot routeList -uiOptimize YES
           SUFFIX="-mid"; shoot routeList -uiAnchor 0.35
           SUFFIX=""

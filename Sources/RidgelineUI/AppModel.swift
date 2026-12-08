@@ -103,6 +103,9 @@ public final class AppModel {
     @ObservationIgnored var pendingAuditReason: String?
     /// Photo and document uploads (AppModel+MediaUploads.swift): one runner at a time.
     @ObservationIgnored var mediaUploadsRunning = false
+    @ObservationIgnored var mediaDownloadsRunning = false
+    /// The field work last seen by a save (TeamSync.fieldPulse), for sending a clock in or a visit after 1 second.
+    @ObservationIgnored var lastFieldPulse: [Int]?
 
     public init(store: FileStore? = AppModel.defaultStore(), photoStorage: PhotoStorage? = AppModel.defaultPhotoStorage()) {
         self.store = store

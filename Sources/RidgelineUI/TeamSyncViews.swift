@@ -104,7 +104,7 @@ struct EmployeeTeamSyncCard: View {
         if model.teamSyncAvailable, let link = model.data.teamSync, !link.isOwner, !model.data.isOwnerSession {
             CardGroup(title: "Team sync", footer: model.teamSyncRuntime.signedIn ? nil : "Sign out and sign in again to keep syncing.") {
                 TimelineView(.periodic(from: .now, by: 30)) { _ in
-                    FactRow(label: "Status", value: model.teamSyncStatus)
+                    AccountStatusRow(status: model.accountSyncStatus)   // AccountSyncViews.swift
                 }
                 if let error = link.lastError {
                     Text(error).font(.footnote).foregroundStyle(.orange)
@@ -120,7 +120,7 @@ struct EmployeeTeamSyncCard: View {
 }
 
 /// A labelled password box in the same pill style as the other fields.
-private struct TeamSyncPasswordField: View {
+struct TeamSyncPasswordField: View {
     let label: String
     let placeholder: String
     @Binding var text: String

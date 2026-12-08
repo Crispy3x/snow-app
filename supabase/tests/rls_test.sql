@@ -1,5 +1,5 @@
 -- Row level security tests for the migrations (0001 team sync, 0002 tracker keys, 0003 saved routes, 0004 Pro foundation,
--- 0007 subcontractors and timesheet approval).
+-- 0007 subcontractors and timesheet approval, 0008 account sync).
 -- Run with tests/run.sh (loads tests/supabase_stub.sql and the migration into a scratch database first).
 -- Every check prints one line starting with PASS or FAIL; a summary is printed at the end.
 \set ON_ERROR_STOP 1
@@ -585,7 +585,7 @@ select t.fails('an unknown role is still refused',
   format($$insert into public.members (business_id, user_id, role) values (%L, %L, 'boss')$$, :'ba', :'loner'));
 
 select t.login(:'ownerA');
-select t.ok('ridgeline_schema_level() says 7', public.ridgeline_schema_level() = 7);
+select t.ok('ridgeline_schema_level() is at least 7', public.ridgeline_schema_level() >= 7);
 select t.succeeds('owner sends a route card to each sub, statements, a payment, the sub''s member row and a storm job', format($f$
   select t.push(%1$L, 'subRoute', %2$L, jsonb_build_object('name', 'Crew 1', 'siteIDs', jsonb_build_array(upper(%4$L)), 'stops',
          jsonb_build_array(jsonb_build_object('address', '1 Main', 'instructions', 'Gate 4411'))), false, array[%6$L]::uuid[]);
@@ -708,6 +708,133 @@ select t.ok('crew sees only their own weeks and no timesheet edit-log lines', (s
   and (select count(*) = 0 from public.records where kind = 'auditEntry' and data->>'entityKind' = 'timesheet'));
 reset role; select t.login(:'subA');
 select t.ok('a sub sees no one else''s timesheet weeks', (select count(*) = 0 from public.records where kind = 'timesheetWeek'));
+reset role;
+
+\echo '--- account sync (0008): contracts, expenses, settings, owner data, visit weather, receipts, last seen'
+\set acctA 'a0000000-0000-0000-0000-0000000000a1'
+\set setA  'a0000000-0000-0000-0000-0000000000a2'
+\set MA9 'c0000000-0000-0000-0000-0000000000a1'
+\set MAA 'c0000000-0000-0000-0000-0000000000a2'
+\set SBIZ 'a11ce000-0000-4000-8000-000000000001'
+\set SMON 'a11ce000-0000-4000-8000-000000000002'
+\set SOFF 'a11ce000-0000-4000-8000-000000000003'
+\set CT1 '5b000000-0000-0000-0000-000000000001'
+\set EX1 '5c000000-0000-0000-0000-000000000001'
+\set EX2 '5c000000-0000-0000-0000-000000000002'
+reset role;
+insert into auth.users (id, email) values (:'acctA', 'books@crew.ridgelineops.app'), (:'setA', 'settings@crew.ridgelineops.app');
+insert into public.members (business_id, user_id, member_id, role, permissions, username, disabled) values
+  (:'ba', :'acctA', :'MA9', 'office', '{manageSettings,viewRevenue}', 'books', false),
+  (:'ba', :'setA',  :'MAA', 'office', '{manageSettings}', 'settings', false);
+select t.login(:'ownerA');
+select t.ok('ridgeline_schema_level() says 8', public.ridgeline_schema_level() = 8);
+select t.succeeds('owner pushes a contract, an expense, the three kinds of settings and a visit''s weather', format($f$
+  select t.push(%1$L, 'contract', %2$L, '{"season":"2026-27","terms":{"perPush":{"rate":{"cents":5500}}}}', false, '{}', %3$L, %4$L);
+  select t.push(%1$L, 'expense', %5$L, '{"amount":{"cents":8000},"vendor":"Holiday","receiptPhoto":"R1.jpg"}');
+  select t.push(%1$L, 'setting', %6$L, '{"companyName":"Ridgeline A"}');
+  select t.push(%1$L, 'moneySetting', %7$L, '{"laborCostPerHour":{"cents":2800}}');
+  select t.push(%1$L, 'ownerData', %8$L, '{"portalLookupSalt":"s","portalLinks":[]}');
+  select t.push(%1$L, 'visitWeather', %9$L, '{"source":"NWS","notAvailableReason":"owner stamp"}', false, '{}', %3$L, %4$L);
+$f$, :'ba', :'CT1', :'S1', :'C1', :'EX1', :'SBIZ', :'SMON', :'SOFF', :'V1'));
+
+reset role; select t.login(:'crewA');
+select t.ok('crew reads the business settings', (select count(*) = 1 from public.records where kind = 'setting' and id = :'SBIZ'));
+select t.ok('crew never reads contracts, expenses, money settings or owner data',
+  (select count(*) = 0 from public.records where kind in ('contract', 'expense', 'moneySetting', 'ownerData')));
+select t.ok('crew does not read the weather of a visit at a property they have no job at', (select count(*) = 0 from public.records where kind = 'visitWeather'));
+select t.fails('crew cannot change the business settings', format($$select t.push(%L, 'setting', %L, '{"companyName":"Mine"}')$$, :'ba', :'SBIZ'));
+select t.fails('crew cannot write money settings', format($$select t.push(%L, 'moneySetting', %L, '{"laborCostPerHour":{"cents":1}}')$$, :'ba', :'SMON'));
+select t.fails('crew cannot write owner data', format($$select t.push(%L, 'ownerData', %L, '{}')$$, :'ba', :'SOFF'));
+select t.fails('crew cannot write an expense', format($$select t.push(%L, 'expense', gen_random_uuid(), '{"amount":{"cents":1}}')$$, :'ba'));
+select t.fails('crew cannot write a contract', format($$select t.push(%L, 'contract', gen_random_uuid(), '{}', false, '{}', %L)$$, :'ba', :'S1'));
+select t.succeeds('crew stamps the weather of their own visit', format($$select t.push(%L, 'visitWeather', %L, '{"source":"NWS","notAvailableReason":"crew stamp"}', false, '{}', %L, %L)$$, :'ba', :'V2', :'S1', :'C1'));
+select t.ok('...and reads the weather they wrote', (select count(*) = 1 from public.records where kind = 'visitWeather' and id = :'V2'));
+reset role;
+select seq as vw_seq from public.records where kind = 'visitWeather' and id = :'V1' \gset
+select t.login(:'crew2A');
+select t.ok('crew reads the weather of a visit at a property they have a job at', (select count(*) = 1 from public.records where kind = 'visitWeather' and id = :'V1'));
+select t.succeeds('crew re-sending a visit''s weather gives no error...', format($$select t.push(%L, 'visitWeather', %L, '{"notAvailableReason":"second copy"}', false, '{}', %L, %L)$$, :'ba', :'V1', :'S1', :'C1'));
+select t.ok('...but the first copy stays (append-only)', (select data->>'notAvailableReason' = 'owner stamp' and seq = :vw_seq from public.records where kind = 'visitWeather' and id = :'V1'));
+reset role; select t.login(:'crewA');
+select t.fails('a visit''s weather cannot be stored as deleted', format($$select t.push(%L, 'visitWeather', gen_random_uuid(), '{}', true, '{}', %L, %L)$$, :'ba', :'S1', :'C1'));
+
+reset role; select t.login(:'officeA');
+select t.ok('office with revenue access reads contracts, expenses and money settings, not owner data',
+  (select count(*) = 1 from public.records where kind = 'contract') and (select count(*) = 1 from public.records where kind = 'expense')
+  and (select count(*) = 1 from public.records where kind = 'moneySetting') and (select count(*) = 0 from public.records where kind = 'ownerData'));
+select t.succeeds('office with revenue access records an expense and edits a contract', format($f$
+  select t.push(%1$L, 'expense', %2$L, '{"amount":{"cents":4000}}');
+  select t.push(%1$L, 'contract', %3$L, '{"season":"2026-27","terms":{"perPush":{"rate":{"cents":6000}}}}', false, '{}', %4$L, %5$L);
+$f$, :'ba', :'EX2', :'CT1', :'S1', :'C1'));
+select t.fails('revenue access without manageSettings cannot change money settings', format($$select t.push(%L, 'moneySetting', %L, '{}')$$, :'ba', :'SMON'));
+
+reset role; select t.login(:'acctA');
+select t.succeeds('manageSettings with revenue access changes the business and money settings', format($f$
+  select t.push(%1$L, 'setting', %2$L, '{"companyName":"Ridgeline A LLC"}');
+  select t.push(%1$L, 'moneySetting', %3$L, '{"laborCostPerHour":{"cents":3000}}');
+$f$, :'ba', :'SBIZ', :'SMON'));
+select t.ok('...but still reads no owner data', (select count(*) = 0 from public.records where kind = 'ownerData'));
+select t.fails('...and cannot write it', format($$select t.push(%L, 'ownerData', %L, '{}')$$, :'ba', :'SOFF'));
+
+reset role; select t.login(:'setA');
+select t.succeeds('manageSettings alone changes the business settings', format($$select t.push(%L, 'setting', %L, '{"companyName":"A"}')$$, :'ba', :'SBIZ'));
+select t.fails('manageSettings alone cannot change money settings', format($$select t.push(%L, 'moneySetting', %L, '{}')$$, :'ba', :'SMON'));
+select t.ok('manageSettings alone reads no money settings', (select count(*) = 0 from public.records where kind = 'moneySetting'));
+
+reset role; select t.login(:'subA');
+select t.ok('a sub reads none of the new kinds',
+  (select count(*) = 0 from public.records where kind in ('contract', 'expense', 'setting', 'moneySetting', 'ownerData', 'visitWeather')));
+select t.fails('a sub cannot stamp a visit''s weather', format($$select t.push(%L, 'visitWeather', gen_random_uuid(), '{}', false, '{}', %L)$$, :'ba', :'S1'));
+
+reset role; select t.login(:'ownerB');
+select t.ok('another business reads none of them', (select count(*) = 0 from public.records where business_id = :'ba'));
+select t.fails('another business cannot write A''s settings', format($$select t.push(%L, 'setting', %L, '{}')$$, :'ba', :'SBIZ'));
+
+reset role; select t.login(:'ownerA');
+select t.ok('the owner sees every new row', (select count(*) = 8 from public.records where id <> :'ST1' and
+  kind in ('contract', 'expense', 'setting', 'moneySetting', 'ownerData', 'visitWeather')));
+
+\echo '--- account sync (0008): receipts in storage'
+select t.succeeds('owner uploads a receipt under the expense', format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, :'ba' || '/' || :'EX1' || '/receipt/r1.jpg'));
+select t.fails('a receipt path without an expense folder is refused', format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, :'ba' || '/receipt/r9.jpg'));
+reset role; select t.login(:'officeA');
+select t.succeeds('office with revenue access uploads a receipt', format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, :'ba' || '/' || :'EX2' || '/receipt/r2.jpg'));
+select t.ok('office with revenue access reads both receipts', (select count(*) = 2 from storage.objects where bucket_id = 'documents' and name like '%/receipt/%'));
+reset role; select t.login(:'crewA');
+select t.ok('crew reads no receipts', (select count(*) = 0 from storage.objects where name like '%/receipt/%'));
+select t.fails('crew cannot upload a receipt', format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, :'ba' || '/' || :'EX1' || '/receipt/r3.jpg'));
+reset role; select t.login(:'subA');
+select t.ok('a sub reads no receipts', (select count(*) = 0 from storage.objects where name like '%/receipt/%'));
+select t.fails('a sub cannot upload a receipt (its row lists viewRevenue, which a sub never has)', format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, :'ba' || '/' || :'EX1' || '/receipt/r4.jpg'));
+reset role; select t.login(:'setA');
+select t.ok('manageSettings alone reads no receipts', (select count(*) = 0 from storage.objects where name like '%/receipt/%'));
+
+\echo '--- account sync (0008): when each phone last synced'
+reset role; select t.login(:'crewA');
+select t.succeeds('crew''s phone notes that it synced', format($$select public.note_seen(%L)$$, :'ba'));
+select t.ok('crew cannot list when the team last synced', (select count(*) = 0 from public.team_last_seen(:'ba')));
+reset role;
+select t.ok('note_seen set only the caller''s own row', (select count(*) = 1 from public.members where business_id = :'ba' and last_seen_at is not null)
+  and (select last_seen_at is not null from public.members where user_id = :'crewA'));
+select t.login(:'disA');
+select public.note_seen(:'ba');
+reset role;
+select t.ok('a switched-off login does not show as seen', (select last_seen_at is null from public.members where user_id = :'disA'));
+select t.login(:'ownerA');
+select t.ok('the owner sees when each person last synced', (select count(*) >= 5 from public.team_last_seen(:'ba'))
+  and (select last_seen_at is not null from public.team_last_seen(:'ba') where member_id = :'M1')
+  and (select count(*) = 0 from public.team_last_seen(:'ba') where member_id is null));
+reset role; select t.login(:'mgrA');
+select t.ok('a manager (manageTeam) sees it too', (select count(*) >= 5 from public.team_last_seen(:'ba')));
+reset role; select t.login(:'subA');
+select t.ok('a sub does not', (select count(*) = 0 from public.team_last_seen(:'ba')));
+reset role; select t.login(:'ownerB');
+select t.ok('another business does not', (select count(*) = 0 from public.team_last_seen(:'ba')));
+select public.note_seen(:'ba');
+reset role;
+select t.ok('note_seen for a business you are not in changes nothing', (select count(*) = 1 from public.members where business_id = :'ba' and last_seen_at is not null));
+reset role; select t.login(:'loner');
+select t.fails('anon-like callers cannot call note_seen without a login', $$set role anon; select public.note_seen(gen_random_uuid())$$);
 reset role;
 
 \echo '--- removing a user'
