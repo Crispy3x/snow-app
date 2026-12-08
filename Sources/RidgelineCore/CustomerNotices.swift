@@ -200,6 +200,12 @@ public struct PortalHistoryUpload: Codable, Equatable, Sendable {
     /// Nil from a crew phone: only the owner's phone decides.
     public let sharePhotos: Bool?
     public let visits: [PortalHistoryVisit]
+
+    public init(timeZone: String, sharePhotos: Bool?, visits: [PortalHistoryVisit]) {
+        self.timeZone = timeZone
+        self.sharePhotos = sharePhotos
+        self.visits = visits
+    }
 }
 
 /// A photo the server asked for, with what the upload needs.

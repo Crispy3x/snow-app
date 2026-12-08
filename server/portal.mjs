@@ -404,10 +404,10 @@ button{font:inherit;font-weight:700;padding:.85rem 1.3rem;border:0;border-radius
 input[type=radio]{width:auto;margin:0 .5rem 0 0}
 .doc p,.doc li{line-height:1.5}.doc ul{padding-left:1.2rem;margin:.2rem 0}.doc li{margin:.45rem 0}.doc h2{margin-top:1.3rem}.doc h2:first-of-type{margin-top:.4rem}.nav{text-align:center}.nav a{margin:0 .5rem}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.chips a{padding:.55rem 1rem;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--text);font-weight:600;text-decoration:none;font-size:.95rem}
-h3{font-size:1rem;margin:0;font-weight:700}.visit{border-top:1px solid var(--line);padding:.9rem 0}.visit:first-of-type{border-top:0;padding-top:.2rem}.vhead{display:flex;justify-content:space-between;align-items:center;gap:.6rem}
+h3{font-size:1rem;margin:0;font-weight:700}.visit{border-top:1px solid var(--line);padding:.9rem 0}.visit:first-of-type{border-top:0;padding-top:.2rem}.vhead{display:flex;justify-content:space-between;align-items:center;gap:.6rem}.vhead .pill{white-space:nowrap}
 .facts{display:grid;grid-template-columns:auto 1fr;gap:.25rem .8rem;margin:.6rem 0 0;font-size:.95rem}.facts dt{color:var(--muted)}.facts dd{margin:0}
 .photos{list-style:none;padding:0;margin:.7rem 0 0;display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.photos li{margin:0}.photos img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:12px;background:var(--pill)}.photos .small{display:block;margin-top:.2rem}
-.acts{margin-top:.35rem}.acts a{margin:.25rem 0 0 .4rem}.pdf{display:inline-block;padding:.5rem .9rem;border-radius:999px;background:var(--pill);color:var(--text);font-weight:700;text-decoration:none}
+.acts{margin-top:.4rem;display:flex;flex-direction:column;align-items:flex-end;gap:6px}.acts a{margin:0;white-space:nowrap}.pdf{display:inline-block;padding:.5rem .9rem;border-radius:999px;background:var(--pill);color:var(--text);font-weight:700;text-decoration:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .reqs{list-style:none;padding:0;margin:0}.reqs>li{border-top:1px solid var(--line);padding:.7rem 0}.reqs>li:first-child{border-top:0;padding-top:0}
 .timeline{list-style:none;padding:0;margin:.4rem 0 0}.timeline li{position:relative;padding:0 0 .45rem 1.2rem;font-size:.95rem}.timeline .dot{position:absolute;left:0;top:.4rem;width:.55rem;height:.55rem;border-radius:50%;background:var(--muted)}
@@ -528,7 +528,7 @@ h3{font-size:1rem;margin:0;font-weight:700}.visit{border-top:1px solid var(--lin
     const extra = history.sections(token, s);
     const requests = requestsCard(token, s);
     // Jump links to the parts of a long page, only for the parts that are there.
-    const chips = [[extra.history, 'history', 'History'], [extra.invoices, 'invoices', 'Invoices'], [extra.quotes, 'quotes', 'Quotes'], [requests, 'requests', 'Requests']].filter(([h]) => h);
+    const chips = [[extra.invoices, 'invoices', 'Invoices'], [extra.quotes, 'quotes', 'Quotes'], [extra.history, 'history', 'History'], [requests, 'requests', 'Requests']].filter(([h]) => h);
     if (chips.length >= 2) html += `<nav class="chips" aria-label="On this page">${chips.map(([, id, label]) => `<a href="#${id}">${label}</a>`).join('')}</nav>`;
     if (view.site && assets.has('leaflet.js')) {
       html += '<div class="card"><h2>Where is the truck?</h2><div id="map" role="img" aria-label="Map showing your property and the truck"></div><p class="small" id="mapnote"></p></div>';

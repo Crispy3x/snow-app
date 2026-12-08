@@ -460,7 +460,7 @@ export function createHistory({ config, getState, save, now, log, sendJson, send
     const body = ok ? files.get(f.owner, f.name) : null;
     if (!body) return sendJson(res, 404, { error: 'Not found' });
     res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': body.length, 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff',
-      'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex', 'cross-origin-resource-policy': 'same-site' });
+      'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex', 'cross-origin-resource-policy': 'cross-origin' });   // report emails show it from the mail app
     res.end(req.method === 'HEAD' ? undefined : body);
   }
 
