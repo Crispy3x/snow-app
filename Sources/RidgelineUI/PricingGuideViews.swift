@@ -233,7 +233,7 @@ struct PricingGuideView: View {
 
     var body: some View {
         Group {
-            AppPage(title: use == nil ? "Pricing guide" : nil, icon: use == nil ? "graduationcap.fill" : nil, clearTabBar: false) {
+            AppPage(title: use == nil ? "Pricing guide" : nil, icon: use == nil ? "graduationcap.fill" : nil, clearTabBar: use == nil) {
                 if use == nil {
                     Text("What snow and lawn work sells for in your area, and how to set prices that cover your costs.")
                         .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
@@ -332,6 +332,7 @@ struct PGAreaCard: View {
 
 struct PGSectionView: View {
     let section: PGSection
+    @Environment(\.pricingGuideUse) private var use
     private var store: PricingGuideStore { .shared }
 
     var body: some View {
@@ -339,7 +340,7 @@ struct PGSectionView: View {
         let groups = guide.groups(in: section)
         Group {
             AppPage(title: section == .snow ? "Snow and ice" : "Lawn care", icon: section == .snow ? "snowflake" : "leaf.fill",
-                    trailing: store.region?.code ?? "US", clearTabBar: false) {
+                    trailing: store.region?.code ?? "US", clearTabBar: use == nil) {
                 Text(store.region.map { "Market ranges for \($0.name) (\(PGRegional.label($0.multiplier))). Tap a price for its sources and notes." }
                      ?? "US market ranges. Tap a price for its sources and notes.")
                     .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
@@ -379,7 +380,7 @@ struct PGItemDetailView: View {
         if let item = store.guide.item(itemID) {
             let range = store.range(item)
             Group {
-                AppPage(clearTabBar: false) {
+                AppPage(clearTabBar: use == nil) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.name).font(.title.bold()).accessibilityAddTraits(.isHeader)
                         Text("\(item.group) · \(item.unit.title)").font(.callout).foregroundStyle(.secondary)
@@ -401,7 +402,7 @@ struct PGItemDetailView: View {
                     if let use {
                         CardGroup(title: "Use a price", footer: "Fills the price you were editing. You can still change it.") {
                             PillChoice(options: [(Point.low, "Low", nil), (Point.typical, "Typical", nil), (Point.high, "High", nil)], selection: $point)
-                            PrimaryActionButton(title: "Use \(cents(range).usd)", icon: "checkmark") { use.apply(Money(cents: cents(range)), item) }
+                            PrimaryActionButton(title: "Use \(Money(cents: cents(range)).usd)", icon: "checkmark") { use.apply(Money(cents: cents(range)), item) }
                         }
                     }
                     NavigationLink { PGCalculatorView(itemID: item.id).circleBack().pageBackground() } label: {
@@ -426,11 +427,12 @@ struct PGItemDetailView: View {
 // MARK: - How to price
 
 struct PGLessonsView: View {
+    @Environment(\.pricingGuideUse) private var use
     private var store: PricingGuideStore { .shared }
 
     var body: some View {
         Group {
-            AppPage(title: "How to price", icon: "book.fill", clearTabBar: false) {
+            AppPage(title: "How to price", icon: "book.fill", clearTabBar: use == nil) {
                 CardGroup(footer: "Last reviewed \(store.guide.lastReviewedText). General guidance, not legal or tax advice.") {
                     ForEach(Array(store.guide.lessons.enumerated()), id: \.element.id) { index, lesson in
                         if index > 0 { RowDivider() }
@@ -461,12 +463,13 @@ struct PGLessonsView: View {
 
 struct PGLessonView: View {
     let lessonID: String
+    @Environment(\.pricingGuideUse) private var use
     private var store: PricingGuideStore { .shared }
 
     var body: some View {
         if let lesson = store.guide.lesson(lessonID) {
             Group {
-                AppPage(clearTabBar: false) {
+                AppPage(clearTabBar: use == nil) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(lesson.title).font(.title.bold()).accessibilityAddTraits(.isHeader)
                         Text(lesson.summary).font(.callout).foregroundStyle(.secondary)
@@ -517,7 +520,7 @@ struct PGCalculatorView: View {
                              materials: dollars(materials), overheadPercent: overhead)
         let quote = PGCalculator.quote(item: item, region: store.region, cost: cost, marginPercent: margin)
         Group {
-            AppPage(title: "Price a job", icon: "function", clearTabBar: false) {
+            AppPage(title: "Price a job", icon: "function", clearTabBar: use == nil) {
                 CardGroup(title: "The job") {
                     PillMenu(label: "Service", options: store.guide.items.map { ($0.id, "\($0.name), \($0.unit.title)") }, selection: $selected)
                     PillMenu(label: "Area", options: [("", "Automatic"), ("US", "US average")] + store.guide.regions.map { ($0.code, $0.name) },
