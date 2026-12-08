@@ -37,7 +37,7 @@ struct OpsStormReportsView: View {
         let revenue = reports.reduce(Money.zero) { $0 + $1.revenue }
         let costs = reports.reduce(Money.zero) { $0 + $1.costs }
         let margin = revenue - costs
-        return CardGroup(title: "Winter \(season)") {
+        return CardGroup(title: "Season totals") {
             HStack(alignment: .top) {
                 OpsBigNumber(label: "Revenue", value: revenue.formatted)
                 Spacer()
@@ -101,7 +101,7 @@ struct OpsStormCard: View {
                 RowDivider()
                 FactRow(label: "Revenue", value: r.revenue.formatted)
                 if r.collected.cents > 0 || r.revenue.cents > 0 { FactRow(label: "Collected", value: r.collected.formatted) }
-                FactRow(label: "Crew (\(hrs(r.crewHours)))", value: r.crewCost.formatted)
+                if r.crewHours > 0 || r.crewCost.cents > 0 { FactRow(label: "Crew (\(hrs(r.crewHours)))", value: r.crewCost.formatted) }
                 if r.materialCost.cents > 0 { FactRow(label: "Materials", value: r.materialCost.formatted) }
                 if r.subCost.cents > 0 { FactRow(label: "Subcontractors", value: r.subCost.formatted) }
                 RowDivider()
