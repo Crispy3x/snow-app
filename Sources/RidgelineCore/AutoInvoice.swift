@@ -75,7 +75,7 @@ extension AppData {
         guard mode == .send else {
             return AutoInvoiceOutcome(invoice: invoice, message: nil, note: "Draft invoice \(number) created for \(invoice.total.formatted).")
         }
-        let optedOut = customer.optedOutAt != nil
+        let optedOut = customer.emailStopped
         guard !optedOut, customer.emailConsent, ContactValidation.isValidEmail(customer.email) else {
             return AutoInvoiceOutcome(invoice: invoice, message: nil, note: "Draft invoice \(number) created. It was not emailed because this client has not agreed to messages or has no valid email.")
         }

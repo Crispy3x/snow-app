@@ -26,6 +26,13 @@ public struct Customer: Identifiable, Equatable, Codable, Sendable {
     /// The owner switched this client's automatic emails off (On my way, service reports, payment reminders; see
     /// CustomerNotices.swift). Their page and the emails sent by hand are not affected.
     public var autoEmailsOff: Bool = false
+    /// The client used the unsubscribe link in an email (a blast, On my way, a service report or a payment reminder). Stops
+    /// every email from the business, and nothing else: their client page and texts they agreed to are not affected (an
+    /// email unsubscribe only has to stop emails). Cleared when they resubscribe from the same link, or a fresh recorded yes.
+    public var emailsStoppedAt: Date? = nil
+
+    /// True when no email may go to this client: they asked to stop everything, or unsubscribed from emails.
+    public var emailStopped: Bool { optedOutAt != nil || emailsStoppedAt != nil }
 
     public init(id: UUID = UUID(), name: String, phone: String = "", email: String = "", notes: String = "",
                 emailConsent: Bool = false, smsConsent: Bool = false, consentRecordedAt: Date? = nil,
@@ -45,7 +52,7 @@ public struct Customer: Identifiable, Equatable, Codable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, phone, email, notes, emailConsent, smsConsent, consentRecordedAt, consentSource, optedOutAt, isLead, reviewAskedAt, portalLastName, taxExempt
-        case autoEmailsOff
+        case autoEmailsOff, emailsStoppedAt
     }
 
     // Older saved files have no consent fields, so they fall back to "no consent".
@@ -66,9 +73,11 @@ public struct Customer: Identifiable, Equatable, Codable, Sendable {
         portalLastName = try c.decodeIfPresent(String.self, forKey: .portalLastName) ?? ""
         taxExempt = try c.decodeIfPresent(Bool.self, forKey: .taxExempt) ?? false
         autoEmailsOff = try c.decodeIfPresent(Bool.self, forKey: .autoEmailsOff) ?? false
+        emailsStoppedAt = try c.decodeIfPresent(Date.self, forKey: .emailsStoppedAt)
     }
 
-    // Written like the synthesized encoder, except that `autoEmailsOff` is left out while it is false, so every client saved
+    // Written like the synthesized encoder, except that `autoEmailsOff` is left out while it is false (and `emailsStoppedAt`
+    // while it is nil), so every client saved
     // before it existed keeps the same JSON (and the same team sync fingerprint).
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -87,6 +96,7 @@ public struct Customer: Identifiable, Equatable, Codable, Sendable {
         try c.encode(portalLastName, forKey: .portalLastName)
         try c.encode(taxExempt, forKey: .taxExempt)
         if autoEmailsOff { try c.encode(true, forKey: .autoEmailsOff) }
+        try c.encodeIfPresent(emailsStoppedAt, forKey: .emailsStoppedAt)
     }
 }
 

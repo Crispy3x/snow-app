@@ -89,6 +89,50 @@ final class CustomerNoticesTests: XCTestCase {
         XCTAssertTrue(after.pages.allSatisfy { $0.email == nil })
     }
 
+    func testAnEmailUnsubscribeStopsEmailsButKeepsThePageAndCanBeUndone() throws {
+        var (d, people, sites) = world()
+        d.customerNotices.serviceReport = true
+        _ = d.ensureNoticeTokens(now: t0)
+        let token = try XCTUnwrap(d.clientBlasts.tokens.first { $0.customerID == people[0].id }?.token)
+        XCTAssertEqual(d.applyBlastOptOuts([(token, t0)]), 1)
+        let pat = d.customers[0]
+        XCTAssertNil(pat.optedOutAt)
+        XCTAssertTrue(pat.emailStopped)
+        XCTAssertFalse(CustomerNotices.canEmail(pat))
+        XCTAssertEqual(CustomerNotices.blocker(pat, settings: d.customerNotices), "This client unsubscribed from emails. Their page stays open.")
+        let data = CustomerNotices.clientData(data: d, now: t0, timeZone: utc)
+        XCTAssertEqual(data.pages.count, 4)                                             // Pat's page is still there
+        XCTAssertTrue(data.pages.allSatisfy { $0.email == nil })                        // and the server forgets the address
+        let snap = PortalSnapshotBuilder.build(data: d, storm: nil, now: t0, timeZone: utc)
+        let patPage = try XCTUnwrap(d.portalLinks.first { $0.siteID == sites[0].id }?.token)
+        XCTAssertTrue(snap.sites.contains { $0.token == patPage })
+        let json = try JSONEncoder().encode(pat)
+        XCTAssertEqual(try JSONDecoder().decode(Customer.self, from: json).emailsStoppedAt, t0)
+        // A resubscribe older than the unsubscribe is ignored; a newer one starts emails again.
+        XCTAssertEqual(d.applyEmailResubscribes([(token, t0.addingTimeInterval(-60))]), 0)
+        XCTAssertEqual(d.applyEmailResubscribes([(token, t0.addingTimeInterval(60))]), 1)
+        XCTAssertNil(d.customers[0].emailsStoppedAt)
+        XCTAssertTrue(CustomerNotices.canEmail(d.customers[0]))
+    }
+
+    func testClientsStoppedByAnEarlierEmailUnsubscribeGetTheirPageBack() throws {
+        var (d, people, _) = world()
+        d.customerNotices.serviceReport = true
+        _ = d.ensureNoticeTokens(now: t0)
+        let token = try XCTUnwrap(d.clientBlasts.tokens.first?.token)
+        // Before this change the link set optedOutAt to the time it was used (the saved file keeps whole seconds).
+        let usedAt = t0.addingTimeInterval(0.4)
+        d.customers[0].optedOutAt = t0
+        XCTAssertEqual(d.applyBlastOptOuts([(token, usedAt)]), 1)
+        XCTAssertNil(d.customers[0].optedOutAt)
+        XCTAssertEqual(d.customers[0].emailsStoppedAt, usedAt)
+        // A client who asked to stop by another way (a different time) keeps optedOutAt and has no page.
+        d.ensureBlastTokens(for: [people[4].id], now: t0)
+        let samToken = try XCTUnwrap(d.clientBlasts.tokens.first { $0.customerID == people[4].id }?.token)
+        XCTAssertEqual(d.applyBlastOptOuts([(samToken, t0.addingTimeInterval(3_600))]), 0)
+        XCTAssertNotNil(d.customers[4].optedOutAt)
+    }
+
     func testBillsCarryTheDueDayAutopayAndTheLastManualReminder() throws {
         var (d, people, sites) = world()
         var due = Invoice(number: "INV-0007", customerID: people[0].id, siteID: sites[0].id, issueDate: t0, dueDate: t0 + 10 * 86_400,

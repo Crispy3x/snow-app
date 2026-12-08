@@ -290,7 +290,7 @@ public enum CustomerNotices {
 
     /// May this client get automatic emails at all.
     public static func canEmail(_ c: Customer) -> Bool {
-        !c.isLead && c.optedOutAt == nil && c.emailConsent && !c.autoEmailsOff && ContactValidation.isValidEmail(c.email)
+        !c.isLead && !c.emailStopped && c.emailConsent && !c.autoEmailsOff && ContactValidation.isValidEmail(c.email)
     }
 
     /// Why a client gets no automatic emails, for their page. Nil when they do (or nothing is turned on).
@@ -298,6 +298,7 @@ public enum CustomerNotices {
         guard settings.anyEmailOn else { return nil }
         if c.isLead { return "Leads get no automatic emails." }
         if c.optedOutAt != nil { return "This client asked to stop emails." }
+        if c.emailsStoppedAt != nil { return "This client unsubscribed from emails. Their page stays open." }
         if c.autoEmailsOff { return "Switched off for this client." }
         if !ContactValidation.isValidEmail(c.email) { return "Add an email address to send these." }
         if !c.emailConsent { return "Record the client's email consent to send these." }

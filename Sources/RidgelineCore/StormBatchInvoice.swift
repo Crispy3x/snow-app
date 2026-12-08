@@ -85,7 +85,7 @@ extension AppData {
         for siteID in order {
             guard let site = sites.first(where: { $0.id == siteID }) else { continue }
             let customer = customers.first { $0.id == site.customerID }
-            let canEmail = customer.map { $0.optedOutAt == nil && $0.emailConsent && ContactValidation.isValidEmail($0.email) } ?? false
+            let canEmail = customer.map { !$0.emailStopped && $0.emailConsent && ContactValidation.isValidEmail($0.email) } ?? false
             let records = visitLog.records(forSite: siteID).filter { $0.stormID == stormName }
             let name = customer?.name ?? "Client"
             guard records.contains(where: { $0.status == .completed }) else {

@@ -130,7 +130,7 @@ public enum ClientDirectory {
                              contractLabel: contract?.terms.shortLabel, serviceKind: kind,
                              balance: balance[c.id] ?? .zero, isOverdue: overdue.contains(c.id), lastService: last[c.id],
                              optedOut: c.optedOutAt != nil, emailConsent: c.emailConsent, smsConsent: c.smsConsent,
-                             canEmail: c.optedOutAt == nil && c.emailConsent && ContactValidation.isValidEmail(c.email))
+                             canEmail: !c.emailStopped && c.emailConsent && ContactValidation.isValidEmail(c.email))
         }
     }
 

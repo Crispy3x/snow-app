@@ -6,7 +6,8 @@
 // email blasts, blast.mjs) and first name, but only for clients who agreed to email, did not ask to stop and were not
 // switched off one by one (PUT /v1/portal/client-data, history.mjs). Each business turns each kind on or off. The address is
 // kept encrypted (AES-256-GCM, key from NOTICE_KEY, or from API_TOKENS when that is not set) and is replaced or removed with
-// every update from the app; it is deleted with the page or the business. Every email has a one-click unsubscribe link.
+// every update from the app; it is deleted with the page or the business. Every email has a one-click unsubscribe link,
+// which stops emails only (the client page stays open) and can be undone from the page it leads to (blast.mjs).
 //
 // When:
 //   On my way    a crew phone's live arrival times say a property is the next stop (PUT /v1/portal/eta, stopsAhead 0, at most
@@ -161,6 +162,17 @@ export function createNotices({ config, getState, save, now, fetchImpl, log, ema
     const n = st();
     for (const b of Object.values(n.biz)) for (const t of tokens) delete (b.contacts || {})[t];
     for (const [id, r] of Object.entries(n.reports)) if (tokens.has(r.token)) delete n.reports[id];
+  }
+
+  /** The client page (/c/<token>) whose contact uses this unsubscribe token, for the unsubscribe page; null if none. */
+  function pageForUnsub(unsub, owner) {
+    const b = st().biz[owner];
+    if (!b || !b.contacts) return null;
+    for (const [token, c] of Object.entries(b.contacts)) {
+      const snap = snapshots()[token];
+      if (c.u === unsub && snap && (snap.owner || '') === owner) return `/c/${token}`;
+    }
+    return null;
   }
 
   /** From PUT /v1/portal/client-data: the business's switches and its contacts (full replace). Returns how many were kept. */
@@ -503,7 +515,7 @@ export function createNotices({ config, getState, save, now, fetchImpl, log, ema
   }
 
   return {
-    purge, removeBusiness, removePages, setBusiness, visitStored, onMyWay, tick, start, emailReady, KINDS,
+    purge, removeBusiness, removePages, setBusiness, visitStored, onMyWay, tick, start, emailReady, pageForUnsub, KINDS,
     stop() { if (timer) clearInterval(timer); timer = null; },
     async handleApi(req, res, path, url, auth) {
       if (path === '/v1/portal/notices/on-my-way' && req.method === 'POST') { await postOnMyWay(req, res, auth); return true; }

@@ -3,9 +3,12 @@
 // POST /v1/send/blast (business key): one email per client, never CC or BCC, each with its own unsubscribe link and the
 // List-Unsubscribe / List-Unsubscribe-Post headers (RFC 8058). Counts against the business's daily email share and the
 // server's daily limit; when only part fits, the first ones go and the rest come back as daily_limit.
-// GET|POST /u/<token>: the client's unsubscribe link. GET shows one button (so a mail scanner that opens links cannot
-// unsubscribe anyone), POST records it; a mail app's one-click POST (List-Unsubscribe=One-Click) records it at once.
-// GET /v1/portal/unsubscribes (business key): the tokens this business's clients used, so the app marks them as stopped.
+// GET|POST /u/<token>: the client's unsubscribe link, in blasts and in the automatic notices (notices.mjs). GET shows one
+// button (so a mail scanner that opens links cannot unsubscribe anyone), POST records it; a mail app's one-click POST
+// (List-Unsubscribe=One-Click) records it at once. It stops emails only: the client's page (/c/), where they pay and see
+// their history, stays open. The page after it offers a Resubscribe button (POST action=resubscribe), which undoes it.
+// GET /v1/portal/unsubscribes (business key): the tokens this business's clients used (unsubscribes), and those used and
+// then undone (resubscribes), so the app stops or restarts emails to them.
 //
 // Like the rest of the server this stores no email addresses: they pass through to the email provider and are gone. Only
 // the random token from each link is kept, with the business it belongs to, its name for the page, and when it was used.
@@ -19,7 +22,7 @@ export const UNSUB_TTL_DAYS = 400;              // a token unused for this long 
 export const MAX_TOKENS_PER_BUSINESS = 20_000;
 const MAX_PER_REQUEST = 100;
 
-export function createBlast({ config, getState, save, now, fetchImpl, log, emailDaily, sendJson, sendHtml, page, jsonBody, readBody, ipAllowed }) {
+export function createBlast({ config, getState, save, now, fetchImpl, log, emailDaily, sendJson, sendHtml, page, jsonBody, readBody, ipAllowed, pageFor = () => null }) {
   const unsubs = () => {
     const s = getState();
     if (!s.unsubs || typeof s.unsubs !== 'object' || Array.isArray(s.unsubs)) s.unsubs = {};
@@ -37,7 +40,7 @@ export function createBlast({ config, getState, save, now, fetchImpl, log, email
   function purge(t, companies) {
     const all = unsubs();
     for (const [token, u] of Object.entries(all)) {
-      const last = Math.max(u.at || 0, u.out || 0);
+      const last = Math.max(u.at || 0, u.out || 0, u.back || 0);
       if (t - last > UNSUB_TTL_DAYS * DAY || (u.owner && !companies[u.owner])) delete all[token];
     }
   }
@@ -96,7 +99,7 @@ export function createBlast({ config, getState, save, now, fetchImpl, log, email
         const r = await fetchImpl(config.emailUrl, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${config.resendKey}` }, body: JSON.stringify(payload) });
         if (r.ok) {
           sent++; results.push({ index: i, ok: true });
-          all[token] = { owner, at: t, c: company, ...(known && known.out ? { out: known.out } : {}) };
+          all[token] = { owner, at: t, c: company, ...(known && known.back ? { back: known.back } : {}) };
           changed = true;
         } else results.push({ index: i, ok: false, error: 'provider_rejected' });
       } catch { results.push({ index: i, ok: false, error: 'provider_unreachable' }); }
@@ -111,33 +114,57 @@ export function createBlast({ config, getState, save, now, fetchImpl, log, email
 
   function getUnsubscribes(res, auth) {
     const owner = scopeOf(auth);
-    const out = Object.entries(unsubs()).filter(([, u]) => u.owner === owner && u.out)
-      .map(([token, u]) => ({ token, at: new Date(u.out).toISOString() })).sort((a, b) => a.at.localeCompare(b.at));
-    sendJson(res, 200, { unsubscribes: out });
+    const mine = Object.entries(unsubs()).filter(([, u]) => u.owner === owner);
+    const list = (key) => mine.filter(([, u]) => u[key]).map(([token, u]) => ({ token, at: new Date(u[key]).toISOString() }))
+      .sort((a, b) => a.at.localeCompare(b.at));
+    sendJson(res, 200, { unsubscribes: list('out'), resubscribes: list('back') });
   }
 
   const gone = '<div class="card"><h1>This link is not available</h1><p>It may be old or mistyped. To stop emails, reply to one and ask the sender.</p></div>';
 
-  /** /u/<token>: the unsubscribe page and its button. */
+  /** The client's page stays open whatever they do here; a link to it when this token belongs to one. */
+  function pageLine(token, u) {
+    const p = pageFor(token, u.owner || '');
+    return p ? `<p><a class="btn alt" href="${escapeHtml(p)}">Open my page</a></p><p class="small">Your page with invoices, payments and service history stays open.</p>`
+      : '<p class="small">Your client page, with invoices and service history, stays open.</p>';
+  }
+
+  function stoppedPage(token, u) {
+    const name = escapeHtml(u.c || 'This business');
+    return page('Unsubscribed', `<div class="card"><h1>You won't get these emails anymore</h1><p>${name} will not email you again. Changed your mind?</p>
+<form method="post" action="/u/${escapeHtml(token)}"><input type="hidden" name="action" value="resubscribe"><button type="submit">Resubscribe</button></form>${pageLine(token, u)}</div>`);
+  }
+
+  function askPage(token, u, again) {
+    const name = escapeHtml(u.c || 'this business');
+    const head = again ? `<h1>You're subscribed again</h1><p>${name} can email you again: arrival notices, service reports and invoice reminders.</p>`
+      : `<h1>Stop emails from ${name}?</h1><p>One tap and they will not email you again.</p>`;
+    return page(again ? 'Subscribed' : 'Unsubscribe', `<div class="card">${head}
+<form method="post" action="/u/${escapeHtml(token)}"><button type="submit"${again ? ' class="alt"' : ''}>Unsubscribe</button></form>${pageLine(token, u)}</div>`);
+  }
+
+  /** /u/<token>: the unsubscribe page and its buttons. */
   async function handlePublic(req, res, path) {
     const token = path.slice('/u/'.length);
     if (!ipAllowed(req)) return sendHtml(res, 429, page('Slow down', '<div class="card"><p>Too many requests from your connection. Please try again in a minute.</p></div>'));
     const u = TOKEN_RE.test(token) ? unsubs()[token] : null;
     if (req.method === 'GET') {
       if (!u) return sendHtml(res, 404, page('Not available', gone));
-      const name = escapeHtml(u.c || 'this business');
-      if (u.out) return sendHtml(res, 200, page('Unsubscribed', `<div class="card"><h1>You are unsubscribed</h1><p>${name} will not email you again.</p></div>`));
-      return sendHtml(res, 200, page('Unsubscribe', `<div class="card"><h1>Stop emails from ${name}?</h1><p>One tap and they will not email you again.</p>
-<form method="post" action="/u/${escapeHtml(token)}"><button type="submit">Unsubscribe</button></form></div>`));
+      return sendHtml(res, 200, u.out ? stoppedPage(token, u) : askPage(token, u, false));
     }
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed' });
     let form = '';
     try { form = await readBody(req, 2_000); } catch { /* the token alone is enough */ }
-    const oneClick = new URLSearchParams(form).get('List-Unsubscribe') === 'One-Click';
+    const params = new URLSearchParams(form);
+    const oneClick = params.get('List-Unsubscribe') === 'One-Click';
     if (!u) return oneClick ? sendJson(res, 404, { error: 'Not found' }) : sendHtml(res, 404, page('Not available', gone));
-    if (!u.out) { u.out = now(); save(); log('email blast: a client unsubscribed'); }
+    if (!oneClick && params.get('action') === 'resubscribe') {
+      if (u.out) { delete u.out; u.back = now(); save(); log('email: a client resubscribed'); }
+      return sendHtml(res, 200, askPage(token, u, true));
+    }
+    if (!u.out) { u.out = now(); delete u.back; save(); log('email: a client unsubscribed'); }
     if (oneClick) return sendJson(res, 200, { ok: true });
-    return sendHtml(res, 200, page('Unsubscribed', `<div class="card"><h1>You are unsubscribed</h1><p>${escapeHtml(u.c || 'This business')} will not email you again.</p></div>`));
+    return sendHtml(res, 200, stoppedPage(token, u));
   }
 
   return { purge, removeBusiness, sendBlast, getUnsubscribes, handlePublic, matches: (p) => p.startsWith('/u/') };

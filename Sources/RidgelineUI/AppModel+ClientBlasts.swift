@@ -53,15 +53,16 @@ extension AppModel {
         }
     }
 
-    /// Clients who used the unsubscribe link in a blast are marked as having asked to stop. Quiet when there is no server.
+    /// Clients who used the unsubscribe link in any email get no more emails (their page stays), and those who
+    /// resubscribed from it can be emailed again. Quiet when there is no server.
     @discardableResult
     func syncBlastOptOuts() async -> Int {
         guard data.isOwnerSession || data.can(.editClients), !data.clientBlasts.tokens.isEmpty,
               let client = portalClient() else { return 0 }
-        guard let list = try? await client.fetchUnsubscribes() else { return 0 }
+        guard let list = try? await client.fetchEmailUnsubscribes() else { return 0 }
         var changed = 0
         edit {
-            changed = $0.applyBlastOptOuts(list)
+            changed = $0.applyBlastOptOuts(list.unsubscribed) + $0.applyEmailResubscribes(list.resubscribed)
             $0.clientBlasts.lastOptOutSync = Date()
         }
         return changed

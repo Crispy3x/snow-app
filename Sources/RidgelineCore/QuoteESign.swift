@@ -269,7 +269,7 @@ extension AppData {
     /// The email with the signed agreement attached, for a client with a valid email who has not asked to stop.
     public func signedAgreementMessage(quoteID: UUID, calendar: Calendar = .current) -> PlannedMessage? {
         guard let q = quotes.first(where: { $0.id == quoteID }), let sig = q.signature,
-              let c = customers.first(where: { $0.id == q.customerID }), c.optedOutAt == nil, ContactValidation.isValidEmail(c.email),
+              let c = customers.first(where: { $0.id == q.customerID }), !c.emailStopped, ContactValidation.isValidEmail(c.email),
               let pdf = signedAgreementPDF(quoteID: quoteID, calendar: calendar) else { return nil }
         let company = companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Your snow crew" : companyName
         let siteID = sites.first { $0.customerID == c.id && AppData.normalizedAddress($0.address) == AppData.normalizedAddress(q.address) }?.id ?? UUID()
@@ -308,7 +308,7 @@ extension AppData {
     /// (the owner can still copy the link and text it).
     public func quoteLinkMessage(quoteID: UUID, now: Date, calendar: Calendar = .current) -> PlannedMessage? {
         guard let q = quotes.first(where: { $0.id == quoteID }), let link = quoteLink(q),
-              let c = customers.first(where: { $0.id == q.customerID }), c.optedOutAt == nil, ContactValidation.isValidEmail(c.email) else { return nil }
+              let c = customers.first(where: { $0.id == q.customerID }), !c.emailStopped, ContactValidation.isValidEmail(c.email) else { return nil }
         let company = companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Your snow crew" : companyName
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = calendar.timeZone; f.dateFormat = "MMM d, yyyy"

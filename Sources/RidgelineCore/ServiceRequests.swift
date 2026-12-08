@@ -152,6 +152,7 @@ extension AppData {
         customers[i].consentRecordedAt = now
         customers[i].consentSource = source
         if email || sms { customers[i].optedOutAt = nil }      // a fresh, recorded yes replaces an old stop
+        if email { customers[i].emailsStoppedAt = nil }
     }
 }
 

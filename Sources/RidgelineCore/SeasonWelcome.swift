@@ -36,7 +36,7 @@ public enum SeasonWelcome {
         for site in data.sites.sorted(by: { ($0.address, $0.id.uuidString) < ($1.address, $1.id.uuidString) }) {
             guard let customer = data.customers.first(where: { $0.id == site.customerID }), !customer.isLead else { continue }
             func skip(_ r: SkipReason) { skipped.append(SkippedClient(siteID: site.id, customerName: customer.name, channel: .email, reason: r)) }
-            guard customer.optedOutAt == nil else { skip(.optedOut); continue }
+            guard !customer.emailStopped else { skip(.optedOut); continue }
             guard customer.emailConsent else { skip(.noConsent); continue }
             guard ContactValidation.isValidEmail(customer.email) else { skip(.noValidContact); continue }
             guard let link = data.portalLinks.first(where: { $0.siteID == site.id }) else { skip(.noPortalLink); continue }

@@ -160,9 +160,12 @@ final class ClientBlastTests: XCTestCase {
         XCTAssertTrue(PortalToken.isWellFormed(annToken))
         XCTAssertEqual(ClientBlast.plan(data: d, customerIDs: [ann], subject: "s", body: "b", urgent: true, now: now).emails.first?.unsubscribeToken, annToken)
         XCTAssertEqual(d.applyBlastOptOuts([(annToken, now), ("unknown-token-xxxxxxxxxxxxx", now)]), 1)
-        XCTAssertEqual(d.customers.first { $0.id == ann }?.optedOutAt, now)
+        // Emails only: the client keeps their page (optedOutAt stays nil), and gets no more blasts.
+        XCTAssertNil(d.customers.first { $0.id == ann }?.optedOutAt)
+        XCTAssertEqual(d.customers.first { $0.id == ann }?.emailsStoppedAt, now)
+        XCTAssertEqual(ClientBlast.plan(data: d, customerIDs: [ann], subject: "s", body: "b", urgent: true, now: now).skipped.first?.reason, .optedOut)
         XCTAssertEqual(d.applyBlastOptOuts([(annToken, now.addingTimeInterval(60))]), 0)     // already stopped: unchanged
-        XCTAssertEqual(d.customers.first { $0.id == ann }?.optedOutAt, now)
+        XCTAssertEqual(d.customers.first { $0.id == ann }?.emailsStoppedAt, now)
     }
 
     func testHistoryIsNewestFirstAndSavedWithTheData() throws {
@@ -210,5 +213,11 @@ final class ClientBlastTests: XCTestCase {
         let list = try await client.fetchUnsubscribes()
         XCTAssertEqual(list.map(\.token), ["abc"])
         XCTAssertEqual(list.first?.at, Date(timeIntervalSince1970: 1_800_020_700))
+        // An older server sends no resubscribes; a newer one lists them too.
+        http.replies = [(#"{"unsubscribes":[],"resubscribes":[{"token":"abc","at":"2027-01-15T13:45:00Z"}]}"#, 200)]
+        let both = try await client.fetchEmailUnsubscribes()
+        XCTAssertTrue(both.unsubscribed.isEmpty)
+        XCTAssertEqual(both.resubscribed.map(\.token), ["abc"])
+        XCTAssertEqual(both.resubscribed.first?.at, Date(timeIntervalSince1970: 1_800_020_700))
     }
 }

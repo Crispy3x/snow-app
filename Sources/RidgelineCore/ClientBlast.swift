@@ -5,11 +5,11 @@ import FoundationNetworking
 
 /// Email blasts to a list of clients (Pro and Max: `Feature.clientBroadcasts`).
 ///
-/// Who gets one: only clients who agreed to email, have not asked to stop (`optedOutAt`) and have an address that could
+/// Who gets one: only clients who agreed to email, have not asked to stop (`optedOutAt`) or unsubscribed (`emailsStoppedAt`), and have an address that could
 /// work. Everyone else is left out and counted by reason. Each email goes to one client on its own (no CC or BCC), through
 /// the Ridgeline Ops server (POST /v1/send/blast), which adds a one-click unsubscribe link and List-Unsubscribe headers.
 /// The link carries an opaque random token per client (`BlastUnsubscribeToken`), never the email address; when the client
-/// taps it the server keeps the token, and the app collects it (GET /v1/portal/unsubscribes) and sets `optedOutAt`.
+/// taps it the server keeps the token, and the app collects it (GET /v1/portal/unsubscribes) and sets `emailsStoppedAt`.
 ///
 /// Text messages are not blasted: hosted SMS needs carrier registration (10DLC) and per-message fees. Texting one client
 /// from the owner's own Messages app stays on the client's page (ClientTexts.swift).
@@ -154,7 +154,7 @@ public enum ClientBlast {
         let byID = Dictionary(data.customers.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         for id in customerIDs where seen.insert(id).inserted {
             guard let c = byID[id], !c.isLead else { continue }
-            if c.optedOutAt != nil { skipped.append(BlastSkip(customerID: id, name: c.name, reason: .optedOut)); continue }
+            if c.emailStopped { skipped.append(BlastSkip(customerID: id, name: c.name, reason: .optedOut)); continue }
             if !c.emailConsent { skipped.append(BlastSkip(customerID: id, name: c.name, reason: .noConsent)); continue }
             guard ContactValidation.isValidEmail(c.email) else { skipped.append(BlastSkip(customerID: id, name: c.name, reason: .noValidEmail)); continue }
             // Two clients sharing one address get it once.
@@ -207,14 +207,39 @@ extension AppData {
         }
     }
 
-    /// Clients whose unsubscribe link was used are marked as having asked to stop. Returns how many changed.
+    /// Clients whose unsubscribe link was used get no more emails (`emailsStoppedAt`). Only emails: their client page and
+    /// texts stay as they were, since an email unsubscribe only has to stop emails. Returns how many changed.
+    ///
+    /// Before this, the link set `optedOutAt`, which also took the client's page down. A client whose `optedOutAt` is the
+    /// very time their link was used (within a second) was stopped that way, so it moves to `emailsStoppedAt` and their
+    /// page comes back.
     @discardableResult
     public mutating func applyBlastOptOuts(_ tokens: [(token: String, at: Date)]) -> Int {
         var changed = 0
         for (token, at) in tokens {
             guard let id = clientBlasts.tokens.first(where: { $0.token == token })?.customerID,
-                  let i = customers.firstIndex(where: { $0.id == id }), customers[i].optedOutAt == nil else { continue }
-            customers[i].optedOutAt = at
+                  let i = customers.firstIndex(where: { $0.id == id }) else { continue }
+            if let old = customers[i].optedOutAt, abs(old.timeIntervalSince(at)) < 1 {
+                customers[i].optedOutAt = nil
+                customers[i].emailsStoppedAt = at
+                changed += 1
+            } else if customers[i].optedOutAt == nil, customers[i].emailsStoppedAt == nil {
+                customers[i].emailsStoppedAt = at
+                changed += 1
+            }
+        }
+        return changed
+    }
+
+    /// Clients who resubscribed from the same link (after unsubscribing) can be emailed again. A later unsubscribe wins.
+    @discardableResult
+    public mutating func applyEmailResubscribes(_ tokens: [(token: String, at: Date)]) -> Int {
+        var changed = 0
+        for (token, at) in tokens {
+            guard let id = clientBlasts.tokens.first(where: { $0.token == token })?.customerID,
+                  let i = customers.firstIndex(where: { $0.id == id }),
+                  let stopped = customers[i].emailsStoppedAt, at > stopped else { continue }
+            customers[i].emailsStoppedAt = nil
             changed += 1
         }
         return changed
@@ -290,14 +315,22 @@ extension PortalClient {
 
     /// Unsubscribe tokens this business's clients used (GET /v1/portal/unsubscribes), with when.
     public func fetchUnsubscribes() async throws -> [(token: String, at: Date)] {
+        try await fetchEmailUnsubscribes().unsubscribed
+    }
+
+    /// Unsubscribe tokens in use now, and those whose client resubscribed after unsubscribing, each with when.
+    public func fetchEmailUnsubscribes() async throws -> (unsubscribed: [(token: String, at: Date)], resubscribed: [(token: String, at: Date)]) {
         struct Item: Decodable { let token: String; let at: String }
-        struct Wire: Decodable { let unsubscribes: [Item] }
+        struct Wire: Decodable { let unsubscribes: [Item]; let resubscribes: [Item]? }
         let (data, status) = try await client.send(blastRequest("GET", "v1/portal/unsubscribes"))
         guard status == 200 else { throw PortalError.server(status) }
         guard let wire = try? JSONDecoder().decode(Wire.self, from: data) else { throw PortalError.unreadable }
         let plain = ISO8601DateFormatter()
         let fractional = ISO8601DateFormatter()
         fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return wire.unsubscribes.map { ($0.token, fractional.date(from: $0.at) ?? plain.date(from: $0.at) ?? Date()) }
+        func map(_ items: [Item]) -> [(token: String, at: Date)] {
+            items.map { ($0.token, fractional.date(from: $0.at) ?? plain.date(from: $0.at) ?? Date()) }
+        }
+        return (map(wire.unsubscribes), map(wire.resubscribes ?? []))
     }
 }

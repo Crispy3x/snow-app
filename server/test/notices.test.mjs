@@ -206,6 +206,20 @@ test('unsubscribe: the link works for notice emails and stops every later notice
   // The app collects it like a blast unsubscribe.
   const u = await (await s.call('GET', '/v1/portal/unsubscribes', undefined, key)).json();
   assert.deepEqual(u.unsubscribes.map((x) => x.token), [unsub(1)]);
+  // Emails only: the client's page stays open, and the unsubscribe page links to it with a Resubscribe button.
+  assert.equal((await fetch(`${s.base}/c/${TOKEN_A}`)).status, 200);
+  const stopped = await (await fetch(`${s.base}/u/${unsub(1)}`)).text();
+  assert.ok(stopped.includes("You won't get these emails anymore"));
+  assert.ok(stopped.includes(`href="/c/${TOKEN_A}"`));
+  // Resubscribing starts notices again (the next visit's report goes out).
+  await fetch(`${s.base}/u/${unsub(1)}`, { method: 'POST', body: 'action=resubscribe', headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+  const later = s.clock.now();
+  await s.call('PUT', '/v1/portal/history', { visits: [visit(1, REF_A, { at: now - 30 * MIN, doneAt: now, weather: 'x' }), visit(2, REF_A, { at: later - 30 * MIN, doneAt: later, weather: 'x' })] }, key);
+  s.clock.advance(5 * MIN);
+  await tick(s);
+  assert.equal(s.emails.length, 2);
+  assert.ok(s.emails[1].subject.length > 0);
+  s.emails.pop();
   // Another business can never use this client's token.
   const other = await s.register();
   await s.publish(other, [site('PageTokenQ0000000000000009', 'eeeeeeee-1111-2222-3333-444444444444')]);

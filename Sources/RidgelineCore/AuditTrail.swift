@@ -255,7 +255,7 @@ public enum AuditTrail {
             "services": "Services", "siteNotes": "Site notes", "documents": "Documents", "prices": "Service prices",
             "triggerInches": "Trigger depth", "priority": "Priority", "name": "Name", "phone": "Phone", "email": "Email",
             "forecastInches": "Forecast", "actualInches": "Actual snowfall", "start": "Start", "lateFeeApplied": "Late fee",
-            "emailConsent": "Email consent", "smsConsent": "Text consent", "optedOutAt": "Opted out", "isLead": "Lead",
+            "emailConsent": "Email consent", "smsConsent": "Text consent", "optedOutAt": "Opted out", "emailsStoppedAt": "Unsubscribed from emails", "isLead": "Lead",
             "taxExempt": "Tax exempt", "latitude": "Latitude", "longitude": "Longitude", "lawnAreaSqFt": "Measured area"
         ]
         if let k = known[field] { return k }

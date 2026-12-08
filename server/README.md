@@ -47,7 +47,7 @@ Run by the same server. Owner endpoints use the same `API_TOKENS` bearer token.
 - `POST /v1/portal/decisions`: accept or decline a request, with a message the client sees.
 - `POST /v1/send/email`: up to 100 messages per call, sent through the email provider.
 - `POST /v1/send/blast`: an email blast to clients (`blast.mjs`), up to 100 per call, one email per client with its own one-click unsubscribe link and `List-Unsubscribe` headers. Counts against the daily email limits; what does not fit comes back as `daily_limit`.
-- `GET /v1/portal/unsubscribes`: the unsubscribe tokens this business's clients used, so the app marks them as stopped. `GET|POST /u/<token>` is the client's unsubscribe page (public).
+- `GET /v1/portal/unsubscribes`: the unsubscribe tokens this business's clients used (`unsubscribes`) and those undone (`resubscribes`), so the app stops or restarts emails to them. `GET|POST /u/<token>` is the client's unsubscribe page (public), for blasts and the automatic notices. It stops emails only: the client page (`/c/`) stays open, and the page after it has a Resubscribe button (`POST action=resubscribe`; a one-click `List-Unsubscribe=One-Click` POST never resubscribes).
 - `GET /c/<token>` and `POST /c/<token>/request`: the client's page and request form (public, no login).
 - `GET /privacy`, `GET /support`, `GET /terms`: the public pages for the App Store listing (see below).
 

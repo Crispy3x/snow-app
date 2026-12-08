@@ -114,8 +114,9 @@ struct CustomerNoticeSettingsView: View {
 
     @ViewBuilder private var audienceCard: some View {
         let clients = model.data.customers.filter { !$0.isLead && $0.optedOutAt == nil }
+        let unsubscribed = clients.filter { $0.emailsStoppedAt != nil }.count
         let can = clients.filter(CustomerNotices.canEmail).count
-        let noConsent = clients.filter { ContactValidation.isValidEmail($0.email) && !$0.emailConsent && !$0.autoEmailsOff }.count
+        let noConsent = clients.filter { ContactValidation.isValidEmail($0.email) && !$0.emailConsent && !$0.autoEmailsOff && $0.emailsStoppedAt == nil }.count
         let off = clients.filter(\.autoEmailsOff).count
         CardGroup(title: "Who gets them", footer: "Record a client's consent on their page (Contact and messages). Switch one client off on their page too.") {
             FactRow(label: "Can get automatic emails", value: "\(can)", valueColor: can > 0 ? .green : .primary)
@@ -123,6 +124,10 @@ struct CustomerNoticeSettingsView: View {
             FactRow(label: "Have an email, no consent yet", value: "\(noConsent)", valueColor: noConsent > 0 ? .orange : .primary)
             RowDivider()
             FactRow(label: "Switched off by you", value: "\(off)")
+            if unsubscribed > 0 {
+                RowDivider()
+                FactRow(label: "Unsubscribed (pages stay open)", value: "\(unsubscribed)")
+            }
         }
     }
 }

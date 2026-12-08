@@ -150,7 +150,7 @@ public enum StormBroadcast {
             guard let customer = data.customers.first(where: { $0.id == site.customerID }) else { continue }
             for channel in BroadcastChannel.allCases where channels.contains(channel) {
                 func skip(_ r: SkipReason) { skipped.append(SkippedClient(siteID: site.id, customerName: customer.name, channel: channel, reason: r)) }
-                if customer.optedOutAt != nil { skip(.optedOut); continue }
+                if customer.optedOutAt != nil || (channel == .email && customer.emailsStoppedAt != nil) { skip(.optedOut); continue }
                 let consent = channel == .email ? customer.emailConsent : customer.smsConsent
                 if !consent { skip(.noConsent); continue }
                 let address = channel == .email ? customer.email : customer.phone

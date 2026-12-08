@@ -397,7 +397,7 @@ button{font:inherit;font-weight:700;padding:.85rem 1.3rem;border:0;border-radius
 .small{font-size:.88rem;color:var(--muted)}table{width:100%;border-collapse:collapse}td{padding:.6rem 0;border-top:1px solid var(--line);vertical-align:top}td.r{text-align:right}
 .pill{font-size:.8rem;font-weight:700;padding:.15rem .55rem;border-radius:999px;background:var(--accent-soft);color:var(--link)}.pill.paid{background:var(--ok-soft);color:var(--ok)}.pill.overdue{background:var(--warn-soft);color:var(--warn)}
 .paybtn{display:inline-block;margin-top:.45rem;padding:.5rem 1rem;border-radius:999px;background:var(--accent);color:#fff;font-weight:700;text-decoration:none}
-.btn{display:inline-block;box-sizing:border-box;margin:.3rem .4rem 0 0;padding:.8rem 1.3rem;border-radius:999px;background:var(--accent);color:#fff;font-weight:700;text-decoration:none}.btn.alt{background:var(--pill);color:var(--text)}
+.btn{display:inline-block;box-sizing:border-box;margin:.3rem .4rem 0 0;padding:.8rem 1.3rem;border-radius:999px;background:var(--accent);color:#fff;font-weight:700;text-decoration:none}.btn.alt{background:var(--pill);color:var(--text)}button.alt{background:var(--pill);color:var(--text)}
 .btn.payapp{display:block;width:100%;text-align:center;margin:.6rem 0 0;font-size:1.1rem;padding:1rem}
 .tipbtn{display:inline-block;margin:.3rem .4rem 0 0;padding:.75rem 1.1rem;border-radius:999px;background:var(--gift);color:var(--gift-text);font-weight:700;text-decoration:none}
 #map{height:300px;border-radius:16px;overflow:hidden}.pin-site{display:block;width:18px;height:18px;border-radius:50%;background:var(--brand);border:3px solid #fff;box-shadow:0 0 0 2px var(--brand)}.pin-truck{display:block;font-size:24px;line-height:28px;text-align:center}
@@ -415,7 +415,8 @@ h3{font-size:1rem;margin:0;font-weight:700}.visit{border-top:1px solid var(--lin
 .embed main{max-width:none;padding:8px}.embed .card{margin:0 0 10px;padding:16px}.embed h1{font-size:1.35rem}.embed #map{height:220px}.err{color:var(--warn);font-weight:600}</style></head><body${extra.bodyAttrs || ''}><main>${inner}</main>${extra.tail || ''}</body></html>`;
   }
   const notFound = (res) => sendHtml(res, 404, page('Page not available', '<div class="card"><h1>This page is not available</h1><p>The link may be old or mistyped. Please contact your snow service provider.</p></div>'));
-  blast = createBlast({ config, getState: () => state, save, now, fetchImpl, log, emailDaily, sendJson, sendHtml, page, jsonBody, readBody, ipAllowed });
+  blast = createBlast({ config, getState: () => state, save, now, fetchImpl, log, emailDaily, sendJson, sendHtml, page, jsonBody, readBody, ipAllowed,
+    pageFor: (unsub, owner) => (notices ? notices.pageForUnsub(unsub, owner) : null) });
   quotes = createQuotes({ config, getState: () => state, save, now, log, sendJson, sendHtml, page, jsonBody, readBody, ipAllowed, escapeHtml, cleanText, clientIp, formatMoney });
   stripePay = createStripe({ config: config.stripe || loadStripeConfig({}), portalConfig: config, getState: () => state, save, now, fetchImpl, log, sendJson, sendHtml, page,
     jsonBody, ipAllowed, escapeHtml, cleanText, formatMoney, emailDaily });

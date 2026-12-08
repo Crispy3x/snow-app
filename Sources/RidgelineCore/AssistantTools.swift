@@ -60,7 +60,7 @@ extension AppData {
         guard let customer = customers.first(where: { $0.id == invoice.customerID }), let site = sites.first(where: { $0.id == invoice.siteID }) else {
             return .problem("Invoice \(invoice.number) has no client on file.")
         }
-        guard customer.optedOutAt == nil, customer.emailConsent else { return .problem("\(customer.name) has not agreed to emails, so it cannot be emailed. You can send it another way and mark it sent in Invoices.") }
+        guard !customer.emailStopped, customer.emailConsent else { return .problem("\(customer.name) has not agreed to emails, so it cannot be emailed. You can send it another way and mark it sent in Invoices.") }
         guard ContactValidation.isValidEmail(customer.email) else { return .problem("\(customer.name) has no valid email address.") }
         let base = clientPageBaseURL
         let token = portalLinks.first { $0.siteID == site.id }?.token

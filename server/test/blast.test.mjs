@@ -110,7 +110,9 @@ test('the unsubscribe link: GET shows a button, POST records it, the app reads i
   assert.deepEqual((await (await s.call('GET', '/v1/portal/unsubscribes', undefined, key)).json()).unsubscribes, []);
   const done = await fetch(`${s.base}/u/${tok(1)}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: '' });
   assert.equal(done.status, 200);
-  assert.ok((await done.text()).includes('You are unsubscribed'));
+  const doneHtml = await done.text();
+  assert.ok(doneHtml.includes("You won't get these emails anymore"));
+  assert.ok(doneHtml.includes('name="action" value="resubscribe"'));
   // A mail app's one-click unsubscribe (RFC 8058).
   const oneClick = await fetch(`${s.base}/u/${tok(2)}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' });
   assert.equal(oneClick.status, 200);
@@ -129,6 +131,36 @@ test('the unsubscribe link: GET shows a button, POST records it, the app reads i
   assert.equal((await fetch(`${s.base}/u/${tok(99)}`)).status, 404);
   assert.equal((await fetch(`${s.base}/u/..%2Fetc`)).status, 404);
   assert.equal((await fetch(`${s.base}/u/${tok(99)}`, { method: 'POST', body: '' })).status, 404);
+});
+
+test('resubscribe: the page after unsubscribing undoes it, the app reads it back, and the next unsubscribe wins again', async (t) => {
+  const s = await boot(); t.after(s.close);
+  const key = await s.register();
+  await s.blast(key, [msg(1)]);
+  const form = (body) => fetch(`${s.base}/u/${tok(1)}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body });
+  await form('');
+  // Opening the link again shows the stopped page with its Resubscribe button; opening alone changes nothing.
+  const again = await (await fetch(`${s.base}/u/${tok(1)}`)).text();
+  assert.ok(again.includes("You won't get these emails anymore") && again.includes('Resubscribe'));
+  assert.ok(again.includes('stays open'));
+  s.clock.advance(60_000);
+  const back = await form('action=resubscribe');
+  assert.equal(back.status, 200);
+  const backHtml = await back.text();
+  assert.ok(backHtml.includes("You're subscribed again") && backHtml.includes('>Unsubscribe</button>'));
+  let list = await (await s.call('GET', '/v1/portal/unsubscribes', undefined, key)).json();
+  assert.deepEqual(list.unsubscribes, []);
+  assert.deepEqual(list.resubscribes, [{ token: tok(1), at: new Date(T0 + 60_000).toISOString() }]);
+  // Blasts reach them again.
+  s.sent.length = 0;
+  assert.equal((await (await s.blast(key, [msg(1)])).json()).results[0].ok, true);
+  assert.equal(s.sent.length, 1);
+  // A one-click POST never resubscribes, even with the action field.
+  s.clock.advance(60_000);
+  await form('List-Unsubscribe=One-Click&action=resubscribe');
+  list = await (await s.call('GET', '/v1/portal/unsubscribes', undefined, key)).json();
+  assert.deepEqual(list.unsubscribes.map((u) => u.token), [tok(1)]);
+  assert.deepEqual(list.resubscribes, []);
 });
 
 test('tokens are saved with the data file, forgotten after a long time unused, and deleted with the business', async (t) => {
