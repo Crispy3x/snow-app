@@ -629,7 +629,7 @@ struct RevenueView: View {
                     StatCard(title: "Total revenue", value: r.allTime.formatted, footer: "All time", footerColor: .secondary)
                     StatCard(title: period.title, value: r.periodTotal.formatted,
                              footer: r.percentChange.map { "\($0 >= 0 ? "\u{2197}" : "\u{2198}") \(String(format: "%.1f", abs($0)))% vs previous period" } ?? "No earlier period to compare",
-                             footerColor: (r.percentChange ?? 0) >= 0 ? Look.good : Look.bad)
+                             footerColor: r.percentChange == nil ? Color.secondary : ((r.percentChange ?? 0) >= 0 ? Look.good : Look.bad))
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 12) {

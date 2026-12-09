@@ -41,7 +41,7 @@ struct OpsStormReportsView: View {
             HStack(alignment: .top) {
                 OpsBigNumber(label: "Revenue", value: revenue.formatted)
                 Spacer()
-                OpsBigNumber(label: "Margin", value: margin.formatted, color: margin.cents < 0 ? .red : .green, trailing: true)
+                OpsBigNumber(label: "Margin", value: margin.formatted, color: margin.cents < 0 ? Look.bad : Look.good, trailing: true)
             }
             RowDivider()
             FactRow(label: "Storms", value: "\(reports.count)")
@@ -205,7 +205,7 @@ struct OpsPropertyReportView: View {
             HStack(alignment: .top) {
                 OpsBigNumber(label: "Billed", value: r.totalBilled.formatted)
                 Spacer()
-                OpsBigNumber(label: "Collected", value: r.totalCollected.formatted, color: .green, trailing: true)
+                OpsBigNumber(label: "Collected", value: r.totalCollected.formatted, color: Look.good, trailing: true)
             }
             RowDivider()
             HStack(spacing: 10) {

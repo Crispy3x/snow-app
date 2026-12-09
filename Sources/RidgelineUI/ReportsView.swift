@@ -84,7 +84,7 @@ struct ReportsView: View {
     }
 
     private func titleRow(_ s: ReportsSnapshot, title: String) -> some View {
-        HeroHeader(title: "Reports", chip: title)
+        HeroHeader(label: "Money and work", title: "Reports")   // the period bar right under it shows the dates
             .overlay(alignment: .topTrailing) { shareMenu(s, title: title) }
     }
 
@@ -126,9 +126,8 @@ struct ReportsView: View {
         .background(Look.card, in: Capsule())
         .overlay(Capsule().stroke(Look.stroke, lineWidth: 1))
         .shadow(color: Look.cardShadow, radius: 8, x: 0, y: 3)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity)
-        .background(Look.page)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)   // no band behind it: the capsule floats over the glow and the cards
     }
 
     private func choose(_ kind: ReportPeriodKind, current s: ReportsSnapshot) {
