@@ -404,7 +404,7 @@ struct SparkleButton: View {
                 .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Assistant")
+        .accessibilityLabel("Ask Bob")
     }
 }
 

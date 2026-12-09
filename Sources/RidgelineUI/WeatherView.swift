@@ -258,7 +258,7 @@ private struct OutlookCard: View {
                             .font(.caption.weight(.bold)).foregroundStyle(purple)
                             .padding(.horizontal, 8).padding(.vertical, 3)
                             .background(purple.opacity(0.14), in: Capsule())
-                            .accessibilityLabel("Written by the assistant")
+                            .accessibilityLabel("Written by Bob")
                     }
                 }
                 Spacer(minLength: 0)

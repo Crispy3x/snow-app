@@ -140,7 +140,7 @@ struct SavedRoutesSheet: View {
             AppPage(clearTabBar: false) {
                 if routes.isEmpty {
                     EmptyCard(icon: "bookmark", title: "No saved routes yet",
-                              message: d.canEditSavedRoutes ? "Save a route like Crew 1 or Commercial Snow Route and start it any day. Or ask the assistant: build a snow route named Crew 1 for all my clients."
+                              message: d.canEditSavedRoutes ? "Save a route like Crew 1 or Commercial Snow Route and start it any day. Or ask Bob: build a snow route named Crew 1 for all my clients."
                                                             : "Routes assigned to you show here.")
                 } else {
                     CardGroup {
