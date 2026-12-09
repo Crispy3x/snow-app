@@ -19,38 +19,57 @@ struct WelcomeFlowView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if step >= 0 {
-                VStack(alignment: .leading, spacing: 6) {
-                    ProgressView(value: Double(step + 1), total: Double(steps.count))
-                    Text("Step \(step + 1) of \(steps.count)").font(.footnote).foregroundStyle(.secondary)
-                }
-                .padding([.horizontal, .top])
-            }
+            if step >= 0 { stepHeader }
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 20) {
                     if step < 0 { intro } else { question(steps[step]) }
                     if let problem { ProblemText(message: problem) }
                 }
-                .padding()
+                .padding(.horizontal, 20).padding(.top, step < 0 ? 24 : 8).padding(.bottom, 24)
                 .frame(maxWidth: 560, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
-            footer
-                .padding()
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
+            .defaultScrollAnchor(ScreenshotMode.anchor)
         }
+        .pinnedBottomBar { footer }
         .background(PageBackdrop())
+    }
+
+    /// Back, the step in a chip, and Skip, over a bar of steps, like the other step-by-step sheets.
+    private var stepHeader: some View {
+        let tint = Theme.accent(model.data.profile.accentColor)
+        return VStack(spacing: 12) {
+            HStack {
+                RoundIconButton(icon: "chevron.left", label: "Back") { step -= 1; problem = nil }
+                Spacer()
+                StatusChip(text: "Step \(step + 1) of \(steps.count)")
+                Spacer()
+                if !steps[step].required {
+                    CompactPillButton(title: "Skip") { skip() }
+                } else {
+                    Color.clear.frame(width: Look.roundButton, height: Look.roundButton)
+                }
+            }
+            HStack(spacing: 4) {
+                ForEach(0..<steps.count, id: \.self) { i in Capsule().fill(i <= step ? tint : Look.pill).frame(height: 5) }
+            }
+            .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 4)
     }
 
     // MARK: pieces
 
     private var intro: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            IconTile(icon: "snowflake", size: 72)
-            Text("Let's set up your business").font(.largeTitle.bold())
-            Text("A few quick questions and the app is ready: your services, prices and first clients. Only the first one is required. You can change everything later.")
-                .font(.title3).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 20) {
+            // The paywall's hero: the brand tile, a label, one headline and a chip.
+            HeroHeader(label: "Ridgeline Ops", title: "Let's set up your business", chip: "About 2 minutes · only the name is required",
+                       chipIcon: "clock") {
+                PaywallBrandTile()   // PlanPaywallViews.swift
+            }
+            Text("A few quick questions and the app is ready: your services, prices and first clients. You can change everything later.")
+                .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
             if model.teamSyncAvailable {
                 AccountBackupCard(title: "Save to an account")   // AccountSyncViews.swift
             } else {
@@ -60,11 +79,13 @@ struct WelcomeFlowView: View {
     }
 
     private func question(_ s: OnboardingStep) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(s.title).font(.footnote.bold()).foregroundStyle(.tint).textCase(.uppercase)
-            Text(s.question).font(.title2.bold())
-            Text(s.why).font(.footnote).foregroundStyle(.secondary)
-            controls(for: s.id).padding(.top, 4)
+        VStack(alignment: .leading, spacing: 18) {
+            HeroHeader(label: s.title, title: s.question, compact: true)
+            Text(s.why).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+            Card {
+                VStack(alignment: .leading, spacing: 14) { controls(for: s.id) }
+            }
         }
     }
 
@@ -72,26 +93,26 @@ struct WelcomeFlowView: View {
     private func controls(for id: OnboardingStepID) -> some View {
         switch id {
         case .business:
-            TextField("Business name", text: $answers.businessName)
-                .textFieldStyle(.roundedBorder).font(.title3)
+            PillField(label: "Business name", required: true, placeholder: "Ridge Plow & Lawn", text: $answers.businessName)
         case .services:
             ForEach(ServiceKind.allCases, id: \.self) { kind in
-                Toggle(kind.title, isOn: membership(kind, in: \.services))
+                let on = membership(kind, in: \.services)
+                SelectableCard(selected: on.wrappedValue, title: kind.title) { on.wrappedValue.toggle() }
             }
         case .clients:
             ForEach(ClientType.allCases, id: \.self) { kind in
-                Toggle(kind.title, isOn: membership(kind, in: \.clientTypes))
+                let on = membership(kind, in: \.clientTypes)
+                SelectableCard(selected: on.wrappedValue, title: kind.title) { on.wrappedValue.toggle() }
             }
         case .snowBilling:
-            Picker("How you bill", selection: $answers.snowBilling) {
-                ForEach([SnowBillingChoice.perPush, .seasonal], id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
+            PillChoice(options: [SnowBillingChoice.perPush, .seasonal].map { (value: $0, title: $0.title, icon: String?.none) },
+                       selection: $answers.snowBilling)
             Text("Depth-based and mixed contracts are set up from a quote.").font(.footnote).foregroundStyle(.secondary)
-            Stepper("Start plowing at \(answers.triggerInches, specifier: "%.1f") inches", value: $answers.triggerInches, in: 0.5...12, step: 0.5)
+            PillStepper(label: "Start plowing at", value: $answers.triggerInches, range: 0.5...12, step: 0.5,
+                        format: { String(format: "%.1f in", $0) })
         case .homeBase:
             #if canImport(CoreLocation)
-            Button(findingLocation ? "Finding..." : "Use my current location") {
+            SecondaryActionButton(title: findingLocation ? "Finding..." : "Use my current location", icon: "location.fill") {
                 findingLocation = true
                 Task {
                     if let here = await locator.currentLocation() {
@@ -103,7 +124,6 @@ struct WelcomeFlowView: View {
                     findingLocation = false
                 }
             }
-            .buttonStyle(.bordered)
             .disabled(findingLocation)
             #endif
             if answers.homeBase != nil { Label("Location saved", systemImage: "checkmark.circle.fill").foregroundStyle(Look.good) }
@@ -118,19 +138,15 @@ struct WelcomeFlowView: View {
             Text("Nobody is imported as having agreed to messages.").font(.footnote).foregroundStyle(.secondary)
         case .payment:
             Stepper("Clients have \(answers.netDays) days to pay", value: $answers.netDays, in: 0...60)
-            TextField("How should clients pay you? This goes on invoices.", text: $answers.paymentInstructions, axis: .vertical)
-                .lineLimit(2...4)
-                .textFieldStyle(.roundedBorder)
+            PillNotes(label: "How clients pay you", placeholder: "How should clients pay you? This goes on invoices.", text: $answers.paymentInstructions)
             PayLinkField(link: $answers.payLink)
             OnboardingTaxCard(answers: $answers, depot: answers.homeBase)   // suggested tax and currency (TaxCurrencySettingsView.swift)
         case .messages:
             Toggle("Show the message-clients option on the Storm screen", isOn: $answers.stormMessagesOn)
             Text("Nothing is sent by itself. You review every message before it goes.").font(.footnote).foregroundStyle(.secondary)
             Text("When a stop is done, an invoice should be:").font(.subheadline)
-            Picker("When a stop is done", selection: $answers.invoiceAutomation) {
-                ForEach(InvoiceAutomation.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
+            PillChoice(options: InvoiceAutomation.allCases.map { (value: $0, title: $0.title, icon: String?.none) },
+                       selection: $answers.invoiceAutomation)
             Text(answers.invoiceAutomation.explanation).font(.footnote).foregroundStyle(.secondary)
             Text("Messages only go to clients who agreed to them, and need a one-time setup under Advanced in Settings. Until then nothing is sent.").font(.footnote).foregroundStyle(.secondary)
         case .branding:
@@ -147,21 +163,16 @@ struct WelcomeFlowView: View {
         }
     }
 
-    private var footer: some View {
-        HStack {
-            if step >= 0 {
-                Button("Back") { step -= 1; problem = nil }.buttonStyle(.bordered)
-            } else {
-                // Tapped "I own the business" by mistake: back to the first screen without answering the questions.
-                Button("Not the owner?") { model.signOutOfApp() }.buttonStyle(.borderless)
-            }
-            Spacer()
-            if step >= 0 && !steps[step].required {
-                Button("Skip") { skip() }.buttonStyle(.borderless)
-            }
-            Button(step < 0 ? "Get started" : (step == steps.count - 1 ? "Finish" : "Next")) { next() }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+    /// The main action pinned at the bottom, like the paywall's Continue. Back and Skip are at the top.
+    @ViewBuilder private var footer: some View {
+        PrimaryActionButton(title: step < 0 ? "Get started" : (step == steps.count - 1 ? "Finish" : "Next"),
+                            icon: step == steps.count - 1 ? "checkmark" : "arrow.right") { next() }
+        if step < 0 {
+            // Tapped "I own the business" by mistake: back to the first screen without answering the questions.
+            Button("Not the owner?") { model.signOutOfApp() }
+                .font(.headline).foregroundStyle(Theme.accentText(model.data.profile.accentColor))
+                .frame(minHeight: Look.roundButton)
+                .buttonStyle(.plain)
         }
     }
 
@@ -234,21 +245,20 @@ struct PlanChoiceCards: View {
     private func card(_ tier: PlanTier, name: String, blurb: String, points: [String]) -> some View {
         let chosen = selection == tier
         return Button { selection = tier } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
+            HStack(alignment: .top, spacing: 14) {
+                SelectionMark(selected: chosen)
+                VStack(alignment: .leading, spacing: 8) {
                     Text(name).font(.title3.bold())
-                    Spacer()
-                    Image(systemName: chosen ? "checkmark.circle.fill" : "circle").foregroundStyle(chosen ? Color.accentColor : Color.secondary)
+                    Text(blurb).font(.footnote).foregroundStyle(.secondary)
+                    ForEach(points, id: \.self) { CheckRow(text: $0, font: .footnote) }
                 }
-                Text(blurb).font(.footnote).foregroundStyle(.secondary)
-                ForEach(points, id: \.self) { Label($0, systemImage: "checkmark").font(.footnote) }
             }
-            .padding(14)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Look.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(chosen ? Color.accentColor : Look.stroke, lineWidth: chosen ? 2 : 1))
+            .selectableCard(selected: chosen)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? [.isSelected] : [])
     }
 }
 #endif
