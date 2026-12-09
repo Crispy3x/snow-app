@@ -9,12 +9,16 @@ struct LegalView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(title).font(.largeTitle.bold())
-                Text(text).font(.body).foregroundStyle(.secondary).textSelection(.enabled)
+            VStack(spacing: 16) {
+                HeroHeader(label: "Ridgeline Ops", title: title, compact: true)
+                Card {
+                    Text(text).font(.body).foregroundStyle(.secondary).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 110)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
         }
         .background(PageBackdrop())
     }

@@ -1797,6 +1797,7 @@ struct DriveSheetScaffold<Content: View>: View {
 /// Skip stop: why, and whether it goes in the proof of service as a skipped visit.
 private struct DriveSkipSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var model
     let stop: RouteRun.Stop
     let canRecord: Bool
     let onSkip: (String, Bool, Bool) -> Void
@@ -1830,7 +1831,7 @@ private struct DriveSkipSheet: View {
                             Text(r).font(.body.weight(.medium)).foregroundStyle(.primary)
                             Spacer()
                             Image(systemName: reason == r ? "checkmark.circle.fill" : "circle").font(.title3)
-                                .foregroundStyle(reason == r ? Color.accentColor : Color.secondary)
+                                .foregroundStyle(reason == r ? Theme.accent(model.data.profile.accentColor) : Color.secondary)
                         }
                         .contentShape(Rectangle())
                     }

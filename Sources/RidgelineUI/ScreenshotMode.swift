@@ -185,6 +185,8 @@ enum ScreenshotMode {
             d.profile.taxSettings = t
             d.profile.currencySettings = CurrencySettings(code: "USD", source: .suggested)
         }
+        // Home with nothing scheduled today (`-uiNoJobs YES`): the empty card must scroll clear of Plan route.
+        if UserDefaults.standard.bool(forKey: "uiNoJobs") { d.jobs.removeAll() }
         model.data = d
         if shot == "weather" || shot == "stormFromRoutes" { model.useSampleWeather() }   // AppModel+Weather.swift: a storm day, never fetched
         if shot == "notifications" || shot == "notificationSettings" { addNotificationSamples(model) }   // ActivityNotifier.swift

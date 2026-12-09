@@ -230,7 +230,7 @@ struct CurrencyPickerView: View {
                                 Text("\(c.code) \u{00B7} \(Money(cents: 123_450).formatted(in: c))").font(.footnote).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            if c.code == model.data.currency.code { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+                            if c.code == model.data.currency.code { Image(systemName: "checkmark").foregroundStyle(Theme.accent(model.data.profile.accentColor)) }
                         }
                         .contentShape(Rectangle())
                     }
