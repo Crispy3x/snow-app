@@ -87,6 +87,13 @@ jobs:
           for s in home settings clientDetail profit jobDetail storm visits weather reports; do shoot "$s" -uiAnchor 1; done
           SUFFIX=""
           shoot routeMap; shoot routeList; shoot drive; shoot driveSummary; shoot savedRoutes; shoot aiRoute
+          # Bob, the assistant: a new chat, Bob typing, the message bar listening, and the chat in light mode.
+          SUFFIX="-empty"; shoot assistant -uiBob empty
+          SUFFIX="-typing"; shoot assistant -uiBob typing
+          SUFFIX="-listening"; shoot assistant -uiBob listening
+          SUFFIX="-light"; shoot assistant -uiLight YES
+          SUFFIX="-light-empty"; shoot assistant -uiLight YES -uiBob empty
+          SUFFIX=""
           # Field flow: the stop card checked in, and the stop's log sheet (services, salt, depth, crew) in three parts.
           shoot driveHere; shoot driveDetails; shoot driveBreak; shoot driveOffice
           SUFFIX="-mid"; shoot driveDetails -uiAnchor 0.45

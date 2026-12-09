@@ -213,6 +213,6 @@ public enum ReleaseNotes {
             headline: "Your AI Assistant Is Included",
             body: "Ask what's on today, make an invoice or move a job just by typing or talking. The assistant now comes with your plan, with no key or extra account to set up.",
             symbol: "sparkles", art: .steel,
-            action: ReleaseNote.Action("Ask the assistant", opens: .assistant)),
+            action: ReleaseNote.Action("Ask Bob", opens: .assistant)),
     ]
 }

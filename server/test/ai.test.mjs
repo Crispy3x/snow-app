@@ -367,3 +367,11 @@ test('the house rules are word for word the same in the app, so both ways of rea
   for (const line of SYSTEM_PROMPT.split('\n')) assert.ok(swift.includes(`"${line}",`), `missing from the app: ${line.slice(0, 60)}`);
   assert.equal(SYSTEM_PROMPT.split('\n').length, (swift.split('public static let system = [')[1].split('].joined')[0].match(/^\s+"/gm) || []).length);
 });
+
+test('the assistant is called Bob and is told to introduce himself that way, briefly and in plain words', () => {
+  const first = SYSTEM_PROMPT.split('\n')[0];
+  assert.match(first, /^You are Bob, the assistant built into Ridgeline Ops/);
+  assert.match(SYSTEM_PROMPT, /say you are Bob/);
+  assert.match(SYSTEM_PROMPT, /snow removal and landscaping/);
+  assert.match(SYSTEM_PROMPT, /brief/);
+});

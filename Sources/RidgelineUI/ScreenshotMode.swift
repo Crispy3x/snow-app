@@ -188,15 +188,7 @@ enum ScreenshotMode {
         if phase8Shots.contains(shot) { addPhase8Samples(model) }   // ScreenshotMode+Phase8.swift
         if phase9Shots.contains(shot) { addPhase9Samples(model) }   // ScreenshotMode+Phase9.swift
         if accountSyncShots.contains(shot) { addAccountSyncSamples(model) }   // ScreenshotMode+AccountSync.swift
-        if shot == "assistant" {
-            model.screenshotAssistantReady = true
-            model.assistantLines = [
-                AssistantLine(kind: .user, text: "What's on for today?"),
-                AssistantLine(kind: .assistant, text: "You have 4 jobs today. Plow and salt at Lakeside Clinic is done. Next is Plow driveway at Oak Ridge HOA at 8:15 AM, then Pat Miller at 9:00 and Sam's Auto at 10:30."),
-                AssistantLine(kind: .user, text: "Invoice Pat Miller for a driveway push"),
-                AssistantLine(kind: .assistant, text: "Done. I made a draft invoice for Pat Miller: Driveway push, $45.00. Tap it in Invoices to send.", actions: ["Created invoice INV-0004 for Pat Miller"]),
-            ]
-        }
+        if shot == "assistant" { addBobSamples(model) }   // ScreenshotMode+Bob.swift
     }
 
     static let stormDispatchShots: Set<String> = ["stormFromRoutes", "stormBoard", "stormRouteStops", "crewMap", "stormBatch"]
