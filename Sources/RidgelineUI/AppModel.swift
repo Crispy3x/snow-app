@@ -114,6 +114,8 @@ public final class AppModel {
         self.data = recovery?.data ?? AppData()
         self.loadNotice = recovery?.notice
         self.savingBlocked = !(recovery?.safeToSave ?? true)
+        // Dark is the default look: a "system" saved by an older version becomes "dark", once (Onboarding.swift).
+        if data.profile.migrateAppearanceToDarkDefault() && store != nil && !savingBlocked { save() }
         Currency.current = data.currency    // Money.formatted shows the business currency (TaxAndCurrency.swift)
         refreshServerFlag()
         forgetPastedAssistantKey()          // the paste-your-own-Anthropic-key option is gone; an old saved key is deleted, never used

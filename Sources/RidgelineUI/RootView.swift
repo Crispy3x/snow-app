@@ -18,7 +18,7 @@ public struct RidgelineRootView: View {
     }
 
     private var colorScheme: ColorScheme? {
-        switch model.data.profile.appearance {
+        switch model.data.profile.resolvedAppearance {
         case "light": return .light
         case "system": return nil
         default: return .dark

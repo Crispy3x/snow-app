@@ -186,6 +186,7 @@ public struct AccountMoneySettings: Equatable, Codable, Sendable {
     static func shared(_ p: BusinessProfile) -> BusinessProfile {
         var copy = p
         copy.appearance = nil
+        copy.appearanceMigratedToDarkDefault = nil
         copy.remindersEnabled = nil
         copy.chosenPlan = nil
         return copy
@@ -194,6 +195,7 @@ public struct AccountMoneySettings: Equatable, Codable, Sendable {
     public func apply(to d: inout AppData) {
         var p = profile
         p.appearance = d.profile.appearance
+        p.appearanceMigratedToDarkDefault = d.profile.appearanceMigratedToDarkDefault
         p.remindersEnabled = d.profile.remindersEnabled
         p.chosenPlan = d.profile.chosenPlan
         d.profile = p

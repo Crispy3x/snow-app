@@ -48,6 +48,9 @@ public struct BusinessProfile: Equatable, Codable, Sendable {
     public var chosenPlan: PlanTier?
     /// "dark", "light" or "system". Nil means dark, the app's default look.
     public var appearance: String?
+    /// Set once the one-time move to the dark default has run (`migrateAppearanceToDarkDefault`), so a person who picks
+    /// Match my device again afterwards keeps it. Nil on installs from before the move.
+    public var appearanceMigratedToDarkDefault: Bool?
     /// Phone reminders (tomorrow's jobs, overdue invoices, snow coming, trial ending). Nil means off until turned on in Settings.
     public var remindersEnabled: Bool?
     public var remindersOn: Bool { remindersEnabled ?? false }
@@ -72,6 +75,26 @@ public struct BusinessProfile: Equatable, Codable, Sendable {
     public var currencySettings: CurrencySettings?
 
     public init() {}
+
+    /// The look the app opens in: "dark" (also for nil and anything unknown), "light" or "system".
+    public var resolvedAppearance: String {
+        switch appearance {
+        case "light": return "light"
+        case "system": return "system"
+        default: return "dark"
+        }
+    }
+
+    /// Dark is the app's default look. Installs from before saved "system" (Match my device), which showed the light
+    /// variant on phones in light mode. This moves a stored "system" to "dark" once; afterwards the flag keeps a later
+    /// choice of Match my device or Light as it is. Returns true when something changed and should be saved.
+    @discardableResult
+    public mutating func migrateAppearanceToDarkDefault() -> Bool {
+        guard appearanceMigratedToDarkDefault != true else { return false }
+        if appearance == "system" { appearance = "dark" }
+        appearanceMigratedToDarkDefault = true
+        return true
+    }
 }
 
 public enum OnboardingStepID: String, CaseIterable, Codable, Sendable {
