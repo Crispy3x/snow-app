@@ -58,6 +58,7 @@ struct BobHeader: View {
                             .overlay(Circle().stroke(Look.stroke, lineWidth: 1))
                             .contentShape(Circle())
                     }
+                    .tint(Color.primary)
                     .accessibilityLabel("More")
                     RoundIconButton(icon: "square.and.pencil", label: "New message", action: onNewChat)
                         .disabled(!canStartNew).opacity(canStartNew ? 1 : 0.4)
@@ -232,8 +233,8 @@ struct BobChangeCard: View {
         let tint = Theme.accent(model.data.profile.accentColor)
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: kind.icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(tint)
-                .frame(width: 38, height: 38)
-                .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .frame(width: 34, height: 34)
+                .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(kind.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
                 Text(text).font(.subheadline.weight(.medium)).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
@@ -241,10 +242,10 @@ struct BobChangeCard: View {
             Spacer(minLength: 4)
             Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Look.good)
         }
-        .padding(12)
+        .padding(.horizontal, 12).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Look.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Look.stroke, lineWidth: 1))
+        .background(Look.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Look.stroke, lineWidth: 1))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(kind.title) done: \(text)")
     }

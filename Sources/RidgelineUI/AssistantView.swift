@@ -229,8 +229,8 @@ private struct LineView: View {
                             }
                         }
                     }
-                    .padding(.leading, BobMessageRow.avatarColumn)
-                    .padding(.trailing, 40)
+                    .padding(.leading, BobMessageRow.avatarColumn + BobBubbleShape.tailWidth)
+                    .padding(.trailing, 24)
                     .padding(.top, 2)
                 }
             }
