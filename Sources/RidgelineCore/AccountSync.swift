@@ -492,7 +492,7 @@ extension TeamSync {
     }
 
     /// The newest migration level the app knows about.
-    public static var latestServerLevel: Int { AccountSync.level }
+    public static var latestServerLevel: Int { TeamSync.jobPrivateLevel }
 
     /// Whether to ask the server again which migrations it has: while it is below the newest level, every 15 minutes.
     public static func needsServerLevelCheck(_ state: TeamSyncState, now: Date) -> Bool {

@@ -13,6 +13,18 @@ create table if not exists auth.users (
   email text unique
 );
 
+-- The two GoTrue tables revoke_user_sessions (0009) clears. Supabase's have more columns; these are the ones it uses.
+create table if not exists auth.sessions (
+  id      uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users on delete cascade
+);
+create table if not exists auth.refresh_tokens (
+  id         bigserial primary key,
+  token      text,
+  user_id    varchar(255),
+  session_id uuid references auth.sessions on delete cascade
+);
+
 -- Same definition Supabase uses.
 create or replace function auth.uid() returns uuid language sql stable as $$
   select coalesce(

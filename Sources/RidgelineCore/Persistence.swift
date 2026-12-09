@@ -195,7 +195,18 @@ public struct FileStore: Sendable {
     public func save(_ appData: AppData) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let data = try Self.encoder.encode(appData)
-        try data.write(to: url, options: .atomic)
+        try data.write(to: url, options: Self.writeOptions)
+    }
+
+    /// Atomic, and on iPhone and iPad encrypted by the device until it is first unlocked after a restart (the business's
+    /// records are unreadable on a phone that was switched off and not unlocked since). Not "complete" protection: the
+    /// app reads its file in the background (client activity, weather alerts) while the phone is locked.
+    public static var writeOptions: Data.WritingOptions {
+        #if os(iOS) || os(watchOS) || os(tvOS) || os(visionOS)
+        return [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+        #else
+        return [.atomic]
+        #endif
     }
 
     public struct Recovery: Sendable {

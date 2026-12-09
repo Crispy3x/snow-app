@@ -3,7 +3,6 @@ import Foundation
 import Security
 
 /// Small wrapper for secrets such as the routing server token. Secrets never go in the data file.
-/// Not yet compiled or run: needs Xcode.
 enum KeychainStore {
     private static let service = "app.ridgelineops"
 
@@ -17,7 +16,9 @@ enum KeychainStore {
         guard !value.isEmpty else { return true }
         var item = query(key)
         item[kSecValueData as String] = Data(value.utf8)
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        // Readable once the phone was unlocked after a restart (background sync needs that), and never copied to another
+        // device through a backup: a restored or new phone signs in again instead of carrying the old tokens over.
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 

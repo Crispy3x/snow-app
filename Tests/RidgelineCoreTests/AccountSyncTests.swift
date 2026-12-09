@@ -165,7 +165,7 @@ final class AccountSyncTests: XCTestCase {
         s.serverLevelCheckedAt = t0
         XCTAssertFalse(TeamSync.needsServerLevelCheck(s, now: t0 + 60))
         XCTAssertTrue(TeamSync.needsServerLevelCheck(s, now: t0 + 16 * 60))
-        s.serverLevel = AccountSync.level
+        s.serverLevel = TeamSync.latestServerLevel
         XCTAssertFalse(TeamSync.needsServerLevelCheck(s, now: t0 + 99_999))
     }
 

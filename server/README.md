@@ -82,6 +82,7 @@ The app works with no setup against the Ridgeline Ops server (`https://ridgeline
 | `PORTAL_MAX_COMPANIES` | 20000 | Most businesses on the server (503 after that). |
 | `PORTAL_MAX_SITES_PER_COMPANY` | 2000 | Most client pages one business may hold. |
 | `PORTAL_COMPANY_EMAIL_DAILY_CAP` | 200 | Emails per day for one business (`EMAIL_DAILY_CAP` stays the limit for the whole server). |
+| `PORTAL_NEW_COMPANY_EMAIL_DAILY_CAP` | 40 | Emails per day for a business in its first 24 hours after registering (limits throwaway registrations). |
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -188,7 +189,7 @@ On my way, the service report after each visit, and payment reminders (3 days be
 
 ### Crash and freeze reports (`crash.mjs`)
 `POST /v1/crash` takes crash, hang, CPU and disk-write reports from the app (Apple's MetricKit, collected by `RidgelineUI/CrashReporter.swift`) plus "closed while open" notices, and emails a short summary to `SUPPORT_EMAIL` through the same Resend account. The person can turn it off in Settings, "Send crash reports to the developer" (on by default; the privacy policy says so).
-- **No business data:** the phone cleans MetricKit's JSON to a list of allowed keys first (call stacks, the kind of failure, versions, device model; `CrashReportRedactor` in `Sources/RidgelineCore/CrashReports.swift`). Exception messages that could quote app values, the region setting and memory maps are dropped there.
+- **No business data:** the phone cleans MetricKit's JSON to a list of allowed keys first (call stacks, the kind of failure, versions, device model; `CrashReportRedactor` in `Sources/RidgelineCore/CrashReports.swift`). Exception messages that could quote app values, the region setting and memory maps are dropped there. The server checks again before keeping or emailing it (`scrubDiagnostic` in `crash.mjs`): email addresses, phone numbers, web addresses and long tokens are replaced, odd keys are dropped, and depth and size are capped.
 - **Who may call:** the same as feedback (app tokens, owner token, business key). Anything else gets 401.
 - **Body:** `{ deviceId, kind: "crash" | "hang" | "cpuException" | "diskWriteException" | "uncleanExit", summary, appVersion, osVersion, deviceModel, occurredAt, topFrames: [up to 12 strings], screen?, diagnostic?: { cleaned MetricKit JSON } }`. The device id is only for the per-device limit; it is never stored, logged or emailed.
 - **Email:** subject `[Crash] Crash in 1.5 (110): EXC_BAD_ACCESS (SIGSEGV)`, the top frames, and the cleaned JSON attached. One email per signature (kind, failure, top five frames and app version) per `CRASH_DEDUPE_HOURS`; repeats are counted and the next email says "Also seen N more times". At most `CRASH_EMAIL_DAILY_CAP` emails a day for the whole server.

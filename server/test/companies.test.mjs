@@ -292,3 +292,17 @@ test('a business that published nothing for a whole season, and has no pages lef
   assert.equal(s.server.portal._state().companies[b.companyId], undefined);
   assert.equal((await s.snapshot(a.key, [A1])).status, 401);                     // the app then registers again
 });
+
+test('email: a business registered less than a day ago gets a smaller daily share (security review)', async (t) => {
+  const s = await boot({ companyEmailDailyCap: 200, newCompanyEmailDailyCap: 3, emailDailyCap: 1000 }); t.after(s.close);
+  const a = (await s.register()).body;
+  const msg = { to: 'client@example.com', subject: 'Invoice', text: 'Hello' };
+  const send = (key, n) => s.call('POST', '/v1/send/email', { messages: Array.from({ length: n }, () => msg) }, key);
+  assert.equal((await send(a.key, 3)).status, 200);
+  assert.equal((await send(a.key, 1)).status, 429);
+  assert.equal((await send('owner-token', 10)).status, 200);                     // owner tokens are not a business
+  s.clock.advance(86_400_000 + 1000);
+  assert.equal((await send(a.key, 50)).status, 200);                             // after its first day, the full share
+  assert.equal(loadPortalConfig({}).newCompanyEmailDailyCap, 40);
+  assert.equal(loadPortalConfig({ PORTAL_NEW_COMPANY_EMAIL_DAILY_CAP: '5' }).newCompanyEmailDailyCap, 5);
+});

@@ -112,7 +112,7 @@ export function emailHtml({ company, heading, lines = [], facts = [], photos = [
   return `${h}</td></tr></table></body></html>`;
 }
 
-export function createNotices({ config, getState, save, now, fetchImpl, log, emailDaily, sendJson, jsonBody, escapeHtml, cleanText, isValidEmail, cleanTimeZone, history }) {
+export function createNotices({ config, companyEmailCap = () => config.companyEmailDailyCap, getState, save, now, fetchImpl, log, emailDaily, sendJson, jsonBody, escapeHtml, cleanText, isValidEmail, cleanTimeZone, history }) {
   const key = config.noticeKey || null;
   const base = () => (config.publicUrl || '').replace(/\/+$/, '');
   const emailReady = () => Boolean(key && config.resendKey && config.fromEmail && base());
@@ -204,7 +204,7 @@ export function createNotices({ config, getState, save, now, fetchImpl, log, ema
     const day = new Date(now()).toISOString().slice(0, 10);
     const used = emailDaily.get(day) ?? 0;
     if (used >= config.emailDailyCap) return false;
-    if (scope && (emailDaily.get(`${day}|${scope}`) ?? 0) >= config.companyEmailDailyCap) return false;
+    if (scope && (emailDaily.get(`${day}|${scope}`) ?? 0) >= companyEmailCap(scope)) return false;
     return true;
   }
   function countSent(scope) {
@@ -452,7 +452,7 @@ export function createNotices({ config, getState, save, now, fetchImpl, log, ema
     const day = new Date(now()).toISOString().slice(0, 10);
     sendJson(res, 200, { emailReady: emailReady(), settings: biz ? biz.settings : settingsClean({}), contacts: biz ? Object.keys(biz.contacts).length : 0,
       pendingReports: Object.values(st().reports).filter((r) => r.owner === scope && r.status === 'pending').length,
-      sentToday: scope ? emailDaily.get(`${day}|${scope}`) ?? 0 : emailDaily.get(day) ?? 0, dailyCap: scope ? config.companyEmailDailyCap : config.emailDailyCap });
+      sentToday: scope ? emailDaily.get(`${day}|${scope}`) ?? 0 : emailDaily.get(day) ?? 0, dailyCap: scope ? companyEmailCap(scope) : config.emailDailyCap });
   }
 
   function pendingList(res, auth) {

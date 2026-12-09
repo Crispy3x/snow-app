@@ -1,5 +1,5 @@
 -- Row level security tests for the migrations (0001 team sync, 0002 tracker keys, 0003 saved routes, 0004 Pro foundation,
--- 0007 subcontractors and timesheet approval, 0008 account sync).
+-- 0007 subcontractors and timesheet approval, 0008 account sync, 0009 security hardening: the full role x kind matrix).
 -- Run with tests/run.sh (loads tests/supabase_stub.sql and the migration into a scratch database first).
 -- Every check prints one line starting with PASS or FAIL; a summary is printed at the end.
 \set ON_ERROR_STOP 1
@@ -397,8 +397,8 @@ select t.ok('the newer route is kept', (select data->>'name' = 'Crew 1' from pub
 select t.fails('a route that is not a JSON object is refused', format($f$
   select t.push_route(%L, %L, '[]', '2026-12-01T10:00:00Z')$f$, :'ba', :'R3'));
 select t.fails('owner cannot hard delete a route (tombstones only)', format($f$
-  do $d$ begin if (select count(*) from (delete from public.saved_routes where id = %L returning 1) x) = 0 then
-    raise exception 'nothing deleted'; end if; end $d$$f$, :'R2'));
+  do $d$ declare n int; begin with x as (delete from public.saved_routes where id = %L returning 1) select count(*) into n from x;
+    if n = 0 then raise exception 'nothing deleted'; end if; end $d$$f$, :'R2'));
 reset role; select t.login(:'mgrA');
 select t.ok('a manager (editJobs) reads every route', (select count(*) = 2 from public.saved_routes));
 select t.succeeds('a manager renames a route with a newer updatedAt', format($f$
@@ -542,8 +542,8 @@ select t.fails('an unknown document kind is refused',
 select t.fails('a document path without a property is refused',
   format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, :'ba' || '/siteMap/x.pdf'));
 select t.fails('office cannot overwrite a stored file (no update policy)',
-  $f$do $d$ begin if (select count(*) from (update storage.objects set name = name || '.x' where bucket_id = 'documents' returning 1) x) = 0 then
-    raise exception 'nothing updated'; end if; end $d$$f$);
+  $f$do $d$ declare n int; begin with x as (update storage.objects set name = name || '.x' where bucket_id = 'documents' returning 1) select count(*) into n from x;
+    if n = 0 then raise exception 'nothing updated'; end if; end $d$$f$);
 reset role; select t.login(:'viewA');
 select t.ok('viewClients reads the site map and insurance certificate, not the contract',
   (select count(*) = 2 from storage.objects where bucket_id = 'documents')
@@ -727,7 +727,7 @@ insert into public.members (business_id, user_id, member_id, role, permissions, 
   (:'ba', :'acctA', :'MA9', 'office', '{manageSettings,viewRevenue}', 'books', false),
   (:'ba', :'setA',  :'MAA', 'office', '{manageSettings}', 'settings', false);
 select t.login(:'ownerA');
-select t.ok('ridgeline_schema_level() says 8', public.ridgeline_schema_level() = 8);
+select t.ok('ridgeline_schema_level() says 8 or later', public.ridgeline_schema_level() >= 8);
 select t.succeeds('owner pushes a contract, an expense, the three kinds of settings and a visit''s weather', format($f$
   select t.push(%1$L, 'contract', %2$L, '{"season":"2026-27","terms":{"perPush":{"rate":{"cents":5500}}}}', false, '{}', %3$L, %4$L);
   select t.push(%1$L, 'expense', %5$L, '{"amount":{"cents":8000},"vendor":"Holiday","receiptPhoto":"R1.jpg"}');
@@ -836,6 +836,299 @@ select t.ok('note_seen for a business you are not in changes nothing', (select c
 reset role; select t.login(:'loner');
 select t.fails('anon-like callers cannot call note_seen without a login', $$set role anon; select public.note_seen(gen_random_uuid())$$);
 reset role;
+
+-- ===================================================================================================
+-- 0009 security hardening: the full permission matrix (every role x every kind, read and write), storage, the crew
+-- map, cut-off sessions, job prices and table privileges. Business X is new so earlier sections do not interfere.
+-- ===================================================================================================
+\echo '--- 0009: permission matrix setup'
+\set ownerX  'aa000000-0000-0000-0000-000000000001'
+\set mgrX    'aa000000-0000-0000-0000-000000000002'
+\set dispX   'aa000000-0000-0000-0000-000000000003'
+\set crewX   'aa000000-0000-0000-0000-000000000004'
+\set officeX 'aa000000-0000-0000-0000-000000000005'
+\set bareX   'aa000000-0000-0000-0000-000000000006'
+\set subX    'aa000000-0000-0000-0000-000000000007'
+\set disX    'aa000000-0000-0000-0000-000000000008'
+\set XM2 'ab000000-0000-0000-0000-000000000002'
+\set XM3 'ab000000-0000-0000-0000-000000000003'
+\set XM4 'ab000000-0000-0000-0000-000000000004'
+\set XM5 'ab000000-0000-0000-0000-000000000005'
+\set XM6 'ab000000-0000-0000-0000-000000000006'
+\set XM7 'ab000000-0000-0000-0000-000000000007'
+\set XM8 'ab000000-0000-0000-0000-000000000008'
+\set XJ1 'ac000000-0000-0000-0000-000000000001'
+\set XS1 'ad000000-0000-0000-0000-000000000001'
+\set XC1 'ae000000-0000-0000-0000-000000000001'
+reset role;
+insert into auth.users (id, email) values
+  (:'ownerX', 'owner@x.test'), (:'mgrX', 'xmgr@crew.ridgelineops.app'), (:'dispX', 'xdisp@crew.ridgelineops.app'),
+  (:'crewX', 'xcrew@crew.ridgelineops.app'), (:'officeX', 'xoffice@crew.ridgelineops.app'),
+  (:'bareX', 'xbare@crew.ridgelineops.app'), (:'subX', 'xsub@crew.ridgelineops.app'), (:'disX', 'xdis@crew.ridgelineops.app');
+select t.login(:'ownerX');
+select public.create_business('Business X') as bx \gset
+reset role;
+insert into public.members (business_id, user_id, member_id, role, permissions, username, disabled) values
+  (:'bx', :'mgrX',    :'XM2', 'manager',    '{viewAllJobs,editJobs,logVisits,useTimeClock,viewClients,editClients,viewRequests,answerRequests,viewQuotes,editQuotes,viewRevenue,viewTeam,manageTeam,manageSettings}', 'xmgr', false),
+  (:'bx', :'dispX',   :'XM3', 'dispatcher', '{viewAllJobs,editJobs,viewClients,viewTeam}', 'xdisp', false),
+  (:'bx', :'crewX',   :'XM4', 'crewMember', '{logVisits,useTimeClock}', 'xcrew', false),
+  (:'bx', :'officeX', :'XM5', 'office',     '{viewClients,editClients,viewRevenue,viewQuotes,editQuotes}', 'xoffice', false),
+  (:'bx', :'bareX',   :'XM6', 'crewMember', '{}', 'xbare', false),
+  -- a subcontractor row that (wrongly) lists office permissions: the server caps them to logVisits / useTimeClock
+  (:'bx', :'subX',    :'XM7', 'subcontractor', '{logVisits,useTimeClock,viewRevenue,manageTeam,editJobs}', 'xsub', false),
+  (:'bx', :'disX',    :'XM8', 'manager',    '{viewAllJobs,editJobs,logVisits,useTimeClock,viewClients,editClients,viewQuotes,editQuotes,viewRevenue,viewTeam,manageTeam,manageSettings}', 'xdis', true);
+
+create table t.kinds (k text primary key, d jsonb not null);
+insert into t.kinds values
+  ('customer','{}'), ('site','{}'), ('member','{}'), ('memberPay','{}'), ('job','{}'), ('visit','{}'), ('timeEntry','{}'),
+  ('invoice','{}'), ('quote','{}'), ('storm','{}'), ('stormRun','{}'), ('routeRun','{}'), ('auditEntry','{"entityKind":"invoice"}'),
+  ('sitePrivate','{}'), ('stopClaim','{}'), ('subRoute','{}'), ('subStatement','{}'), ('subPayment','{}'),
+  ('timesheetWeek','{"status":"submitted"}'), ('contract','{}'), ('expense','{}'), ('visitWeather','{}'), ('setting','{}'),
+  ('moneySetting','{}'), ('ownerData','{}'), ('jobPrivate','{}');
+grant select on t.kinds to public;
+create function t.seed_id(k text) returns uuid language sql immutable as $$ select md5('seed-' || k)::uuid $$;
+
+-- One row of every kind, written by the owner (no assignees, no property).
+select t.login(:'ownerX');
+select t.ok('owner seeds one row of every kind (26)',
+  (select count(*) = 26 from (select t.push(:'bx', k, t.seed_id(k), d) from t.kinds) x));
+reset role;
+
+-- For each kind: may `uid` read the seeded row? Compared with the expected list.
+create function t.matrix_read(b uuid, uid uuid, who text, expected text[]) returns setof text language plpgsql as $$
+declare r record; seen boolean;
+begin
+  for r in select k from t.kinds order by k loop
+    perform t.login(uid);
+    select exists (select 1 from public.records where business_id = b and kind = r.k and id = t.seed_id(r.k)) into seen;
+    execute 'reset role';
+    return next t.ok(format('%s %s read %s', who, case when r.k = any (expected) then 'may' else 'may not' end, r.k),
+                     seen = (r.k = any (expected)));
+  end loop;
+end $$;
+
+-- For each kind: may `uid` insert a new row (no assignees, no property)? The insert is rolled back either way.
+create function t.matrix_write(b uuid, uid uuid, who text, expected text[]) returns setof text language plpgsql as $$
+declare r record; wrote boolean;
+begin
+  for r in select k, d from t.kinds order by k loop
+    perform t.login(uid);
+    begin
+      perform t.push(b, r.k, gen_random_uuid(), r.d);
+      raise exception 'RLT_ROLLBACK';
+    exception when others then
+      wrote := sqlerrm = 'RLT_ROLLBACK';
+    end;
+    execute 'reset role';
+    return next t.ok(format('%s %s write %s', who, case when r.k = any (expected) then 'may' else 'may not' end, r.k),
+                     wrote = (r.k = any (expected)));
+  end loop;
+end $$;
+grant execute on all functions in schema t to public;
+
+\echo '--- 0009: who reads what (every kind)'
+select t.matrix_read(:'bx', :'ownerX', 'owner', (select array_agg(k) from t.kinds));
+select t.matrix_read(:'bx', :'mgrX', 'manager (all 14 permissions)', (select array_agg(k) from t.kinds where k <> 'ownerData'));
+select t.matrix_read(:'bx', :'dispX', 'dispatcher (viewAllJobs, editJobs, viewClients, viewTeam)',
+  array['customer','site','member','job','visit','timeEntry','storm','stormRun','routeRun','stopClaim','subRoute','timesheetWeek','visitWeather','setting']);
+select t.matrix_read(:'bx', :'crewX', 'crew (logVisits, useTimeClock), unassigned rows',
+  array['member','storm','stormRun','stopClaim','setting']);
+select t.matrix_read(:'bx', :'officeX', 'office (clients, revenue, quotes)',
+  array['customer','site','member','memberPay','invoice','quote','storm','stormRun','auditEntry','sitePrivate','stopClaim','subStatement','subPayment','contract','expense','setting','moneySetting','jobPrivate']);
+select t.matrix_read(:'bx', :'bareX', 'member with no permissions', array['member','storm','stormRun','stopClaim','setting']);
+select t.matrix_read(:'bx', :'subX', 'subcontractor (office permissions on the row are ignored)', '{}');
+select t.matrix_read(:'bx', :'disX', 'switched-off manager', '{}');
+select t.matrix_read(:'bx', :'ownerB', 'owner of another business', '{}');
+select t.matrix_read(:'bx', :'crewB', 'crew of another business', '{}');
+select t.matrix_read(:'bx', :'loner', 'signed-in person with no business', '{}');
+
+\echo '--- 0009: who writes what (every kind)'
+select t.matrix_write(:'bx', :'ownerX', 'owner', (select array_agg(k) from t.kinds));
+select t.matrix_write(:'bx', :'mgrX', 'manager (all 14 permissions)', (select array_agg(k) from t.kinds where k <> 'ownerData'));
+select t.matrix_write(:'bx', :'dispX', 'dispatcher', array['job','storm','stormRun','routeRun','stopClaim','subRoute']);
+select t.matrix_write(:'bx', :'crewX', 'crew', array['visit','timeEntry','visitWeather']);
+select t.matrix_write(:'bx', :'officeX', 'office',
+  array['customer','site','invoice','quote','auditEntry','sitePrivate','subStatement','subPayment','contract','expense','jobPrivate']);
+select t.matrix_write(:'bx', :'bareX', 'member with no permissions', '{}');
+select t.matrix_write(:'bx', :'subX', 'subcontractor', array['timeEntry']);
+select t.matrix_write(:'bx', :'disX', 'switched-off manager', '{}');
+select t.matrix_write(:'bx', :'ownerB', 'owner of another business', '{}');
+select t.matrix_write(:'bx', :'crewB', 'crew of another business', '{}');
+
+\echo '--- 0009: anonymous callers'
+select t.login(null); set role anon;
+select t.fails('anon cannot read records', $$select count(*) from public.records$$);
+select t.fails('anon cannot read members', $$select count(*) from public.members$$);
+select t.fails('anon cannot read businesses', $$select count(*) from public.businesses$$);
+select t.fails('anon cannot read the crew map', $$select count(*) from public.crew_locations$$);
+select t.fails('anon cannot read tracker keys', $$select count(*) from public.portal_keys$$);
+select t.fails('anon cannot read saved routes', $$select count(*) from public.saved_routes$$);
+select t.fails('anon cannot revoke sessions', format($$select public.revoke_user_sessions(%L)$$, :'crewX'));
+reset role;
+select t.ok('anon may execute no function in public',
+  not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'EXECUTE')));
+select t.ok('every SECURITY DEFINER function in public pins its search_path',
+  not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public' and p.prosecdef
+                and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')));
+select t.ok('row level security is on for every table in public',
+  not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+              where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity));
+select t.ok('no policy in public or storage is USING (true) / WITH CHECK (true)',
+  not exists (select 1 from pg_policies where schemaname in ('public', 'storage')
+              and (coalesce(qual, '') ~* '^\(?true\)?$' or coalesce(with_check, '') ~* '^\(?true\)?$')));
+select t.ok('app logins have no TRUNCATE, REFERENCES or TRIGGER on any table in public',
+  not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+              where n.nspname = 'public' and c.relkind = 'r'
+                and (has_table_privilege('authenticated', c.oid, 'TRUNCATE') or has_table_privilege('anon', c.oid, 'TRUNCATE')
+                     or has_table_privilege('authenticated', c.oid, 'REFERENCES') or has_table_privilege('authenticated', c.oid, 'TRIGGER'))));
+select t.ok('app logins cannot write the members table (the Edge Function does)',
+  not has_table_privilege('authenticated', 'public.members', 'INSERT') and not has_table_privilege('authenticated', 'public.members', 'UPDATE')
+  and not has_table_privilege('authenticated', 'public.members', 'DELETE'));
+select t.ok('ridgeline_schema_level() says 9', public.ridgeline_schema_level() = 9);
+
+\echo '--- 0009: crew map (crew_locations)'
+select t.login(:'crewX');
+select t.succeeds('crew writes their own position', format($$insert into public.crew_locations (business_id, latitude, longitude) values (%L, 44.5, -73.2)$$, :'bx'));
+select t.fails('crew cannot empty the table (TRUNCATE)', $$truncate public.crew_locations$$);
+select t.ok('crew reads only their own row', (select count(*) = 1 and bool_and(user_id = :'crewX') from public.crew_locations));
+reset role; select t.login(:'subX');
+select t.succeeds('sub writes their own position', format($$insert into public.crew_locations (business_id, latitude, longitude) values (%L, 44.6, -73.3)$$, :'bx'));
+select t.ok('sub does not see the crew', (select count(*) = 1 from public.crew_locations));
+reset role; select t.login(:'disX');
+select t.fails('switched-off login cannot write a position', format($$insert into public.crew_locations (business_id, latitude, longitude) values (%L, 44.5, -73.2)$$, :'bx'));
+reset role; select t.login(:'crewB');
+select t.fails('another business''s crew cannot write into this business', format($$insert into public.crew_locations (business_id, latitude, longitude) values (%L, 44.5, -73.2)$$, :'bx'));
+select t.ok('another business sees none of it', (select count(*) = 0 from public.crew_locations where business_id = :'bx'));
+reset role; select t.login(:'dispX');
+select t.ok('dispatcher (editJobs) sees the crew map', (select count(*) = 2 from public.crew_locations where business_id = :'bx'));
+reset role; select t.login(:'officeX');
+select t.ok('office without editJobs / manageTeam does not', (select count(*) = 0 from public.crew_locations where business_id = :'bx'));
+reset role; select t.login(:'crewX');
+update public.crew_locations set user_id = :'dispX' where business_id = :'bx';
+reset role;
+select t.ok('crew cannot hand their row to another person (the server sets user_id)',
+  (select count(*) = 0 from public.crew_locations where business_id = :'bx' and user_id = :'dispX'));
+
+\echo '--- 0009: storage, one folder per business'
+select t.login(:'crewX');
+select t.succeeds('crew uploads a visit photo to their business folder',
+  format($$insert into storage.objects (bucket_id, name) values ('photos', %L)$$, :'bx' || '/' || :'XS1' || '/aa.jpg'));
+select t.fails('crew cannot upload into another business''s folder',
+  format($$insert into storage.objects (bucket_id, name) values ('photos', %L)$$, :'bb' || '/' || :'XS1' || '/bb.jpg'));
+select t.fails('crew cannot upload a receipt (money)',
+  format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, :'bx' || '/' || :'XC1' || '/receipt/r.jpg'));
+select t.fails('crew cannot upload a contract',
+  format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, :'bx' || '/' || :'XS1' || '/contract/c.pdf'));
+reset role; select t.login(:'officeX');
+select t.succeeds('office (viewRevenue) uploads a receipt',
+  format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, :'bx' || '/' || :'XC1' || '/receipt/r.jpg'));
+select t.succeeds('office (editClients + viewRevenue) uploads a contract',
+  format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, :'bx' || '/' || :'XS1' || '/contract/c.pdf'));
+select t.fails('office (no logVisits) cannot upload visit photos',
+  format($$insert into storage.objects (bucket_id, name) values ('photos', %L)$$, :'bx' || '/' || :'XS1' || '/oo.jpg'));
+select t.fails('a path that climbs out of the folder is refused',
+  format($$insert into storage.objects (bucket_id, name) values ('documents', %L)$$, :'bx' || '/../' || :'bb' || '/receipt/x.jpg'));
+reset role; select t.login(:'crewX');
+select t.ok('crew reads the photo but not the receipt or the contract',
+  (select count(*) = 1 from storage.objects where name like :'bx' || '/%' and bucket_id = 'photos')
+  and (select count(*) = 0 from storage.objects where name like :'bx' || '/%' and bucket_id = 'documents'));
+reset role; select t.login(:'dispX');
+select t.ok('dispatcher (no revenue) reads neither the receipt nor the contract',
+  (select count(*) = 0 from storage.objects where name like :'bx' || '/%' and bucket_id = 'documents'));
+reset role; select t.login(:'subX');
+select t.ok('sub reads no photo of a property not on their cards', (select count(*) = 0 from storage.objects where name like :'bx' || '/%'));
+select t.fails('sub cannot upload a photo of a property not on their cards',
+  format($$insert into storage.objects (bucket_id, name) values ('photos', %L)$$, :'bx' || '/' || :'XS1' || '/ss.jpg'));
+reset role; select t.login(:'disX');
+select t.ok('switched-off login reads no file', (select count(*) = 0 from storage.objects where name like :'bx' || '/%'));
+select t.fails('switched-off login cannot upload',
+  format($$insert into storage.objects (bucket_id, name) values ('photos', %L)$$, :'bx' || '/' || :'XS1' || '/dd.jpg'));
+reset role; select t.login(:'ownerB');
+select t.ok('another business reads none of the files', (select count(*) = 0 from storage.objects where name like :'bx' || '/%'));
+reset role; select t.login(:'ownerX');
+select t.ok('the owner reads every file of the business (3)', (select count(*) = 3 from storage.objects where name like :'bx' || '/%'));
+reset role;
+
+\echo '--- 0009: job prices live in jobPrivate'
+select t.login(:'ownerX');
+select t.succeeds('owner pushes a job with prices, assigned to crewX', format($$select t.push(%L, 'job', %L,
+  '{"title":"Plow","status":"scheduled","priceLines":[{"name":"Plow","cents":5000}],"invoicedVisits":{"2026-12-01":"%s"}}',
+  false, array[%L]::uuid[], %L, %L)$$, :'bx', :'XJ1', :'XC1', :'XM4', :'XS1', :'XC1'));
+select t.ok('the stored job row has no prices',
+  (select not (data ? 'priceLines') and not (data ? 'invoicedVisits') and data->>'title' = 'Plow'
+   from public.records where business_id = :'bx' and kind = 'job' and id = :'XJ1'));
+select t.ok('the prices are in the job''s jobPrivate row',
+  (select data->'priceLines'->0->>'cents' = '5000' and data ? 'invoicedVisits' and data->>'jobID' = upper(:'XJ1')
+   from public.records where business_id = :'bx' and kind = 'jobPrivate' and id = :'XJ1'));
+reset role; select t.login(:'crewX');
+select t.ok('assigned crew reads the job but no price', (select count(*) = 1 from public.records where business_id = :'bx' and kind = 'job' and id = :'XJ1')
+  and (select count(*) = 0 from public.records where business_id = :'bx' and kind = 'jobPrivate'));
+select t.succeeds('crew marks the job done, sending forged prices and a new title', format($$select t.push(%L, 'job', %L,
+  '{"title":"Hacked","status":"done","priceLines":[{"name":"Plow","cents":1}]}', false, array[%L]::uuid[], %L, %L)$$,
+  :'bx', :'XJ1', :'XM4', :'XS1', :'XC1'));
+reset role; select t.login(:'ownerX');
+select t.ok('status changed; title kept; no prices in the job row',
+  (select data->>'status' = 'done' and data->>'title' = 'Plow' and not (data ? 'priceLines')
+   from public.records where business_id = :'bx' and kind = 'job' and id = :'XJ1'));
+select t.ok('the forged prices did not reach jobPrivate',
+  (select data->'priceLines'->0->>'cents' = '5000' from public.records where business_id = :'bx' and kind = 'jobPrivate' and id = :'XJ1'));
+reset role; select t.login(:'dispX');
+select t.succeeds('dispatcher (editJobs, no revenue) edits the job with prices in it', format($$select t.push(%L, 'job', %L,
+  '{"title":"Plow and salt","status":"done","priceLines":[]}', false, array[%L]::uuid[], %L, %L)$$, :'bx', :'XJ1', :'XM4', :'XS1', :'XC1'));
+reset role; select t.login(:'ownerX');
+select t.ok('the dispatcher''s edit stuck but did not wipe the prices',
+  (select data->>'title' = 'Plow and salt' from public.records where business_id = :'bx' and kind = 'job' and id = :'XJ1')
+  and (select data->'priceLines'->0->>'cents' = '5000' from public.records where business_id = :'bx' and kind = 'jobPrivate' and id = :'XJ1'));
+reset role; select t.login(:'officeX');
+select t.succeeds('office (viewRevenue) changes the price through jobPrivate', format($$select t.push(%L, 'jobPrivate', %L,
+  '{"jobID":"%s","priceLines":[{"name":"Plow","cents":6000}]}')$$, :'bx', :'XJ1', upper(:'XJ1')));
+select t.ok('office reads the new price', (select data->'priceLines'->0->>'cents' = '6000' from public.records where business_id = :'bx' and kind = 'jobPrivate' and id = :'XJ1'));
+reset role; select t.login(:'subX');
+select t.fails('sub cannot write job prices', format($$select t.push(%L, 'jobPrivate', %L, '{}')$$, :'bx', :'XJ1'));
+reset role;
+
+\echo '--- 0009: cutting off old sessions'
+-- Tokens carry an iat (issued at). Log in with a token issued at a given time.
+create function t.login_at(uid uuid, iat timestamptz) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', '', false);
+  perform set_config('request.jwt.claims', json_build_object('sub', uid, 'iat', floor(extract(epoch from iat)))::text, false);
+  perform set_config('role', 'authenticated', false);
+end $$;
+grant execute on function t.login_at(uuid, timestamptz) to public;
+insert into auth.sessions (id, user_id) values ('99000000-0000-0000-0000-000000000001', :'crewX'), ('99000000-0000-0000-0000-000000000002', :'mgrX');
+insert into auth.refresh_tokens (token, user_id, session_id) values
+  ('rt-crew', :'crewX', '99000000-0000-0000-0000-000000000001'), ('rt-mgr', :'mgrX', '99000000-0000-0000-0000-000000000002');
+select t.login_at(:'crewX', now() - interval '10 minutes');
+select t.ok('before: crew with a 10-minute-old token reads their job', (select count(*) = 1 from public.records where business_id = :'bx' and kind = 'job'));
+reset role;
+select t.login(:'mgrX');
+select t.fails('a manager cannot call revoke_user_sessions (only the Edge Function can)', format($$select public.revoke_user_sessions(%L)$$, :'crewX'));
+reset role;
+set role service_role;
+select public.revoke_user_sessions(:'crewX');
+reset role;
+select t.ok('every session and refresh token of that login is gone',
+  (select count(*) = 0 from auth.sessions where user_id = :'crewX') and (select count(*) = 0 from auth.refresh_tokens where user_id = :'crewX'));
+select t.ok('other logins keep theirs', (select count(*) = 1 from auth.refresh_tokens where user_id = :'mgrX'));
+select t.login_at(:'crewX', now() - interval '10 minutes');
+select t.ok('after: the old token reads nothing', (select count(*) = 0 from public.records where business_id = :'bx'));
+select t.fails('after: the old token cannot write', format($$select t.push(%L, 'visit', gen_random_uuid(), '{}')$$, :'bx'));
+select t.fails('after: the old token cannot upload', format($$insert into storage.objects (bucket_id, name) values ('photos', %L)$$, :'bx' || '/' || :'XS1' || '/old.jpg'));
+select t.ok('after: the old token reads no file', (select count(*) = 0 from storage.objects where name like :'bx' || '/%'));
+select t.ok('after: the old token sees no team', (select count(*) = 0 from public.members where business_id = :'bx'));
+select t.ok('after: my_membership still answers (the app learns it must sign in again)', (select count(*) = 1 from public.my_membership()));
+reset role;
+select t.login_at(:'crewX', now() + interval '2 seconds');
+select t.ok('a new sign-in (token issued after the cut-off) works again', (select count(*) = 1 from public.records where business_id = :'bx' and kind = 'job'));
+reset role;
+select set_config('request.jwt.claims', '', false);
+select t.login(:'crewX');
+select t.ok('a token without an issue time does not count once a cut-off is set', (select count(*) = 0 from public.records where business_id = :'bx'));
+reset role;
+select set_config('request.jwt.claims', '', false);
 
 \echo '--- removing a user'
 reset role;

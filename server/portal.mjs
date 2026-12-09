@@ -68,6 +68,9 @@ export function loadPortalConfig(env = process.env) {
     maxCompanies: num(env.PORTAL_MAX_COMPANIES, 20_000),
     maxSitesPerCompany: num(env.PORTAL_MAX_SITES_PER_COMPANY, 2000),
     companyEmailDailyCap: num(env.PORTAL_COMPANY_EMAIL_DAILY_CAP, 200),
+    // A business registered less than a day ago (anyone with the app can register one) gets a smaller share, so a
+    // throwaway registration cannot send hundreds of emails from the business's address straight away.
+    newCompanyEmailDailyCap: num(env.PORTAL_NEW_COMPANY_EMAIL_DAILY_CAP, 40),
     dataFile: env.PORTAL_DATA_FILE || '',
     resendKey: env.RESEND_API_KEY || '',
     emailUrl: env.EMAIL_API_URL || 'https://api.resend.com/emails',
@@ -420,14 +423,20 @@ h3{font-size:1rem;margin:0;font-weight:700}.visit{border-top:1px solid var(--lin
 .embed main{max-width:none;padding:8px}.embed .card{margin:0 0 10px;padding:16px}.embed h1{font-size:1.35rem}.embed #map{height:220px}.err{color:var(--warn);font-weight:600}</style></head><body${extra.bodyAttrs || ''}><main>${inner}</main>${extra.tail || ''}</body></html>`;
   }
   const notFound = (res) => sendHtml(res, 404, page('Page not available', '<div class="card"><h1>This page is not available</h1><p>The link may be old or mistyped. Please contact your snow service provider.</p></div>'));
-  blast = createBlast({ config, getState: () => state, save, now, fetchImpl, log, emailDaily, sendJson, sendHtml, page, jsonBody, readBody, ipAllowed,
+  /** Emails a day for one business: PORTAL_COMPANY_EMAIL_DAILY_CAP, or the smaller new-business share in its first day. */
+  function companyEmailCap(company) {
+    const c = company ? state.companies[company] : null;
+    const young = c && Number.isFinite(c.createdAt) && now() - c.createdAt < DAY;
+    return young ? Math.min(config.companyEmailDailyCap, config.newCompanyEmailDailyCap ?? config.companyEmailDailyCap) : config.companyEmailDailyCap;
+  }
+  blast = createBlast({ config, companyEmailCap, getState: () => state, save, now, fetchImpl, log, emailDaily, sendJson, sendHtml, page, jsonBody, readBody, ipAllowed,
     pageFor: (unsub, owner) => (notices ? notices.pageForUnsub(unsub, owner) : null) });
   quotes = createQuotes({ config, getState: () => state, save, now, log, sendJson, sendHtml, page, jsonBody, readBody, ipAllowed, escapeHtml, cleanText, clientIp, formatMoney });
   stripePay = createStripe({ config: config.stripe || loadStripeConfig({}), portalConfig: config, getState: () => state, save, now, fetchImpl, log, sendJson, sendHtml, page,
     jsonBody, ipAllowed, escapeHtml, cleanText, formatMoney, emailDaily });
   qbo = createQbo({ config: config.qbo || loadQboConfig({}), portalConfig: config, getState: () => state, save, now, fetchImpl, log, sendJson, sendHtml, page,
     jsonBody, ipAllowed, escapeHtml });
-  notices = createNotices({ config, getState: () => state, save, now, fetchImpl, log, emailDaily, sendJson, jsonBody, escapeHtml, cleanText, isValidEmail, cleanTimeZone,
+  notices = createNotices({ config, companyEmailCap, getState: () => state, save, now, fetchImpl, log, emailDaily, sendJson, jsonBody, escapeHtml, cleanText, isValidEmail, cleanTimeZone,
     history: () => history });
   history = createHistory({ config, getState: () => state, save, now, log, sendJson, sendHtml, page, jsonBody, readBody, escapeHtml, cleanText, cleanTimeZone, formatMoney,
     parseBills, notices });
@@ -992,7 +1001,7 @@ h3{font-size:1rem;margin:0;font-weight:700}.visit{border-top:1px solid var(--lin
     // Each business also has its own daily share, so one business cannot use up the server's limit for everyone.
     const companyDay = auth.owner ? '' : `${day}|${auth.company}`;
     const usedByCompany = companyDay ? emailDaily.get(companyDay) ?? 0 : 0;
-    if (companyDay && usedByCompany + body.messages.length > config.companyEmailDailyCap) return sendJson(res, 429, { error: 'Daily email limit reached' });
+    if (companyDay && usedByCompany + body.messages.length > companyEmailCap(auth.company)) return sendJson(res, 429, { error: 'Daily email limit reached' });
     const results = [];
     let sent = 0;
     for (let i = 0; i < body.messages.length; i++) {

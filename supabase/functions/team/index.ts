@@ -17,14 +17,39 @@ const PERMISSIONS = [
   "answerRequests", "viewQuotes", "editQuotes", "viewRevenue", "viewTeam", "manageTeam", "manageSettings",
 ] as const;
 const EMAIL_DOMAIN = "crew.ridgelineops.app";
+// The same list the app refuses (RidgelineCore/Logins.swift, LoginRules.commonPasswords).
+const COMMON_PASSWORDS = new Set([
+  "password", "password1", "12345678", "123456789", "1234567890", "qwerty123", "qwertyuiop", "iloveyou", "11111111",
+  "00000000", "letmein1", "welcome1", "abc12345", "snowplow", "ridgeline",
+]);
+// Logins one business may have (owner included). Stops a runaway or hostile manager from filling the project with users.
+const MAX_MEMBERS_PER_BUSINESS = 200;
+// Team changes one login may make per minute, and password resets of one login per hour (best effort: kept in this
+// function instance's memory).
+const limitFromEnv = (name: string, fallback: number) => {
+  const v = Number(Deno.env.get(name) ?? "");
+  return Number.isFinite(v) && v > 0 ? v : fallback;
+};
+const actionsPerMinute = () => limitFromEnv("TEAM_ACTIONS_PER_MINUTE", 30);
+const resetsPerTargetPerHour = () => limitFromEnv("TEAM_RESETS_PER_HOUR", 10);
+const MAX_BODY_BYTES = 16_384;
+// Switching a login off also bans it at Supabase Auth, so it cannot sign in or renew a session (about 100 years).
+const BAN_FOREVER = "876000h";
 const USERNAME_RE = /^[a-z0-9._-]{3,32}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+// The app is a native iPhone app, which does not use CORS. No website is allowed to call this function from a browser
+// unless TEAM_ALLOWED_ORIGIN names it (one exact origin, for example https://ridgelineops.app).
+const ALLOWED_ORIGIN = (Deno.env.get("TEAM_ALLOWED_ORIGIN") ?? "").trim();
+const CORS: Record<string, string> = ALLOWED_ORIGIN
+  ? {
+    "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  }
+  : {};
+const SECURITY_HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
 class HttpError extends Error {
   constructor(public status: number, message: string) {
@@ -35,7 +60,7 @@ class HttpError extends Error {
 function reply(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...CORS, "Content-Type": "application/json" },
+    headers: { ...CORS, ...SECURITY_HEADERS, "Content-Type": "application/json" },
   });
 }
 
@@ -53,6 +78,7 @@ type MemberRow = {
   permissions: string[];
   username: string | null;
   disabled: boolean;
+  sessions_valid_after?: string | null;
 };
 
 // ---------- input validation ----------
@@ -80,10 +106,14 @@ function username(body: Record<string, unknown>): string {
   return v;
 }
 
-function password(body: Record<string, unknown>): string {
+function password(body: Record<string, unknown>, user: string): string {
   const v = body.password;
-  if (typeof v !== "string" || v.length < 8) throw new HttpError(400, "The password must be at least 8 characters.");
+  if (typeof v !== "string" || [...v].length < 8) throw new HttpError(400, "The password must be at least 8 characters.");
   if (new TextEncoder().encode(v).length > 72) throw new HttpError(400, "The password must be at most 72 characters.");
+  const lower = v.toLowerCase();
+  if (lower === user || COMMON_PASSWORDS.has(lower) || new Set(v).size <= 2) {
+    throw new HttpError(400, "That password is too easy to guess. Please choose another one.");
+  }
   return v;
 }
 
@@ -117,17 +147,68 @@ function bool(body: Record<string, unknown>, key: string): boolean {
 
 // ---------- caller and target ----------
 
-async function callerUserId(req: Request): Promise<string> {
+type Caller = { id: string; issuedAt: number | null };
+
+// When the access token was issued (its iat, in seconds), read only after Supabase Auth has checked the token.
+function issuedAt(token: string): number | null {
+  try {
+    const part = token.split(".")[1] ?? "";
+    const text = atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "="));
+    const iat = JSON.parse(text)?.iat;
+    return typeof iat === "number" && Number.isFinite(iat) ? iat : null;
+  } catch {
+    return null;
+  }
+}
+
+async function authenticate(req: Request): Promise<Caller> {
   const header = req.headers.get("Authorization") ?? "";
   const token = header.replace(/^Bearer\s+/i, "").trim();
-  if (!token) throw new HttpError(401, "Please sign in first.");
+  if (!token || token.length > 8192) throw new HttpError(401, "Please sign in first.");
   const { data, error } = await admin.auth.getUser(token);
   if (error || !data?.user) throw new HttpError(401, "Your sign-in has expired. Please sign in again.");
-  return data.user.id;
+  return { id: data.user.id, issuedAt: issuedAt(token) };
+}
+
+// A token issued before the login's sessions were cut off (new password, switched off) no longer counts.
+function sessionCutOff(row: MemberRow, who: Caller): boolean {
+  if (!row.sessions_valid_after) return false;
+  const cutoff = Math.floor(Date.parse(row.sessions_valid_after) / 1000);
+  return who.issuedAt === null || who.issuedAt < cutoff;
+}
+
+// ---------- rate limits (best effort, per function instance) ----------
+
+const hits = new Map<string, number[]>();
+function limited(key: string, max: number, windowMs: number): boolean {
+  const t = Date.now();
+  const recent = (hits.get(key) ?? []).filter((x) => t - x < windowMs);
+  if (recent.length >= max) {
+    hits.set(key, recent);
+    return true;
+  }
+  recent.push(t);
+  hits.set(key, recent);
+  if (hits.size > 10_000) for (const [k, v] of hits) if (!v.length || t - v[v.length - 1] >= 3_600_000) hits.delete(k);
+  return false;
+}
+
+// Cuts off every session of a login: refresh tokens deleted, older access tokens no longer count (0009_security_hardening.sql).
+async function revokeSessions(userId: string): Promise<void> {
+  const { error } = await admin.rpc("revoke_user_sessions", { p_user: userId });
+  if (!error) return;
+  if ((error as { code?: string }).code === "PGRST202") {
+    // Migration 0009 has not been run yet: nothing to call. Switched-off logins are still refused by row security.
+    console.warn("revoke_user_sessions is missing: run supabase/migrations/0009_security_hardening.sql");
+    return;
+  }
+  console.error("revoke_user_sessions failed", (error as { code?: string }).code ?? "");
+  throw new HttpError(500, "The change was saved, but phones that were signed in could not be signed out. Please try again.");
 }
 
 // Returns the caller's permission set in the business (all permissions for the owner), or throws 403.
-async function callerPermissions(businessId: string, userId: string): Promise<{ isOwner: boolean; perms: Set<string> }> {
+async function callerPermissions(businessId: string, who: Caller): Promise<{ isOwner: boolean; perms: Set<string> }> {
+  const userId = who.id;
   const notAllowed = new HttpError(403, "You are not allowed to manage this team.");
   const { data: biz, error: bizErr } = await admin.from("businesses").select("owner_id").eq("id", businessId)
     .maybeSingle();
@@ -138,7 +219,8 @@ async function callerPermissions(businessId: string, userId: string): Promise<{ 
   const { data: me, error: meErr } = await admin.from("members").select("*").eq("business_id", businessId)
     .eq("user_id", userId).maybeSingle<MemberRow>();
   if (meErr) throw new HttpError(500, "Could not check your access. Please try again.");
-  if (!me || me.disabled || !me.permissions.includes("manageTeam")) throw notAllowed;
+  if (!me || me.disabled || me.role === "subcontractor" || !me.permissions.includes("manageTeam")) throw notAllowed;
+  if (sessionCutOff(me, who)) throw new HttpError(401, "Your sign-in has expired. Please sign in again.");
   return { isOwner: false, perms: new Set(me.permissions) };
 }
 
@@ -174,10 +256,17 @@ function requireCanManage(target: MemberRow, caller: { isOwner: boolean; perms: 
 async function create(body: Record<string, unknown>, businessId: string, caller: { isOwner: boolean; perms: Set<string> }) {
   const memberId = uuid(body, "member_id");
   const name = username(body);
-  const pw = password(body);
+  const pw = password(body, name);
   const r = role(body);
   const perms = capForRole(r, permissions(body));
   requireSubset(perms, caller);
+
+  const { count, error: countErr } = await admin.from("members").select("user_id", { count: "exact", head: true })
+    .eq("business_id", businessId);
+  if (countErr) throw new HttpError(500, "Could not check your team. Please try again.");
+  if ((count ?? 0) >= MAX_MEMBERS_PER_BUSINESS) {
+    throw new HttpError(400, `A business can have at most ${MAX_MEMBERS_PER_BUSINESS} logins. Remove someone first.`);
+  }
 
   const { data: taken } = await admin.from("members").select("user_id").eq("username", name).maybeSingle();
   if (taken) throw new HttpError(409, "username taken");
@@ -220,11 +309,16 @@ async function resetPassword(
   body: Record<string, unknown>, businessId: string, caller: { isOwner: boolean; perms: Set<string> }, callerId: string,
 ) {
   const name = username(body);
-  const pw = password(body);
+  const pw = password(body, name);
   const target = await findTarget(businessId, name);
   requireCanManage(target, caller, callerId);
+  if (limited(`reset:${target.user_id}`, resetsPerTargetPerHour(), 3_600_000)) {
+    throw new HttpError(429, "Too many password changes for this person. Please wait an hour.");
+  }
   const { error } = await admin.auth.admin.updateUserById(target.user_id, { password: pw });
   if (error) throw new HttpError(500, "Could not change the password. Please try again.");
+  // The old password's phones are signed out: no renewing, and their current tokens stop counting.
+  await revokeSessions(target.user_id);
 }
 
 async function setAccess(
@@ -240,6 +334,12 @@ async function setAccess(
   const { error } = await admin.from("members").update({ role: r, permissions: perms, disabled })
     .eq("business_id", businessId).eq("user_id", target.user_id);
   if (error) throw new HttpError(500, "Could not save the new access. Please try again.");
+  if (disabled !== target.disabled) {
+    // Switched off: banned at Supabase Auth (no sign-in, no renewing) and every session cut off. Back on: unbanned.
+    const { error: banErr } = await admin.auth.admin.updateUserById(target.user_id, { ban_duration: disabled ? BAN_FOREVER : "none" });
+    if (banErr) console.error("ban change failed", banErr.status ?? "");
+  }
+  if (disabled) await revokeSessions(target.user_id);
 }
 
 async function remove(
@@ -292,20 +392,29 @@ async function deleteMe(callerId: string) {
 // ---------- entry point ----------
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method === "OPTIONS") return new Response(null, { status: ALLOWED_ORIGIN ? 204 : 403, headers: CORS });
   if (req.method !== "POST") return reply(405, { error: "Please use POST." });
 
   try {
+    const declared = Number(req.headers.get("Content-Length") ?? "0");
+    if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw new HttpError(413, "The request is too large.");
     let body: Record<string, unknown>;
     try {
-      const parsed = await req.json();
+      const raw = await req.text();
+      if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) throw new HttpError(413, "The request is too large.");
+      const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
       body = parsed as Record<string, unknown>;
-    } catch {
+    } catch (e) {
+      if (e instanceof HttpError) throw e;
       throw new HttpError(400, "The request body must be a JSON object.");
     }
 
-    const callerId = await callerUserId(req);
+    const who = await authenticate(req);
+    const callerId = who.id;
+    if (limited(`caller:${callerId}`, actionsPerMinute(), 60_000)) {
+      throw new HttpError(429, "Too many changes at once. Please wait a minute and try again.");
+    }
     const action = typeof body.action === "string" ? body.action : "";
     // Delete my account (App Store rule 5.1.1(v)): any signed-in person may delete their own login. An owner's
     // business, with every record and every employee login in it, goes too. Needs no business_id.
@@ -317,7 +426,7 @@ Deno.serve(async (req: Request) => {
       throw new HttpError(400, "Unknown action. Use create, reset_password, set_access or remove.");
     }
     const businessId = uuid(body, "business_id");
-    const caller = await callerPermissions(businessId, callerId);
+    const caller = await callerPermissions(businessId, who);
 
     switch (action) {
       case "create":

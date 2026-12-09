@@ -179,7 +179,7 @@ extension FileStore {
 
     private func writeCopy(_ bytes: Data, to destination: URL, savedAt: Date) {
         do {
-            try bytes.write(to: destination, options: .atomic)
+            try bytes.write(to: destination, options: FileStore.writeOptions)
             try? FileManager.default.setAttributes([.modificationDate: savedAt], ofItemAtPath: destination.path)
         } catch {
             // A missing copy is not worth stopping the app for; the main file is untouched.

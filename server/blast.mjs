@@ -22,7 +22,7 @@ export const UNSUB_TTL_DAYS = 400;              // a token unused for this long 
 export const MAX_TOKENS_PER_BUSINESS = 20_000;
 const MAX_PER_REQUEST = 100;
 
-export function createBlast({ config, getState, save, now, fetchImpl, log, emailDaily, sendJson, sendHtml, page, jsonBody, readBody, ipAllowed, pageFor = () => null }) {
+export function createBlast({ config, companyEmailCap = () => config.companyEmailDailyCap, getState, save, now, fetchImpl, log, emailDaily, sendJson, sendHtml, page, jsonBody, readBody, ipAllowed, pageFor = () => null }) {
   const unsubs = () => {
     const s = getState();
     if (!s.unsubs || typeof s.unsubs !== 'object' || Array.isArray(s.unsubs)) s.unsubs = {};
@@ -68,7 +68,7 @@ export function createBlast({ config, getState, save, now, fetchImpl, log, email
     const companyDay = auth.owner ? '' : `${day}|${auth.company}`;
     const usedByCompany = companyDay ? emailDaily.get(companyDay) ?? 0 : 0;
     let room = Math.max(0, config.emailDailyCap - used);
-    if (companyDay) room = Math.min(room, Math.max(0, config.companyEmailDailyCap - usedByCompany));
+    if (companyDay) room = Math.min(room, Math.max(0, companyEmailCap(auth.company) - usedByCompany));
     if (room === 0) return sendJson(res, 429, { error: 'Daily email limit reached', sent: 0, limited: list.length, remainingToday: 0 });
 
     const owner = scopeOf(auth);

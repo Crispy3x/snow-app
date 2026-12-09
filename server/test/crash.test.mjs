@@ -198,3 +198,32 @@ test('cleanCrash keeps known fields; the signature ignores the device and the ti
   assert.equal(email.attachments, undefined);
   assert.match(email.text, /\(none in this report\)/);
 });
+
+test('the diagnostic JSON is scrubbed on the server too: no emails, phones, tokens, links or odd keys (security review)', async (t) => {
+  const { scrubDiagnostic } = await import('../crash.mjs');
+  const dirty = {
+    callStackTree: DIAG.callStackTree,
+    diagnosticMetaData: { appVersion: '1.5', binaryUUID: '2C4E1A9B-1F2D-4F3B-9C3E-0A1B2C3D4E5F', note: 'owner bob@example.com 612-555-0142' },
+    leaked: ['https://example.com/c/AbCdEfGhIjKlMnOpQrStUv?x=1', 'sk-ant-api03-abcdefghijklmnop', 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlMTIz', 'Z'.repeat(40)],
+    'bad\nkey': 1,
+    long: 'x'.repeat(5000),
+  };
+  const clean = scrubDiagnostic(dirty);
+  const text = JSON.stringify(clean);
+  for (const bad of ['bob@example.com', '612-555-0142', 'https://', 'sk-ant', 'eyJhbGci', 'Z'.repeat(40), 'bad\nkey']) assert.ok(!text.includes(bad), bad);
+  assert.deepEqual(clean.callStackTree, DIAG.callStackTree);                      // call stacks are untouched
+  assert.equal(clean.diagnosticMetaData.binaryUUID, '2C4E1A9B-1F2D-4F3B-9C3E-0A1B2C3D4E5F');   // needed to symbolicate
+  assert.ok(clean.long.length <= 500);
+  // Deep nesting and prototype keys never break the server or pollute objects.
+  let deep = {}; const root = deep; for (let i = 0; i < 100; i++) { deep.n = {}; deep = deep.n; }
+  assert.doesNotThrow(() => scrubDiagnostic(root));
+  scrubDiagnostic(JSON.parse('{"__proto__":{"polluted":true}}'));
+  assert.equal(({}).polluted, undefined);
+
+  // And end to end: what is emailed is the scrubbed copy.
+  const s = await boot(); t.after(s.close);
+  assert.equal((await s.post(good({ diagnostic: dirty }))).status, 202);
+  const attached = Buffer.from(s.emails[0].body.attachments[0].content, 'base64').toString();
+  assert.ok(!attached.includes('bob@example.com'));
+  assert.ok(!attached.includes('sk-ant'));
+});

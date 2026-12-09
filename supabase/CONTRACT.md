@@ -150,6 +150,21 @@ saved_routes(business_id uuid references businesses on delete cascade,
   (409, or 400 "Duplicate") means the same file is already there. No update or delete policies: files are never
   overwritten. `delete_me` removes both buckets' folders of the business.
 
+## Security hardening (migration 0009)
+- `rpc/ridgeline_schema_level()` returns 9.
+- New kind `jobPrivate` (id = the job id; `data` = `{jobID, priceLines?, invoicedVisits?}`): read and written by the
+  owner and by members with `viewRevenue` who are not subcontractors. The trigger removes `priceLines` and
+  `invoicedVisits` from every `job` row and, when the writer may change prices (the owner, the service role or a
+  `viewRevenue` non-sub), keeps them in the job's `jobPrivate` row instead. At level 9 the app sends job rows without
+  them and the prices in `jobPrivate`.
+- A job update by a member without `editJobs` changes only `status`, `occurrenceStatuses`, `checkIns` and
+  `clientTexts`; any other key in the new data is replaced with the stored value.
+- `members.sessions_valid_after`: an access token issued before it no longer counts as a member (every helper checks
+  the token's `iat`). `rpc/revoke_user_sessions(p_user)` (service role only) sets it to now and deletes that user's
+  refresh tokens and sessions; the `team` function calls it after a password reset and when a login is disabled, and
+  bans a disabled login in Auth.
+- TRUNCATE, REFERENCES and TRIGGER are revoked from `anon` and `authenticated` on every table.
+
 ## Scope in the app
 Synced kinds: customer, site, job, visit, timeEntry, member, memberPay, plus saved routes in their own table; after
 migration 0004 also invoice, quote, sitePrivate, storm, stormRun, routeRun and auditEntry, and photo/document uploads.

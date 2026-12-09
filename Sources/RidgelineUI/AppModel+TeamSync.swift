@@ -476,6 +476,8 @@ extension AppModel {
                 return problem
             }
             mutateQuietly { d in
+                // A shared phone: the previous person's records go before this person's arrive (TeamAccessScrub.swift).
+                TeamSync.prepareForEmployee(&d, businessID: m.businessID, memberID: memberID, login: user)
                 if d.teamSync?.businessID != m.businessID {
                     d.teamSync = TeamSyncState(businessID: m.businessID, businessName: m.businessName, role: m.role, memberID: memberID, login: user)
                 }

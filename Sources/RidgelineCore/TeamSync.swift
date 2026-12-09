@@ -98,6 +98,8 @@ public enum SyncKind: String, CaseIterable, Codable, Sendable {
     // Account sync (server migration 0008, AccountSync.swift): contracts and expenses (revenue access), the verified
     // weather of each visit (append-only), and the business's settings in a few rows of fixed ids.
     case contract, expense, visitWeather, setting, moneySetting, ownerData
+    // Security review (server migration 0009, JobPrivate.swift): a job's prices and billed visits, out of the job row.
+    case jobPrivate
 
     /// The kinds synced since team sync first shipped (migration 0001).
     public static let roundOne: Set<SyncKind> = [.customer, .site, .member, .memberPay, .job, .visit, .timeEntry]
@@ -109,6 +111,7 @@ public enum SyncKind: String, CaseIterable, Codable, Sendable {
         case .stopClaim: return TeamSync.stormDispatchLevel
         case .subRoute, .subStatement, .subPayment, .timesheetWeek: return TeamSync.subcontractorLevel
         case .contract, .expense, .visitWeather, .setting, .moneySetting, .ownerData: return AccountSync.level
+        case .jobPrivate: return TeamSync.jobPrivateLevel
         default: return TeamSync.proFoundationLevel
         }
     }
@@ -335,7 +338,7 @@ public struct SyncWriter: Equatable, Sendable {
             if p.contains(.manageTeam) { return true }
             guard p.contains(.useTimeClock), let me = memberID else { return false }
             return assignees.contains(me)
-        case .contract, .expense: return p.contains(.viewRevenue)
+        case .contract, .expense, .jobPrivate: return p.contains(.viewRevenue)
         case .visitWeather: return p.contains(.logVisits)
         case .setting: return p.contains(.manageSettings)
         case .moneySetting: return p.contains(.manageSettings) && p.contains(.viewRevenue)
@@ -377,7 +380,7 @@ public struct SyncWriter: Equatable, Sendable {
             case .other: return false
             }
         case .subPayment: return p.contains(.viewRevenue) || p.contains(.manageTeam)
-        case .contract, .expense, .moneySetting: return p.contains(.viewRevenue)
+        case .contract, .expense, .moneySetting, .jobPrivate: return p.contains(.viewRevenue)
         case .ownerData: return false
         default: return true
         }
@@ -521,10 +524,19 @@ public enum TeamSync {
                 if let i = item(.memberPay, m.id, MemberPay(m)) { out.append(i) }
             }
         }
+        let splitPrices = splitsJobPrices(data)
         if kinds.contains(.job) {
             for j in data.jobs where wanted(j.id) {
                 let customer = j.customerID ?? j.siteID.flatMap { siteOwner[$0] }
-                if let i = item(.job, j.id, j, assignees: j.assigneeIDs, siteID: j.siteID, customerID: customer) { out.append(i) }
+                // Once the server has 0009, prices never go in the job row, which assigned crew can read (see `.jobPrivate`).
+                let row = splitPrices ? j.publicCopy : j
+                if let i = item(.job, j.id, row, assignees: j.assigneeIDs, siteID: j.siteID, customerID: customer) { out.append(i) }
+            }
+        }
+        if kinds.contains(.jobPrivate) && splitPrices {
+            for j in data.jobs where wanted(j.id) {
+                let customer = j.customerID ?? j.siteID.flatMap { siteOwner[$0] }
+                if let i = item(.jobPrivate, j.id, j.privateDetails, siteID: j.siteID, customerID: customer) { out.append(i) }
             }
         }
         if kinds.contains(.visit) {
@@ -660,6 +672,8 @@ public enum TeamSync {
             if item.kind == .memberPay, synced == nil, data.team.first(where: { $0.id == item.id }).map({ MemberPay($0).isEmpty }) ?? true { continue }
             // Likewise a property with no prices and no contract documents that was never shared.
             if item.kind == .sitePrivate, synced == nil, data.sites.first(where: { $0.id == item.id }).map({ $0.privateDetails.isEmpty }) ?? true { continue }
+            // And a job with no prices and nothing billed.
+            if item.kind == .jobPrivate, synced == nil, data.jobs.first(where: { $0.id == item.id }).map({ $0.privateDetails.isEmpty }) ?? true { continue }
             // An audit entry is pushed once; it is never sent again (the server keeps the first copy anyway).
             if item.kind == .auditEntry, synced != nil { continue }
             if item.kind == .visitWeather, synced != nil { continue }
@@ -792,7 +806,8 @@ public enum TeamSync {
             // A person who just arrived in this same batch has an empty pay item here; that is not an edit of ours.
             let emptyNewPay = kind == .memberPay && synced == nil && (data.team.first(where: { $0.id == row.id }).map { MemberPay($0).isEmpty } ?? true)
             // Likewise a property that just arrived has no prices here yet.
-            let emptyNewPrivate = kind == .sitePrivate && synced == nil && (data.sites.first(where: { $0.id == row.id }).map { $0.privateDetails.isEmpty } ?? true)
+            let emptyNewPrivate = (kind == .sitePrivate && synced == nil && (data.sites.first(where: { $0.id == row.id }).map { $0.privateDetails.isEmpty } ?? true))
+                || (kind == .jobPrivate && synced == nil && (data.jobs.first(where: { $0.id == row.id }).map { $0.privateDetails.isEmpty } ?? true))
             var unpushedEdit = local != nil && local != synced && !emptyNewPay && !emptyNewPrivate
             // Two drivers claimed the same stop: the same rule as the server decides, so every phone ends up agreeing.
             if unpushedEdit, kind == .stopClaim, !row.deleted, let mine = data.stormStopClaims.first(where: { $0.id == row.id }),
@@ -853,7 +868,13 @@ public enum TeamSync {
             put(here.map { $0.mergingPrivate(into: v.publicCopy) } ?? v.publicCopy, &data.sites)
         case .job:
             guard let v = decode(Job.self, from: row.data), v.id == row.id else { return false }
-            put(v, &data.jobs)
+            if splitsJobPrices(data) {
+                // The row has no prices: keep the ones this phone has (they come in `jobPrivate`).
+                let here = data.jobs.first { $0.id == v.id }
+                put(here.map { $0.mergingPrivate(into: v.publicCopy) } ?? v.publicCopy, &data.jobs)
+            } else {
+                put(v, &data.jobs)
+            }
         case .timeEntry:
             guard let v = decode(TimeEntry.self, from: row.data), v.id == row.id else { return false }
             put(v, &data.timeEntries)
@@ -935,6 +956,10 @@ public enum TeamSync {
         case .setting, .moneySetting, .ownerData:
             guard let section = AccountSection(id: row.id) else { return false }
             return AccountSync.apply(section, row.data, to: &data, mergeWithLocal: false, localWins: false)
+        case .jobPrivate:
+            guard let v = decode(JobPrivateDetails.self, from: row.data), v.jobID == row.id else { return false }
+            guard let i = data.jobs.firstIndex(where: { $0.id == v.jobID }) else { return true }   // job not visible here
+            data.jobs[i].applyPrivate(v)
         }
         return true
     }
@@ -977,6 +1002,8 @@ public enum TeamSync {
         case .contract: data.contracts.removeAll { $0.id == id }
         case .expense: data.expenses.removeAll { $0.id == id }
         case .visitWeather, .setting, .moneySetting, .ownerData: break       // proof and settings are never removed
+        case .jobPrivate:
+            if let i = data.jobs.firstIndex(where: { $0.id == id }) { data.jobs[i].applyPrivate(JobPrivateDetails(jobID: id)) }
         }
     }
 
@@ -1038,6 +1065,8 @@ public enum TeamSync {
             data.teamSync?.fingerprints[pay.key] = pay.fingerprint      // the stand-in's empty pay is never pushed
         }
         if m.disabled, data.session?.memberID == id { data.session = nil }
+        // A permission taken away: what it showed leaves this phone now, not only what the server sends from here on.
+        scrubUnreadable(&data)
     }
 
     /// True when the device holds business records worth keeping.

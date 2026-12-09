@@ -17,6 +17,7 @@ What is here:
 | `migrations/0003_saved_routes.sql` | Shares saved routes ("Crew 1") with the team, so the crew a route is assigned to gets it on their phone. Paste it after 0001. |
 | `migrations/0004_pro_foundation.sql` | Ridgeline Ops Pro: shares invoices, quotes, storms, route runs, property prices and the edit log with the team (never prices to crew), and adds private storage for photos and property documents. Paste it after 0003. |
 | `migrations/0007_subcontractors.sql` | Ridgeline Ops Pro phase 7: the Subcontractor role (sees only the stops sent to them, never prices or other clients), sub pay statements and payments, and weekly timesheet approval. Paste it after 0006. |
+| `migrations/0009_security_hardening.sql` | Security review: job prices move to a separate row only revenue logins read, crew can change only a job's status and check-ins, disabling a login or resetting its password signs out every phone it was on, and tighter table privileges. Paste it after 0008, only once every phone has the app update that knows job prices travel separately. |
 | `functions/team/index.ts` | A small server program ("Edge Function") the app uses to create, change and remove employee logins. |
 | `tests/` | Automated checks of the security rules and of the Edge Function (for developers; you don't need them). |
 
@@ -56,6 +57,11 @@ Employees get made-up email addresses that can't receive mail, and you should be
    role cannot be given out, sub route cards and pay statements are not shared, and timesheet approvals stay on the
    phone they were made on. After running it, redeploy the `team` function (step 4) so it accepts the Subcontractor
    role and keeps a subcontractor's permissions to logging visits and the time clock.
+9. After 0008, and only once every phone in the business has the app update that splits job prices, do the same with
+   `supabase/migrations/0009_security_hardening.sql`. Then redeploy the `team` function (step 4): disabling a login
+   or resetting a password then signs that person out on every phone, and the function checks password strength and
+   rate-limits changes. Optional function secrets: `TEAM_ALLOWED_ORIGIN` (only if a web page must call it; leave unset
+   for the app), `TEAM_ACTIONS_PER_MINUTE` (default 30) and `TEAM_RESETS_PER_HOUR` (default 10 per person).
 
 ### 4. Deploy the `team` Edge Function
 Pick **one** of the two ways. Either way, **JWT verification must stay ON** (it is on by default). Do not turn it off

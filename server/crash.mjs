@@ -54,6 +54,52 @@ export function crashEmailProblem(config) {
 const digest = (s) => crypto.createHash('sha256').update(s).digest();
 const oneLine = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
+// The phone already reduces MetricKit's JSON to call stacks and metadata. The server checks again before keeping or
+// emailing it, so a report from an old or modified app never carries personal details: email addresses, phone
+// numbers, long tokens and keys, and web addresses are replaced, keys are limited to plain names, and the depth, size
+// and number of values are capped.
+const SCRUB_MAX_DEPTH = 24;
+const SCRUB_MAX_NODES = 20_000;
+const SCRUB_MAX_STRING = 500;
+const UUID_ONLY_RE = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
+const SAFE_KEY_RE = /^[A-Za-z0-9_.\- ]{1,80}$/;
+const SCRUB_PATTERNS = [
+  [/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email]'],
+  [/\b(?:https?|ftp):\/\/\S+/gi, '[url]'],
+  [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g, '[token]'],
+  [/\b(?:sk|pk|rk|whsec|re|sb)[-_][A-Za-z0-9_-]{8,}/g, '[token]'],
+  [/[A-Za-z0-9+/_-]{32,}={0,2}/g, (m) => (UUID_ONLY_RE.test(m) ? m : '[token]')],   // binary UUIDs stay for symbolication
+  [/\+?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g, '[phone]'],
+];
+
+/** The diagnostic JSON with personal details replaced. Never throws; returns a plain object. */
+export function scrubDiagnostic(value) {
+  let nodes = 0;
+  const text = (s) => {
+    let out = s.slice(0, SCRUB_MAX_STRING);
+    for (const [re, mark] of SCRUB_PATTERNS) out = out.replace(re, mark);
+    return out;
+  };
+  const walk = (v, depth) => {
+    if (++nodes > SCRUB_MAX_NODES || depth > SCRUB_MAX_DEPTH) return null;
+    if (typeof v === 'string') return text(v);
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    if (typeof v === 'boolean' || v === null) return v;
+    if (Array.isArray(v)) return v.slice(0, 2000).map((x) => walk(x, depth + 1));
+    if (typeof v === 'object') {
+      const out = Object.create(null);
+      for (const [k, x] of Object.entries(v)) {
+        if (!SAFE_KEY_RE.test(k) || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+        out[k] = walk(x, depth + 1);
+      }
+      return { ...out };
+    }
+    return null;
+  };
+  const cleaned = walk(value, 0);
+  return cleaned && typeof cleaned === 'object' && !Array.isArray(cleaned) ? cleaned : {};
+}
+
 /** Checks the app's JSON. Returns { error } or { value } with only the known, cleaned fields. */
 export function cleanCrash(body, now = Date.now()) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Body must be a JSON object' };
@@ -64,7 +110,7 @@ export function cleanCrash(body, now = Date.now()) {
   let diagnostic = null;
   if (body.diagnostic !== undefined && body.diagnostic !== null) {
     if (typeof body.diagnostic !== 'object' || Array.isArray(body.diagnostic)) return { error: 'diagnostic must be a JSON object' };
-    diagnostic = body.diagnostic;
+    diagnostic = scrubDiagnostic(body.diagnostic);
   }
   const t = typeof body.occurredAt === 'string' ? Date.parse(body.occurredAt) : NaN;
   const occurredAt = new Date(Number.isFinite(t) && t <= now + 86_400_000 ? t : now).toISOString();
