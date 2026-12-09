@@ -772,7 +772,8 @@ struct DriveModeView: View {
                     if let problem {
                         ProblemText(message: problem, tone: .storm)
                     }
-                    actions(s, stop, includeLog: false)
+                    // Photo and Salt and log are in the bottom bar; Failed sits with Call and Text, out of the thumb's way.
+                    actions(s, stop, includeLog: false, includePhotos: false, includeFailed: true)
                 }
                 .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
                 .frame(maxWidth: 640)
@@ -788,46 +789,46 @@ struct DriveModeView: View {
             PrimaryActionButton(title: next == nil ? "Done" : "Done, next stop", icon: "checkmark", height: Look.drivePrimaryHeight) { done(s, stop) }
                 .accessibilityHint(logs ? "Check out, log the visit and go to the next stop" : "Go to the next stop")
             HStack(spacing: 10) {
-                SecondaryActionButton(title: "Failed", icon: "xmark") { sheet = .skip(stop.id) }
-                    .accessibilityHint("Skip this stop with a reason")
+                if logs {
+                    SecondaryActionButton(title: stop.photoCount > 0 ? "Photos (\(stop.photoCount))" : "Add photo", icon: "camera.fill") { sheet = .work(stop.id) }
+                        .accessibilityHint("Before and after photos, stamped with the time and GPS")
+                }
                 SecondaryActionButton(title: logs ? "Salt and log" : "Note", icon: logs ? "list.bullet.clipboard" : "square.and.pencil") { sheet = .work(stop.id) }
             }
         }
         .background(PageBackdrop(glow: .accent))
     }
 
-    /// The visit as a timeline: checked in, photos, what Done will log, then Done.
+    /// The visit as a timeline, like Drive.dc.html: checked in, then each service this visit logs. Once checked in the
+    /// first service is Now and the rest Next; services unticked in Salt and log are left out. Photos show on the
+    /// check-in step's line.
     private func visitSteps(_ s: DriveSession, _ stop: RouteRun.Stop, logs: Bool, now: Date) -> [TimelineStep] {
         let inSite = stop.state != .pending
         var steps: [TimelineStep] = []
+        let photos = stop.photoCount == 0 ? nil : (stop.photoCount == 1 ? "1 photo saved" : "\(stop.photoCount) photos saved")
         if let at = stop.arrivedAt {
+            let detail = [checkInText(stop, at: at, end: stop.leftAt ?? now), photos].compactMap { $0 }.joined(separator: " · ")
             steps.append(TimelineStep(label: at.formatted(date: .omitted, time: .shortened),
                                       title: stop.checkInMethod == .gps ? "Checked in on site" : "Checked in",
-                                      detail: checkInText(stop, at: at, end: stop.leftAt ?? now),
-                                      icon: "mappin.and.ellipse", emphasis: .filled))
+                                      detail: detail, icon: "mappin.and.ellipse", emphasis: .filled))
         } else {
             steps.append(TimelineStep(label: "Now", title: "Check in", detail: "The GPS checks you in when you pull in.",
                                       icon: "mappin.and.ellipse", emphasis: .ring, labelColor: Look.stormText))
         }
-        if logs {
-            let photos = stop.photoCount
-            if photos > 0 {
-                steps.append(TimelineStep(label: "Done", title: photos == 1 ? "1 photo saved" : "\(photos) photos saved",
-                                          detail: stop.visitNote.isEmpty ? nil : stop.visitNote, icon: "camera.fill", emphasis: .tinted))
-            } else {
-                steps.append(TimelineStep(label: inSite ? "Now" : "Next", title: "Before and after photos",
-                                          detail: "Stamped with the time, address and GPS", icon: "camera.fill",
-                                          emphasis: inSite ? .ring : .muted, labelColor: inSite ? Look.stormText : nil))
-            }
-            if let site = site(for: stop) {
-                steps.append(TimelineStep(label: inSite ? "Ready" : "Next", title: "Saved with Done",
-                                          detail: visitParts(s, stop, site: site).joined(separator: " · "),
-                                          icon: "list.bullet.clipboard.fill", emphasis: inSite ? .tinted : .muted))
-            }
+        let site = site(for: stop)
+        let services = logs ? FieldVisit.ordered(stop.servicesDone ?? FieldVisit.defaultServices(for: site), site: site) : []
+        for (i, name) in services.enumerated() {
+            let current = inSite && i == 0
+            let detail: String? = i == 0 ? (site.map { visitParts(s, stop, site: $0).dropFirst().joined(separator: " · ") } ?? nil) : nil
+            steps.append(TimelineStep(label: current ? "Now" : "Next", title: name,
+                                      detail: (detail?.isEmpty ?? true) ? nil : detail,
+                                      emphasis: current ? .ring : .muted, labelColor: current ? Look.stormText : nil))
         }
-        steps.append(TimelineStep(label: "Next", title: "Done, next stop",
-                                  detail: s.run.openStops.first { $0.id != stop.id }.map { "Then \($0.title)" } ?? "The last stop on this route",
-                                  icon: "checkmark", emphasis: .muted))
+        if services.isEmpty {
+            steps.append(TimelineStep(label: "Next", title: "Done, next stop",
+                                      detail: s.run.openStops.first { $0.id != stop.id }.map { "Then \($0.title)" } ?? "The last stop on this route",
+                                      icon: "checkmark", emphasis: .muted))
+        }
         return steps
     }
 
@@ -1092,7 +1093,7 @@ struct DriveModeView: View {
                 }
                 actions(s, stop)
                 HStack(spacing: 10) {
-                    outcomeButton("Failed", icon: "xmark", tone: .bad) { sheet = .skip(stop.id) }
+                    outcomeButton("Failed", icon: "xmark", color: Look.bad) { sheet = .skip(stop.id) }
                         .frame(maxWidth: 140)
                         .accessibilityHint("Skip this stop with a reason")
                     PrimaryActionButton(title: "Done", icon: "checkmark", height: Look.drivePrimaryHeight) { done(s, stop) }
@@ -1266,7 +1267,8 @@ struct DriveModeView: View {
     }
 
     /// Call, Text, Photos, Salt & log (or Note) and Navigate. The stop page has Salt and log in its bottom bar.
-    @ViewBuilder private func actions(_ s: DriveSession, _ stop: RouteRun.Stop, includeLog: Bool = true) -> some View {
+    @ViewBuilder private func actions(_ s: DriveSession, _ stop: RouteRun.Stop, includeLog: Bool = true, includePhotos: Bool = true,
+                                      includeFailed: Bool = false) -> some View {
         let phone = stop.customerID.flatMap { id in d.customers.first { $0.id == id } }?.phone ?? ""
         let digits = phone.filter { $0.isNumber || $0 == "+" }
         let callURL = digits.count >= 7 ? URL(string: "tel:\(digits)") : nil
@@ -1274,7 +1276,7 @@ struct DriveModeView: View {
         HStack(alignment: .top, spacing: 6) {
             if let callURL { roundLink("Call", "phone.fill", callURL) }
             if let textURL { roundLink("Text", "message.fill", textURL) }
-            if stop.siteID != nil && d.can(.logVisits) {
+            if includePhotos && stop.siteID != nil && d.can(.logVisits) {
                 roundButton(stop.photoCount > 0 ? "Photos (\(stop.photoCount))" : "Photos", "camera.fill") { sheet = .work(stop.id) }
             }
             if includeLog {
@@ -1287,6 +1289,10 @@ struct DriveModeView: View {
             if navApp.isExternal, let url = NavigationHandoff.url(navApp, coordinate: stop.coordinate, address: stop.address) {
                 roundButton(navApp.shortName, "arrow.triangle.turn.up.right.diamond.fill") { openURL(url) }
                     .accessibilityLabel(NavigationHandoff.buttonTitle(navApp))
+            }
+            if includeFailed {
+                roundButton("Failed", "xmark") { sheet = .skip(stop.id) }
+                    .accessibilityHint("Skip this stop with a reason")
             }
         }
     }
@@ -1484,7 +1490,7 @@ struct DriveModeView: View {
             Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(filled ? Color.white : Color.primary)
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .padding(.horizontal, 14).padding(.vertical, 10)
-                .frame(maxWidth: filled ? .infinity : nil)
+                .frame(maxWidth: filled ? .infinity : nil, minHeight: Look.roundButton)
                 .background(filled ? AnyShapeStyle(tint) : AnyShapeStyle(Look.pill), in: Capsule())
         }
         .buttonStyle(.plain)
