@@ -623,6 +623,29 @@ struct SecondaryActionButton: View {
     }
 }
 
+/// A small pill for actions inside a card or a row (Save, Edit, Cancel, Start): accent when prominent, dark otherwise.
+/// 44 pt tall, so it stays glove-friendly.
+struct CompactPillButton: View {
+    let title: String
+    var icon: String?
+    var prominent = false
+    let action: () -> Void
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let icon { Image(systemName: icon).font(.subheadline.weight(.bold)) }
+                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+            }
+            .foregroundStyle(prominent ? Color.white : Color.primary)
+            .padding(.horizontal, 16).frame(minHeight: Look.roundButton)
+            .background(prominent ? AnyShapeStyle(Theme.accent(model.data.profile.accentColor)) : AnyShapeStyle(Look.pill), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 // MARK: - The paywall's look, shared: glow, hero, chips, check rows, selectable cards, timeline, pinned bar
 
 /// Which glow sits at the top of the page: the accent (normal), orange (a storm in progress) or none.

@@ -598,8 +598,7 @@ struct AssignedRoutesCard: View {
                         }
                         .buttonStyle(.plain)
                         if d.canStart(r) {
-                            Button("Start") { drive = DriveRequest(day: Date(), savedRouteID: r.id) }
-                                .font(.subheadline.weight(.semibold)).buttonStyle(.borderedProminent)
+                            CompactPillButton(title: "Start", prominent: true) { drive = DriveRequest(day: Date(), savedRouteID: r.id) }
                         }
                     }
                 }
@@ -631,25 +630,25 @@ struct RoutePendingCard: View {
             switch action.kind {
             case .saveRoutes(let drafts):
                 ForEach(Array(drafts.enumerated()), id: \.offset) { _, draft in preview(draft, tint: tint) }
-                HStack {
-                    Button { save(drafts, thenEdit: false) } label: { Label(working ? "Saving..." : "Save", systemImage: "bookmark.fill") }
-                        .buttonStyle(.borderedProminent).disabled(working)
-                    Button("Edit") { save(drafts, thenEdit: true) }.buttonStyle(.bordered).disabled(working)
-                    Button("Cancel") { model.cancelPending(action) }.buttonStyle(.bordered).disabled(working)
+                HStack(spacing: 8) {
+                    CompactPillButton(title: working ? "Saving..." : "Save", icon: "bookmark.fill", prominent: true) { save(drafts, thenEdit: false) }
+                        .disabled(working)
+                    CompactPillButton(title: "Edit") { save(drafts, thenEdit: true) }.disabled(working)
+                    CompactPillButton(title: "Cancel") { model.cancelPending(action) }.disabled(working)
                 }
             case .startRoute(let id, _):
                 Text(action.title).font(.headline)
                 Text(action.detail).font(.footnote).foregroundStyle(.secondary)
-                HStack {
-                    Button {
+                HStack(spacing: 8) {
+                    CompactPillButton(title: "Start", icon: "location.fill", prominent: true) {
                         working = true
                         Task {
                             await model.confirmPending(action)
                             drive = DriveRequest(day: Date(), savedRouteID: id)
                         }
-                    } label: { Label("Start", systemImage: "location.fill") }
-                    .buttonStyle(.borderedProminent).disabled(working)
-                    Button("Cancel") { model.cancelPending(action) }.buttonStyle(.bordered).disabled(working)
+                    }
+                    .disabled(working)
+                    CompactPillButton(title: "Cancel") { model.cancelPending(action) }.disabled(working)
                 }
             default:
                 EmptyView()
@@ -657,7 +656,7 @@ struct RoutePendingCard: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Look.page, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Look.pill.opacity(0.5), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .driveModeCover(item: $drive)
         .sheet(item: $editing) { target in SavedRoutesSheet(openID: target.routeID) }
     }

@@ -10,8 +10,7 @@ struct RestoreEarlierCopyButton: View {
     var body: some View {
         Group {
             if compact {
-                Button("Restore an earlier copy") { showing = true }
-                    .font(.footnote).buttonStyle(.bordered)
+                CompactPillButton(title: "Restore an earlier copy") { showing = true }
             } else {
                 SecondaryActionButton(title: "Restore an earlier copy...", icon: "clock.arrow.circlepath") { showing = true }
             }

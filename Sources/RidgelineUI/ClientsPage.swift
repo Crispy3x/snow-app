@@ -78,7 +78,7 @@ struct ClientsTabView: View {
                         if rows.isEmpty {
                             EmptyCard(icon: "person.2", title: "No clients yet", message: "Add your first client to get started.")
                             if model.data.customers.isEmpty && model.data.contracts.isEmpty && model.data.isOwnerSession {
-                                Button("Load sample clients to try the app") { model.loadDemoData() }.buttonStyle(.bordered)
+                                SecondaryActionButton(title: "Load sample clients to try the app", icon: "sparkles") { model.loadDemoData() }
                                 Text("Sample clients are made up. Remove them all with one tap here before you add real ones.")
                                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                             }

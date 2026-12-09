@@ -74,8 +74,7 @@ private struct WeatherContent: View {
                     Text("Showing the forecast from \(report.fetchedAt.formatted(date: .omitted, time: .shortened)). \(problem)")
                         .font(.footnote).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    Button("Retry") { Task { await model.refreshWeatherReport() } }
-                        .font(.footnote.weight(.semibold)).buttonStyle(.bordered)
+                    CompactPillButton(title: "Retry") { Task { await model.refreshWeatherReport() } }
                 }
                 .padding(12)
                 .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))

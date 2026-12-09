@@ -143,8 +143,7 @@ struct FeedbackSheet: View {
                     image.resizable().scaledToFit().frame(height: 120).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .accessibilityLabel("Attached screenshot")
                     Spacer()
-                    Button(role: .destructive) { self.screenshot = nil } label: { Label("Remove", systemImage: "trash") }
-                        .buttonStyle(.bordered)
+                    CompactPillButton(title: "Remove", icon: "trash") { self.screenshot = nil }
                 }
             } else {
                 PhotosPicker(selection: $pickerItem, matching: .images) {

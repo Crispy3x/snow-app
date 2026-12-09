@@ -314,7 +314,7 @@ struct StatusBanners: View {
                 HStack {
                     Text("Previewing as \(member.name)").font(.footnote.bold())
                     Spacer()
-                    Button("Exit preview") { model.exitPreview() }.font(.footnote).buttonStyle(.bordered)
+                    CompactPillButton(title: "Exit preview") { model.exitPreview() }
                 }
                 .padding(8).background(.orange.opacity(0.25))
             }
@@ -322,7 +322,7 @@ struct StatusBanners: View {
                 VStack(spacing: 4) {
                     Text(notice).font(.footnote)
                     if !model.savingIsBlocked {
-                        Button("Dismiss") { model.dismissLoadNotice() }.font(.footnote).buttonStyle(.bordered)
+                        CompactPillButton(title: "Dismiss") { model.dismissLoadNotice() }
                     }
                     if model.data.isOwnerSession { RestoreEarlierCopyButton(compact: true) }   // SavedCopiesSheet.swift
                 }
@@ -335,7 +335,7 @@ struct StatusBanners: View {
                 HStack {
                     Text(note).font(.footnote)
                     Spacer()
-                    Button("OK") { model.notice = nil }.font(.footnote).buttonStyle(.bordered)
+                    CompactPillButton(title: "OK") { model.notice = nil }
                 }
                 .padding(8).background(.green.opacity(0.15))
             }
