@@ -161,6 +161,11 @@ jobs:
           SUFFIX="-end"; shoot routeList -uiAnchor 1; shoot tools -uiAnchor 1; shoot notificationSettings -uiAnchor 1; shoot customers -uiAnchor 1; shoot broadcast -uiAnchor 1
           SUFFIX="-light"
           for s in home calendar jobs clients clientDetail tools invoices invoiceDetail reports transactions timeClock weather settings notificationSettings whatsNew paywall team teamSyncStatus drive stormBoard storm; do shoot "$s" -uiLight YES; done
+          for s in welcome onboarding routeList driveHere quotes revenue proof jobEditor addMember timesheetEdit pricingDetail; do shoot "$s" -uiLight YES; done
+          SUFFIX="-light-end"; shoot home -uiLight YES -uiAnchor 1
+          # The first-run questions one by one, dark and light.
+          for n in 0 1 2 3 4; do SUFFIX="-step$n" shoot onboarding -uiStep "$n"; done
+          for n in 0 3; do SUFFIX="-light-step$n" shoot onboarding -uiStep "$n" -uiLight YES; done
           rm -f shots/raw.png
           ls -la shots
       - uses: actions/upload-artifact@v4

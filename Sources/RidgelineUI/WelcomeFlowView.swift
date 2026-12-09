@@ -6,7 +6,7 @@ import RidgelineCore
 /// Only the business name is required. Every other step can be skipped and changed later in Settings.
 struct WelcomeFlowView: View {
     @Environment(AppModel.self) private var model
-    @State private var step = -1                       // -1 is the intro, 0 to 9 are the questions
+    @State private var step = ScreenshotMode.onboardingStep   // -1 is the intro, 0 to 9 are the questions (screenshots can start on one)
     @State private var answers = OnboardingAnswers()
     @State private var problem: String?
     @State private var homeNote = ""
