@@ -496,23 +496,24 @@ extension PaywallPeriod {
 /// needs no image asset.
 struct PaywallBrandTile: View {
     var size: CGFloat = 84
-    private static let top = Color(red: 0.19, green: 0.49, blue: 0.89)
-    private static let bottom = Color(red: 0.05, green: 0.14, blue: 0.29)
-    private static let finish = Color(red: 0.95, green: 0.55, blue: 0.15)
-    private static let line = Color(white: 0.96)
+    private static let top = Color(red: 0.12, green: 0.37, blue: 0.72)
+    private static let bottom = Color(red: 0.04, green: 0.12, blue: 0.23)
+    private static let pinTop = Color.white
+    private static let pinBottom = Color(red: 0.84, green: 0.90, blue: 0.98)
+    private static let navy = Color(red: 0.05, green: 0.16, blue: 0.30)
+    private static let sun = Color(red: 0.95, green: 0.55, blue: 0.15)
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
-                .fill(LinearGradient(colors: [Self.top, Self.bottom], startPoint: .topLeading, endPoint: .bottomTrailing))
-            PaywallRouteShape()
-                .stroke(Self.line, style: StrokeStyle(lineWidth: size * 0.066, lineCap: .round, lineJoin: .round))
-            Circle().fill(Color.white).frame(width: size * 0.12, height: size * 0.12)
-                .position(x: size * 0.225, y: size * 0.76)
-            Circle().fill(Self.finish).frame(width: size * 0.15, height: size * 0.15)
-                .position(x: size * 0.738, y: size * 0.232)
-            Circle().fill(Color.white).frame(width: size * 0.052, height: size * 0.052)
-                .position(x: size * 0.738, y: size * 0.232)
+                .fill(LinearGradient(colors: [Self.top, Self.bottom], startPoint: .top, endPoint: .bottom))
+            BrandPinShape()
+                .fill(LinearGradient(colors: [Self.pinTop, Self.pinBottom], startPoint: .top, endPoint: .bottom))
+            Circle().fill(Self.navy).frame(width: size * 0.3125, height: size * 0.3125)
+                .position(x: size * 0.5, y: size * 0.41)
+            BrandPeakShape().fill(Color.white)
+            Circle().fill(Self.sun).frame(width: size * 0.066, height: size * 0.066)
+                .position(x: size * 0.576, y: size * 0.322)
         }
         .frame(width: size, height: size)
         .shadow(color: Color.black.opacity(0.25), radius: 14, y: 6)
@@ -520,19 +521,31 @@ struct PaywallBrandTile: View {
     }
 }
 
-/// The route line of the app icon, in a unit square.
-struct PaywallRouteShape: Shape {
+/// The map pin of the app icon, in a unit square (the icon is drawn on a 1024 grid).
+struct BrandPinShape: Shape {
     func path(in rect: CGRect) -> Path {
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height) }
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x / 1024 * rect.width, y: rect.minY + y / 1024 * rect.height) }
         var path = Path()
-        path.move(to: p(0.225, 0.76))
-        path.addLine(to: p(0.225, 0.64))
-        path.addQuadCurve(to: p(0.33, 0.53), control: p(0.225, 0.53))
-        path.addLine(to: p(0.585, 0.53))
-        path.addCurve(to: p(0.60, 0.40), control1: p(0.68, 0.53), control2: p(0.70, 0.45))
-        path.addLine(to: p(0.43, 0.32))
-        path.addCurve(to: p(0.45, 0.232), control1: p(0.34, 0.28), control2: p(0.36, 0.232))
-        path.addLine(to: p(0.738, 0.232))
+        path.move(to: p(512, 860))
+        path.addCurve(to: p(250, 420), control1: p(512, 860), control2: p(250, 590))
+        path.addArc(center: p(512, 420), radius: 262 / 1024 * rect.width, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+        path.addCurve(to: p(512, 860), control1: p(774, 590), control2: p(512, 860))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// The two peaks inside the pin, in a unit square on the same 1024 grid.
+struct BrandPeakShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x / 1024 * rect.width, y: rect.minY + y / 1024 * rect.height) }
+        var path = Path()
+        path.move(to: p(372, 500))
+        path.addLine(to: p(470, 390))
+        path.addLine(to: p(520, 440))
+        path.addLine(to: p(585, 360))
+        path.addLine(to: p(652, 500))
+        path.closeSubpath()
         return path
     }
 }
