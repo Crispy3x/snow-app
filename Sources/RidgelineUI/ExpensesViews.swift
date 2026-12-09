@@ -144,9 +144,9 @@ struct ProfitView: View {
     }
 
     @ViewBuilder private func chartCard(_ r: ProfitReport) -> some View {
-        let bars = [FlowBar(label: "Money in", amount: r.moneyIn, tone: .good),
-                    FlowBar(label: "Expenses", amount: r.expensesTotal, tone: .storm),
-                    FlowBar(label: "Crew pay", amount: r.laborCost, tone: .neutral)]
+        let bars = [FlowBar(label: "Money in", amount: r.moneyIn, color: .green),
+                    FlowBar(label: "Expenses", amount: r.expensesTotal, color: .orange),
+                    FlowBar(label: "Crew pay", amount: r.laborCost, color: .purple)]
         CardGroup(title: "Money in and out") {
             if r.isEmpty {
                 VStack(spacing: 6) {

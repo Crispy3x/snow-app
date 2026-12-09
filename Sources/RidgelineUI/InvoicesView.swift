@@ -274,7 +274,7 @@ struct InvoicesView: View {
                         Text(row.clientName).font(.title3.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                         Spacer(minLength: 8)
                         Text(inv.total.formatted).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(.primary)
-                            .strikethrough(row.status == .void, tone: .neutral)
+                            .strikethrough(row.status == .void, color: .secondary)
                     }
                     HStack(alignment: .center, spacing: 10) {
                         Text(row.address.isEmpty ? " " : row.address).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
