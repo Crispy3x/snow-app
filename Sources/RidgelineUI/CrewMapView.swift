@@ -191,14 +191,7 @@ struct CrewMapView: View {
     var body: some View {
         VStack(spacing: 0) {
             // Close, the title and a Live tag over the storm glow, like the live board.
-            HStack {
-                RoundIconButton(icon: "xmark", label: "Close") { dismiss() }
-                Spacer()
-                Text("Crew map").font(.headline).foregroundStyle(Look.sectionText)
-                Spacer()
-                StatusChip(text: "Live", tone: .live)
-            }
-            .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 10)
+            SheetHeader(title: "Crew map", onClose: { dismiss() }) { StatusChip(text: "Live", tone: .live) }
             map
                 .frame(maxHeight: .infinity)
                 .clipShape(RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous))

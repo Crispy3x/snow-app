@@ -23,9 +23,12 @@ extension Color {
 
 enum Look {
     /// Near-black (#111316) at night, a soft grey by day.
-    static let page = Color(light: Color(red: 0.95, green: 0.95, blue: 0.97), dark: Color(red: 0.067, green: 0.075, blue: 0.086))
+    static let page = Color(light: Color(red: 0.93, green: 0.94, blue: 0.965), dark: Color(red: 0.067, green: 0.075, blue: 0.086))
     /// Cards and rows (#1E2126).
-    static let card = Color(light: .white, dark: Color(red: 0.118, green: 0.129, blue: 0.149))
+    /// In light mode a faintly cool card (not pure white) with a soft shadow (`cardShadow`), so it reads as the same brand.
+    static let card = Color(light: Color(red: 0.98, green: 0.984, blue: 0.996), dark: Color(red: 0.118, green: 0.129, blue: 0.149))
+    /// The soft shadow under cards in light mode; none at night, where the card color does the work.
+    static let cardShadow = Color(light: Color(red: 0.1, green: 0.16, blue: 0.3).opacity(0.10), dark: .clear)
     /// Secondary buttons and quiet fills (#26292F).
     static let pill = Color(light: Color(red: 0.89, green: 0.9, blue: 0.93), dark: Color(red: 0.149, green: 0.161, blue: 0.184))
     static let stroke = Color(light: Color.black.opacity(0.08), dark: Color.white.opacity(0.07))
@@ -42,6 +45,8 @@ enum Look {
     static let stormText = Color(light: Color(red: 0.62, green: 0.31, blue: 0.0), dark: Color(red: 0.949, green: 0.651, blue: 0.353))
     /// Good status (synced, on the clock, ahead), at least 4.5:1 on the page and on cards.
     static let good = Color(light: Color(red: 0.08, green: 0.45, blue: 0.2), dark: Color(red: 0.435, green: 0.816, blue: 0.549))
+    /// Red for overdue, errors and destructive text: 4.5:1 on the page and on cards in both modes.
+    static let bad = Color(light: Color(red: 0.75, green: 0.1, blue: 0.1), dark: Color(red: 1.0, green: 0.45, blue: 0.42))
     /// Section headings above cards ("This visit", "Crews").
     static let sectionText = Color(light: Color(red: 0.22, green: 0.24, blue: 0.28), dark: Color(red: 0.78, green: 0.8, blue: 0.82))
     /// The neutral status chip under a hero headline.
@@ -67,6 +72,7 @@ struct Card<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Look.card, in: RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous).stroke(Look.stroke, lineWidth: 1))
+            .shadow(color: Look.cardShadow, radius: 10, x: 0, y: 4)
     }
 }
 
@@ -200,6 +206,15 @@ extension JobStatus {
         case .inProgress: return .orange
         case .done: return .green
         case .cancelled: return .gray
+        }
+    }
+    /// The status tag's tone, in theme colors.
+    var tone: ChipTone {
+        switch self {
+        case .scheduled: return .accent
+        case .inProgress: return .storm
+        case .done: return .good
+        case .cancelled: return .neutral
         }
     }
 }
@@ -636,7 +651,8 @@ struct PageBackdrop: View {
     var body: some View {
         let g = glow ?? environmentGlow
         let color = g == .storm ? Look.storm : Theme.accent(model.data.profile.accentColor)
-        let strength: Double = scheme == .dark ? (g == .storm ? 0.22 : 0.26) : (g == .storm ? 0.16 : 0.13)
+        // Light mode gets a deeper wash than before, so it reads as the same brand as the dark look.
+        let strength: Double = scheme == .dark ? (g == .storm ? 0.22 : 0.26) : (g == .storm ? 0.24 : 0.22)
         // Read during layout (no state), so the glow is lined up with the screen's top on the first frame.
         GeometryReader { proxy in
             let top = max(0, proxy.frame(in: .global).minY)
@@ -664,9 +680,11 @@ extension View {
     /// A primary button (and optional lines) pinned to the bottom of the screen over a fade of the page color, like
     /// the paywall's price and Continue. `clearTabBar` lifts it above the floating tab bar.
     func pinnedBottomBar<Bar: View>(isPresented: Bool = true, clearTabBar: Bool = false, @ViewBuilder _ bar: () -> Bar) -> some View {
-        safeAreaInset(edge: .bottom, spacing: 0) {
-            if isPresented { PinnedBottomBar(clearTabBar: clearTabBar) { bar() } }
-        }
+        // A little extra room under the last card, so it scrolls fully clear of the bar's fade, not just to its edge.
+        contentMargins(.bottom, isPresented ? 24 : 0, for: .scrollContent)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if isPresented { PinnedBottomBar(clearTabBar: clearTabBar) { bar() } }
+            }
     }
 }
 
@@ -720,8 +738,87 @@ struct RoundIconButton: View {
     }
 }
 
+/// The top of every sheet: a round close button on the left, the sheet's title centred, and an optional round button
+/// or tag on the right, clear over the page's glow. Like the invoice and crew map sheets.
+struct SheetHeader<Trailing: View>: View {
+    let title: String
+    var subtitle: String?
+    var closeIcon: String = "xmark"
+    var closeLabel: String = "Close"
+    var closeDisabled = false
+    let onClose: () -> Void
+    private let hasTrailing: Bool
+    private let trailing: Trailing
+
+    init(title: String, subtitle: String? = nil, closeIcon: String = "xmark", closeLabel: String = "Close",
+         closeDisabled: Bool = false, onClose: @escaping () -> Void, @ViewBuilder trailing: () -> Trailing) {
+        self.title = title; self.subtitle = subtitle; self.closeIcon = closeIcon; self.closeLabel = closeLabel
+        self.closeDisabled = closeDisabled; self.onClose = onClose; self.trailing = trailing(); self.hasTrailing = true
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            RoundIconButton(icon: closeIcon, label: closeLabel, action: onClose)
+                .disabled(closeDisabled).opacity(closeDisabled ? 0.35 : 1)
+            VStack(spacing: 2) {
+                Text(title).font(.headline).foregroundStyle(Look.sectionText)
+                    .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            if hasTrailing {
+                trailing.frame(minWidth: Look.roundButton, minHeight: Look.roundButton)
+            } else {
+                Color.clear.frame(width: Look.roundButton, height: Look.roundButton).accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 8)
+    }
+}
+
+extension SheetHeader where Trailing == EmptyView {
+    init(title: String, subtitle: String? = nil, closeIcon: String = "xmark", closeLabel: String = "Close",
+         closeDisabled: Bool = false, onClose: @escaping () -> Void) {
+        self.title = title; self.subtitle = subtitle; self.closeIcon = closeIcon; self.closeLabel = closeLabel
+        self.closeDisabled = closeDisabled; self.onClose = onClose; self.trailing = EmptyView(); self.hasTrailing = false
+    }
+}
+
+/// A problem line under a form or action: a warning icon and the message in the readable red (4.5:1 in both modes).
+struct ProblemText: View {
+    let message: String
+    var icon: String = "exclamationmark.triangle.fill"
+    /// `.storm` for a warning that is not an error.
+    var tone: ChipTone = .bad
+    var body: some View {
+        Label(message, systemImage: icon)
+            .font(.callout)
+            .foregroundStyle(tone == .storm ? Look.stormText : Look.bad)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A card with a spinner and an optional line, while something loads.
+struct LoadingCard: View {
+    var text: String?
+    var body: some View {
+        Card {
+            VStack(spacing: 12) {
+                ProgressView()
+                if let text { Text(text).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 28)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// The tone of a status chip.
-enum ChipTone: Sendable { case neutral, accent, good, storm, live }
+enum ChipTone: Sendable { case neutral, accent, good, storm, live, bad }
 
 /// The rounded status chip under a hero headline ("Due Dec 20 · 3 storms this month"), or a status tag in a top bar.
 struct StatusChip: View {
@@ -739,6 +836,7 @@ struct StatusChip: View {
             case .good: return (Look.good, Look.good, Color.green.opacity(0.16))
             case .storm: return (Color.primary, Look.stormText, Look.storm.opacity(0.18))
             case .live: return (Look.liveText, Look.liveText, Look.liveFill)
+            case .bad: return (Look.bad, Look.bad, Color.red.opacity(0.16))
             }
         }()
         HStack(spacing: 7) {
@@ -869,6 +967,7 @@ struct SelectableCardBackground: ViewModifier {
             .background {
                 shape.fill(Look.card)
                     .overlay(shape.fill(selected ? tint.opacity(0.12) : Color.clear))
+                    .shadow(color: Look.cardShadow, radius: 10, x: 0, y: 4)
             }
             .overlay(shape.stroke(selected ? tint : Look.stroke, lineWidth: selected ? 2 : 1))
             .overlay(alignment: .topTrailing) {
@@ -1029,6 +1128,7 @@ struct MiniStat: View {
         .padding(.vertical, 14).padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Look.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .shadow(color: Look.cardShadow, radius: 8, x: 0, y: 3)
         .accessibilityElement(children: .combine)
     }
 }

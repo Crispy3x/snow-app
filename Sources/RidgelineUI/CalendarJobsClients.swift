@@ -33,52 +33,60 @@ struct CalendarTabView: View {
         return Array(symbols[shift...] + symbols[..<shift])
     }
 
+    private var monthJobCount: Int {
+        days.filter { cal.isDate($0, equalTo: month, toGranularity: .month) }.reduce(0) { $0 + model.data.jobs(on: $1).count }
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
+                // The paywall's hero: the month is the headline, its job count the chip.
+                HeroHeader(label: "Calendar", title: DateFormatter.make("LLLL yyyy").string(from: month),
+                           chip: monthJobCount == 0 ? "Nothing scheduled" : "\(monthJobCount) job\(monthJobCount == 1 ? "" : "s") this month",
+                           chipIcon: "calendar")
+                    .padding(.top, 6)
                 shareBanner
-                HStack {
-                    Button { month = cal.date(byAdding: .month, value: -1, to: month) ?? month } label: { Image(systemName: "chevron.left").font(.title3.bold()) }
-                        .accessibilityLabel("Previous month")
-                    Spacer()
-                    Text(DateFormatter.make("LLLL yyyy").string(from: month)).font(.title2.bold())
-                    Spacer()
-                    Button { month = cal.date(byAdding: .month, value: 1, to: month) ?? month } label: { Image(systemName: "chevron.right").font(.title3.bold()) }
-                        .accessibilityLabel("Next month")
-                }
-                .buttonStyle(.plain).padding(.horizontal, 6)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 6) {
-                    ForEach(weekdayHeaders, id: \.self) { Text($0).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
-                    ForEach(days, id: \.self) { day in DayCell(day: day, month: month, selected: selected) { selected = day } }
+                Card(padding: 12) {
+                    VStack(spacing: 10) {
+                        HStack {
+                            RoundIconButton(icon: "chevron.left", label: "Previous month") {
+                                month = cal.date(byAdding: .month, value: -1, to: month) ?? month
+                            }
+                            Spacer()
+                            Text(DateFormatter.make("LLLL").string(from: month)).font(.headline).foregroundStyle(Look.sectionText)
+                                .accessibilityHidden(true)
+                            Spacer()
+                            RoundIconButton(icon: "chevron.right", label: "Next month") {
+                                month = cal.date(byAdding: .month, value: 1, to: month) ?? month
+                            }
+                        }
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 6) {
+                            ForEach(weekdayHeaders, id: \.self) { Text($0).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
+                            ForEach(days, id: \.self) { day in DayCell(day: day, month: month, selected: selected) { selected = day } }
+                        }
+                    }
                 }
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(DateFormatter.make("EEEE, MMMM d").string(from: selected).uppercased())
-                        .font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
+                    SectionLabel(text: DateFormatter.make("EEEE, MMMM d").string(from: selected)).padding(.leading, 4)
                     let jobs = model.data.jobs(on: selected)
                     if jobs.isEmpty {
-                        Text("Nothing scheduled").font(.title3).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 30)
-                            .overlay(RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous).stroke(style: StrokeStyle(lineWidth: 1, dash: [5])).foregroundStyle(Look.stroke))
+                        EmptyCard(icon: "calendar", title: "Nothing scheduled",
+                                  message: model.data.can(.editJobs) ? "Add a job or a reminder for this day." : "Jobs for this day show up here.")
                     } else {
                         ForEach(jobs) { job in JobRow(job: job) { openedDay = job.start; openedJob = job.id } }
                     }
-                    if model.data.can(.editJobs) {
-                        Button { showEditor = true } label: {
-                            Card(padding: 12) {
-                                HStack(spacing: 14) {
-                                    Image(systemName: "plus").font(.title3).foregroundStyle(Theme.accent(model.data.profile.accentColor))
-                                        .frame(width: 48, height: 48).background(Theme.accent(model.data.profile.accentColor).opacity(0.16), in: Circle())
-                                    Text("Add job or reminder/task").font(.headline).foregroundStyle(.primary)
-                                    Spacer()
-                                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 16).padding(.top, 14)
-            .padding(.bottom, Look.tabBarClearance + 40)
+            .padding(.bottom, model.data.can(.editJobs) ? 24 : Look.tabBarClearance + 24)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(ScreenshotMode.anchor)
+        // Adding to the day is the page's one main action, pinned above the tab bar like Jobs and Clients.
+        .pinnedBottomBar(isPresented: model.data.can(.editJobs), clearTabBar: true) {
+            PrimaryActionButton(title: "Add job or reminder", icon: "plus") { showEditor = true }
         }
         .sheet(isPresented: $showEditor) { JobEditorSheet(initialDate: selected) }
         .sheet(isPresented: Binding(get: { openedJob != nil }, set: { if !$0 { openedJob = nil } })) {
@@ -253,7 +261,7 @@ struct LeadsView: View {
             if leads.isEmpty {
                 EmptyCard(icon: "leaf", title: "No leads yet", message: canEdit ? "Add someone who has asked about your service." : "People who ask about your service show up here.")
             }
-            if let problem { Text(problem).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading) }
+            if let problem { ProblemText(message: problem) }
             ForEach(leads) { lead in
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
@@ -287,12 +295,7 @@ struct AddLeadSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("New lead").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "New lead") { dismiss() }
             AppPage(clearTabBar: false) {
                 CardGroup(title: "Contact") {
                     PillField(label: "Name", required: true, placeholder: "Lead name", text: $name)
@@ -302,6 +305,8 @@ struct AddLeadSheet: View {
                 CardGroup {
                     PillNotes(label: "What they asked for", placeholder: "Details", text: $notes)
                 }
+            }
+            .pinnedBottomBar {
                 PrimaryActionButton(title: "Save", icon: "checkmark") {
                     let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
                     model.edit { $0.customers.append(Customer(name: String(clean.prefix(80)), phone: String(phone.prefix(40)),

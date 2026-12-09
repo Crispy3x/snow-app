@@ -24,7 +24,7 @@ struct JobCostsView: View {
                 if model.data.laborCostPerHour.cents == 0 || model.data.saltCostPerPound.cents == 0 {
                     Card {
                         Text("Set your crew cost per hour and salt cost in Settings. Until then margins leave those costs out and look better than they are.")
-                            .font(.footnote).foregroundStyle(.orange)
+                            .font(.footnote).foregroundStyle(Look.stormText)
                     }
                 }
                 if rows.isEmpty {
@@ -61,7 +61,7 @@ struct JobCostsView: View {
                 .font(.footnote).foregroundStyle(.secondary)
             if loose > 0 {
                 Text("\(loose, specifier: "%.1f") hours of crew time are not tied to a site and are not counted above.")
-                    .font(.footnote).foregroundStyle(.orange)
+                    .font(.footnote).foregroundStyle(Look.stormText)
             }
         }
         .padding(.horizontal, 6)

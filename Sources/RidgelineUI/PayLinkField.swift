@@ -18,7 +18,7 @@ struct PayLinkField: View {
                 .keyboardType(.URL)
 #endif
             if let problem = PayLink.problem(for: link) {
-                Label(problem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+                ProblemText(message: problem, icon: "exclamationmark.triangle", tone: .storm)
             } else if PayLink.clean(link) != nil {
                 Label(goodNote, systemImage: "checkmark.circle")
                     .font(.footnote).foregroundStyle(.secondary)

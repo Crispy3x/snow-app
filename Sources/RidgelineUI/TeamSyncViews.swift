@@ -29,7 +29,7 @@ struct TeamSyncCard: View {
                     status
                 }
                 if let problem {
-                    Label(problem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.red)
+                    ProblemText(message: problem, icon: "exclamationmark.triangle.fill")
                 }
             }
             .onAppear {
@@ -66,7 +66,7 @@ struct TeamSyncCard: View {
             FactRow(label: "Team sync", value: model.teamSyncStatus)
         }
         if let error = model.data.teamSync?.lastError {
-            Text(error).font(.footnote).foregroundStyle(.orange)
+            ProblemText(message: error, tone: .storm)
         }
         let waiting = TeamSync.membersWithoutCloudLogin(model.data)
         if !waiting.isEmpty {
@@ -107,7 +107,7 @@ struct EmployeeTeamSyncCard: View {
                     AccountStatusRow(status: model.accountSyncStatus)   // AccountSyncViews.swift
                 }
                 if let error = link.lastError {
-                    Text(error).font(.footnote).foregroundStyle(.orange)
+                    ProblemText(message: error, tone: .storm)
                 }
                 TeamUploadStatusRows()
                 SecondaryActionButton(title: model.teamSyncRuntime.busy ? "Syncing…" : "Sync now", icon: "arrow.triangle.2.circlepath") {

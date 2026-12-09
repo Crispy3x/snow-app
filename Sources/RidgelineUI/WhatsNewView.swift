@@ -140,26 +140,14 @@ struct WhatsNewView: View {
         let tint = Theme.accent(model.data.profile.accentColor)
         VStack(spacing: 0) {
             if mode == .sheet {
-                HStack {
-                    Spacer()
-                    CircleButton(icon: "xmark", label: "Close") { onClose?(nil) }
-                }
-                .padding(.horizontal, 18).padding(.top, 18)
+                SheetHeader(title: "What's new") { onClose?(nil) }
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text("What's new").font(.largeTitle.bold())
-                            Image(systemName: "party.popper.fill").font(.title.weight(.semibold))
-                                .foregroundStyle(.orange, tint).accessibilityHidden(true)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityAddTraits(.isHeader)
-                        Text(mode == .sheet ? "Here's what changed since you last opened Ridgeline Ops." : "Every update, newest first.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 4)
+                    // The paywall's hero: a label, the headline and one chip.
+                    HeroHeader(label: "Ridgeline Ops", title: mode == .sheet ? "Since you last opened" : "What's new",
+                               chip: mode == .sheet ? "\(notes.count) update\(notes.count == 1 ? "" : "s")" : "Every update, newest first",
+                               chipIcon: "sparkles", compact: mode == .sheet)
                     ForEach(notes) { note in
                         let action = note.action.flatMap { WhatsNewStore.canOpen($0.destination, model.data) ? $0 : nil }
                         ReleaseNoteCard(note: note, action: action, tint: tint) {
@@ -171,12 +159,9 @@ struct WhatsNewView: View {
                 .frame(maxWidth: 720)
                 .frame(maxWidth: .infinity)
             }
-            if mode == .sheet {
-                PrimaryActionButton(title: "Got it") { onClose?(nil) }
-                    .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 14)
-                    .background(Look.page)
-                    .overlay(alignment: .top) { Rectangle().fill(Look.stroke).frame(height: 1) }
-            }
+        }
+        .pinnedBottomBar(isPresented: mode == .sheet) {
+            PrimaryActionButton(title: "Got it") { onClose?(nil) }
         }
         .background(PageBackdrop())
     }

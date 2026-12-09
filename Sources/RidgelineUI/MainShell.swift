@@ -657,12 +657,7 @@ struct NotificationsSheet: View {
     var body: some View {
         let items = Notifications.items(for: model.data, now: Date())
         VStack(spacing: 0) {
-            HStack {
-                Text("Notifications").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "Notifications") { dismiss() }
             AppPage(clearTabBar: false) {
                 if items.isEmpty {
                     EmptyCard(icon: "checkmark.circle", title: "You are all caught up.", message: "New requests, invoices, jobs, client notes and tips, and weather alerts show up here.")

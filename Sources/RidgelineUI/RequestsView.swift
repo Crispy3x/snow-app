@@ -84,7 +84,7 @@ struct RequestsView: View {
             HStack {
                 Text(address(r)).font(.headline)
                 Spacer()
-                if r.kind == .urgent { StatusPill(text: "Urgent", color: .orange) }
+                if r.kind == .urgent { StatusPill(text: "Urgent", tone: .storm) }
             }
             Text(r.kind.title + (r.urgentReason.map { ": " + $0.title } ?? "")).font(.subheadline)
             if !r.note.isEmpty { Text("\"\(r.note)\"").font(.footnote).foregroundStyle(.secondary) }

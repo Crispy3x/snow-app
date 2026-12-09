@@ -212,13 +212,13 @@ struct ClientDetailView: View {
     @ViewBuilder private func statusPills(_ c: Customer, _ snap: ClientSnapshot) -> some View {
         StatusPill(text: c.isLead ? "Lead" : "Client", color: c.isLead ? .teal : .blue)
         if c.optedOutAt != nil {
-            StatusPill(text: "Stopped messages", color: .orange)
+            StatusPill(text: "Stopped messages", tone: .storm)
         } else if c.emailsStoppedAt != nil {
-            StatusPill(text: "Unsubscribed from emails", color: .orange)
+            StatusPill(text: "Unsubscribed from emails", tone: .storm)
         } else if c.emailConsent {
-            StatusPill(text: "Agreed to messages", color: .green)
+            StatusPill(text: "Agreed to messages", tone: .good)
         }
-        if snap.overview.isOverdue { StatusPill(text: "Overdue", color: .red) }
+        if snap.overview.isOverdue { StatusPill(text: "Overdue", tone: .bad) }
     }
 
     @ViewBuilder private func quickActions(_ c: Customer, _ sites: [Site]) -> some View {
@@ -283,7 +283,7 @@ struct ClientDetailView: View {
             }
             if o.isOverdue {
                 Label("\(o.overdueAmount.formatted) is overdue (\(ProfileText.plural(o.overdueInvoiceCount, "invoice")))", systemImage: "exclamationmark.circle.fill")
-                    .font(.callout.weight(.medium)).foregroundStyle(.orange)
+                    .font(.callout.weight(.medium)).foregroundStyle(Look.stormText)
             }
             if o.draftInvoiceCount > 0 {
                 Text("\(ProfileText.plural(o.draftInvoiceCount, "invoice")) not sent yet (\(o.draftTotal.formatted)). It counts as owed once you send it.")
@@ -369,7 +369,7 @@ struct ClientDetailView: View {
                 Text(when).font(.footnote).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
-            StatusPill(text: job.status.title, color: job.status.color)
+            StatusPill(text: job.status.title, tone: job.status.tone)
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
         }
         .contentShape(Rectangle())
@@ -613,10 +613,10 @@ struct ClientDetailView: View {
         Toggle("Agreed to storm and invoice emails", isOn: $agreed)
             .disabled(!ContactValidation.isValidEmail(email.trimmingCharacters(in: .whitespacesAndNewlines)) || c.emailStopped)
         if c.optedOutAt != nil {
-            Label("This client asked to stop messages.", systemImage: "hand.raised.fill").foregroundStyle(.orange)
+            Label("This client asked to stop messages.", systemImage: "hand.raised.fill").foregroundStyle(Look.stormText)
         } else if let when = c.emailsStoppedAt {
             Label("Unsubscribed from emails \(when.formatted(date: .abbreviated, time: .omitted)). Their client page stays open. Only they can resubscribe, from the link in any of your emails.", systemImage: "envelope.badge.shield.half.filled")
-                .font(.footnote).foregroundStyle(.orange)
+                .font(.footnote).foregroundStyle(Look.stormText)
         } else if c.emailConsent, let when = c.consentRecordedAt {
             Text("Agreed \(when.formatted(date: .abbreviated, time: .omitted)). \(c.consentSource)").font(.footnote).foregroundStyle(.secondary)
         }

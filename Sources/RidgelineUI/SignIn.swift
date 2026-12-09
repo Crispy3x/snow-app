@@ -15,7 +15,7 @@ struct SignInSection: View {
             if let account = model.data.account {
                 Label(account.displayName.isEmpty ? "Signed in with Apple" : "Signed in as \(account.displayName)",
                       systemImage: "checkmark.seal.fill")
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Look.good)
             } else {
                 #if canImport(AuthenticationServices)
                 SignInWithAppleButton(.signIn, onRequest: { $0.requestedScopes = [.fullName, .email] }, onCompletion: handle)
@@ -26,7 +26,7 @@ struct SignInSection: View {
                      : "Optional. Signing in identifies you. Your records stay on this device either way.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            if let message { Text(message).font(.footnote).foregroundStyle(.red) }
+            if let message { ProblemText(message: message) }
         }
     }
 

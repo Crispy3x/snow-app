@@ -136,12 +136,7 @@ struct ClientPhotoViewer: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(photos.count > 1 ? "Photo \(index + 1) of \(photos.count)" : "Photo").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: photos.count > 1 ? "Photo \(index + 1) of \(photos.count)" : "Photo") { dismiss() }
             AppPage(clearTabBar: false) {
                 if let photo {
                     picture
@@ -304,15 +299,10 @@ struct PropertyEditorSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(site == nil ? "Add a property" : "Change this property").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") {
-                    lookup?.cancel()
-                    dismiss()
-                }
+            SheetHeader(title: site == nil ? "Add a property" : "Change this property") {
+                lookup?.cancel()
+                dismiss()
             }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
             AppPage(clearTabBar: false) {
                 CardGroup(title: "Address", footer: "We look the address up on the map when you save, so this property can go on routes.") {
                     PillField(label: "Service address", required: true, placeholder: "14 Elm Ave, Minneapolis", text: $address)
@@ -321,7 +311,7 @@ struct PropertyEditorSheet: View {
                     PillNotes(label: "Gate code and instructions", placeholder: "Gate code 4411. Pile snow on the left side.", text: $instructions)
                 }
                 if let problem {
-                    Label(problem, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.orange)
+                    ProblemText(message: problem, icon: "exclamationmark.circle", tone: .storm)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 PrimaryActionButton(title: working ? "Looking up the address..." : "Save", icon: working ? nil : "checkmark") { save() }

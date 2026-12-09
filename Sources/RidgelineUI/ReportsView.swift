@@ -178,7 +178,7 @@ struct ReportsView: View {
 
     private var sampleBadge: some View {
         Label("Sample numbers, not your business", systemImage: "eye.fill")
-            .font(.footnote.weight(.semibold)).foregroundStyle(.orange)
+            .font(.footnote.weight(.semibold)).foregroundStyle(Look.stormText)
             .padding(.horizontal, 12).padding(.vertical, 6)
             .background(Color.orange.opacity(0.15), in: Capsule())
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -330,7 +330,7 @@ struct ReportsView: View {
                 }
                 if s.current.overdue.cents > 0 {
                     Label("\(s.current.overdue.formatted) of it is past due", systemImage: "exclamationmark.circle.fill")
-                        .font(.footnote.weight(.medium)).foregroundStyle(.red)
+                        .font(.footnote.weight(.medium)).foregroundStyle(Look.bad)
                 }
             }
         }
@@ -468,7 +468,7 @@ struct ReportsView: View {
                 Text("Tips are taps on Tip the crew and Send a coffee on client pages. The money goes straight to your crew, so amounts are not known.")
                 if !s.missingRates.isEmpty {
                     Text("\(s.missingRates.joined(separator: ", ")) clocked hours with no hourly rate, so their pay is not in net profit.")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Look.stormText)
                 }
             }
             .font(.footnote).foregroundStyle(.secondary)

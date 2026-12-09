@@ -144,9 +144,9 @@ struct ProfitView: View {
     }
 
     @ViewBuilder private func chartCard(_ r: ProfitReport) -> some View {
-        let bars = [FlowBar(label: "Money in", amount: r.moneyIn, color: .green),
-                    FlowBar(label: "Expenses", amount: r.expensesTotal, color: .orange),
-                    FlowBar(label: "Crew pay", amount: r.laborCost, color: .purple)]
+        let bars = [FlowBar(label: "Money in", amount: r.moneyIn, tone: .good),
+                    FlowBar(label: "Expenses", amount: r.expensesTotal, tone: .storm),
+                    FlowBar(label: "Crew pay", amount: r.laborCost, tone: .neutral)]
         CardGroup(title: "Money in and out") {
             if r.isEmpty {
                 VStack(spacing: 6) {
@@ -356,19 +356,14 @@ struct ExpenseSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(expense == nil ? "Add expense" : "Edit expense").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: expense == nil ? "Add expense" : "Edit expense") { dismiss() }
             AppPage(clearTabBar: false) {
                 PillChoice(options: [(false, "Amount", "dollarsign.circle"), (true, "Mileage", "car.fill")], selection: $byMile)
                 amountCard
                 detailsCard
                 receiptCard
                 if let problem {
-                    Label(problem, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.orange)
+                    ProblemText(message: problem, icon: "exclamationmark.circle", tone: .storm)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 PrimaryActionButton(title: "Save expense", icon: "checkmark") { save() }

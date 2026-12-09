@@ -186,7 +186,7 @@ struct ClientTextSection: View {
             VStack(alignment: .leading, spacing: 12) {
                 if isToday { sendCard } else { logCard }
                 if let copied { CopyClientTextCard(draft: copied, copied: $copied, problem: $problem) }
-                if let problem { Text(problem).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading) }
+                if let problem { ProblemText(message: problem) }
             }
             .modifier(ClientTextComposerHost(pending: $pending, problem: $problem))
             .onAppear {
@@ -280,7 +280,7 @@ struct NextStopTextButton: View {
                 Text(note(job: job, who: who, blocker: blocker, drive: drive))
                     .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
                 if let copied { CopyClientTextCard(draft: copied, copied: $copied, problem: $problem) }
-                if let problem { Text(problem).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading) }
+                if let problem { ProblemText(message: problem) }
             }
             .modifier(ClientTextComposerHost(pending: $pending, problem: $problem))
         }

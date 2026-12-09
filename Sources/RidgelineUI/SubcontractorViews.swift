@@ -30,7 +30,7 @@ struct SubHomeView: View {
                 }
                 ForEach(cards) { card in routeCard(card) }
                 if let problem {
-                    Label(problem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange)
+                    ProblemText(message: problem, icon: "exclamationmark.triangle.fill", tone: .storm)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
                 }
                 CardGroup {
@@ -196,7 +196,7 @@ struct SubMemberCard: View {
                 }
                 .buttonStyle(.plain)
             }
-            if let message { Text(message).font(.footnote).foregroundStyle(.red) }
+            if let message { ProblemText(message: message) }
         }
         .onAppear {
             guard !loaded else { return }
@@ -236,14 +236,7 @@ struct SubPayTermsSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                CircleButton(icon: "xmark", label: "Cancel") { dismiss() }
-                Spacer()
-                Text("How \(member?.name ?? "they") get paid").font(.title3.weight(.semibold)).lineLimit(1)
-                Spacer()
-                CircleButton(icon: "checkmark", label: "Save") { save() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "How \(member?.name ?? "they") get paid", closeLabel: "Cancel") { dismiss() }
             AppPage(clearTabBar: false) {
                 CardGroup(title: "Per job", footer: "Fill in the ones you use. They add up: $45 a push plus salt, for example.") {
                     PillField(label: "Per push ($)", optional: true, placeholder: "45", text: $perPush, kind: .number)
@@ -272,8 +265,11 @@ struct SubPayTermsSheet: View {
                     Toggle("Hold pay for a visit without before and after photos", isOn: $requirePhotos).font(.title3)
                     PillNotes(label: "Note", placeholder: "Paid every two weeks by check", text: $note)
                 }
-                if let problem { Text(problem).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading) }
+                if let problem { ProblemText(message: problem) }
             }
+        }
+        .pinnedBottomBar {
+            PrimaryActionButton(title: "Save", icon: "checkmark") { save() }
         }
         .background(PageBackdrop())
         .onAppear(perform: load)
@@ -476,7 +472,7 @@ struct SubStatementBody: View {
         }
         if s.held.cents > 0 {
             Label("\(s.held.formatted) is held for visits without before and after photos.", systemImage: "camera.badge.ellipsis")
-                .font(.callout).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
+                .font(.callout).foregroundStyle(Look.stormText).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
         }
         if s.unappliedCredit.cents > 0 {
             Text("\(s.unappliedCredit.formatted) paid ahead counts toward the next storm.").font(.callout).foregroundStyle(.secondary)
@@ -516,7 +512,7 @@ struct SubStatementBody: View {
                             Text([v.arrival.formatted(date: .omitted, time: .shortened), v.depthInches > 0 ? String(format: "%g in", v.depthInches) : "",
                                   v.crewNames.joined(separator: ", ")].filter { !$0.isEmpty }.joined(separator: " · "))
                                 .font(.footnote).foregroundStyle(.secondary)
-                            if let held = v.heldReason { Text(held).font(.footnote).foregroundStyle(.orange) }
+                            if let held = v.heldReason { Text(held).font(.footnote).foregroundStyle(Look.stormText) }
                         }
                         Spacer()
                         Text(v.amount.formatted).font(.callout).monospacedDigit().foregroundStyle(v.heldReason == nil ? Color.primary : Color.orange)
@@ -574,14 +570,7 @@ struct MarkSubPaidSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                CircleButton(icon: "xmark", label: "Cancel") { dismiss() }
-                Spacer()
-                Text("Mark as paid").font(.title3.weight(.semibold))
-                Spacer()
-                CircleButton(icon: "checkmark", label: "Save") { save() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "Mark as paid", closeLabel: "Cancel") { dismiss() }
             AppPage(clearTabBar: false) {
                 CardGroup(footer: "A payment for a storm goes to that storm. Otherwise it pays the oldest storms first.") {
                     PillField(label: "Amount ($)", required: true, placeholder: "450", text: $amount, kind: .number)
@@ -591,8 +580,11 @@ struct MarkSubPaidSheet: View {
                     PillField(label: "How", optional: true, placeholder: "Check 1042, Zelle, cash", text: $method)
                     PillNotes(label: "Note", placeholder: "", text: $note)
                 }
-                if let problem { Text(problem).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading) }
+                if let problem { ProblemText(message: problem) }
             }
+        }
+        .pinnedBottomBar {
+            PrimaryActionButton(title: "Save", icon: "checkmark") { save() }
         }
         .background(PageBackdrop())
         .onAppear {

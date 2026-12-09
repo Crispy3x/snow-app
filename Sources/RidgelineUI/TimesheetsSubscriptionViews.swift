@@ -66,7 +66,7 @@ struct TimesheetsView: View {
                     }
                     if !report.missingRates.isEmpty {
                         Label("Set hourly pay in Team to count pay for \(report.missingRates.joined(separator: ", ")).", systemImage: "info.circle")
-                            .font(.footnote).foregroundStyle(.orange)
+                            .font(.footnote).foregroundStyle(Look.stormText)
                     }
                     CapsLabel(text: "Timesheet")
                     if report.rows.isEmpty {

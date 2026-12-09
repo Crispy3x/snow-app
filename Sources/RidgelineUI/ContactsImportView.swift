@@ -41,13 +41,7 @@ struct ContactsImportView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Import from Contacts").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-                    .disabled(working).opacity(working ? 0.35 : 1)
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "Import from Contacts", closeDisabled: working) { dismiss() }
             AppPage(clearTabBar: false) {
                 #if os(iOS) && canImport(ContactsUI)
                 if !model.data.can(.editClients) {
@@ -94,8 +88,8 @@ struct ContactsImportView: View {
         let count = plan.clients.count
         CardGroup {
             Text("\(count) client\(count == 1 ? "" : "s") will be added.").font(.headline)
-            if plan.alreadyHere > 0 { Text("\(plan.alreadyHere) already here, skipped.").foregroundStyle(.orange) }
-            if plan.withoutName > 0 { Text("\(plan.withoutName) with no name, skipped.").foregroundStyle(.orange) }
+            if plan.alreadyHere > 0 { Text("\(plan.alreadyHere) already here, skipped.").foregroundStyle(Look.stormText) }
+            if plan.withoutName > 0 { Text("\(plan.withoutName) with no name, skipped.").foregroundStyle(Look.stormText) }
             if plan.withoutAddress > 0 {
                 Text("\(plan.withoutAddress) with no address in Contacts. They are added without a service address.").foregroundStyle(.secondary)
             }
@@ -139,7 +133,7 @@ struct ContactsImportView: View {
             if notOnMap > 0 {
                 RowDivider()
                 Text("\(notOnMap) address\(notOnMap == 1 ? " was" : "es were") not found on the map. Open the client to fix the address, or it is left out of route ordering.")
-                    .font(.footnote).foregroundStyle(.orange)
+                    .font(.footnote).foregroundStyle(Look.stormText)
             }
         }
         consentNote

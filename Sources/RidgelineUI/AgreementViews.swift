@@ -90,12 +90,7 @@ struct AgreementQuoteEditor: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(quoteID == nil ? "New quote" : "Edit quote").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: quoteID == nil ? "New quote" : "Edit quote") { dismiss() }
             AppPage(clearTabBar: false) {
                 CardGroup(title: "Customer") {
                     if model.data.customers.isEmpty {
@@ -119,7 +114,7 @@ struct AgreementQuoteEditor: View {
                     PillStepper(label: "Valid for", value: intDouble($validDays), range: 1...120, step: 1, format: { "\(Int($0)) days" })
                 }
                 if !terms.problems.isEmpty {
-                    Card { Label(terms.problems.joined(separator: " "), systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange) }
+                    Card { Label(terms.problems.joined(separator: " "), systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Look.stormText) }
                 }
                 PrimaryActionButton(title: "Save quote", icon: "checkmark") { save() }
                     .disabled(!canSave).opacity(canSave ? 1 : 0.4)
@@ -308,10 +303,10 @@ struct AgreementLineCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     StatusPill(text: line.kind.title)
-                    if line.isOptional { StatusPill(text: "Optional", color: .purple) }
+                    if line.isOptional { StatusPill(text: "Optional", tone: .neutral) }
                     Spacer()
                     Button(role: .destructive, action: remove) { Image(systemName: "trash").font(.title3) }
-                        .buttonStyle(.plain).foregroundStyle(.red).frame(minWidth: 44, minHeight: 44).accessibilityLabel("Remove this line")
+                        .buttonStyle(.plain).foregroundStyle(Look.bad).frame(minWidth: 44, minHeight: 44).accessibilityLabel("Remove this line")
                 }
                 PillField(label: "Name on the quote", placeholder: line.kind.title, text: $line.title)
                 Group { switch line.kind {
@@ -356,7 +351,7 @@ struct AgreementLineCard: View {
                 PillStepper(label: "From", value: Binding(get: { tier.minInches }, set: { v in setTier(i, DepthTier(minInches: v, rate: tier.rate)) }),
                             range: 0.5...48, step: 0.5, format: { String(format: "%g in", $0) })
                 Button { line.tiers = tiers.enumerated().filter { $0.offset != i }.map(\.element) } label: { Image(systemName: "minus.circle").font(.title2) }
-                    .buttonStyle(.plain).foregroundStyle(.red).frame(minWidth: 44, minHeight: 44).accessibilityLabel("Remove this tier")
+                    .buttonStyle(.plain).foregroundStyle(Look.bad).frame(minWidth: 44, minHeight: 44).accessibilityLabel("Remove this tier")
             }
             AgreementMoneyField(label: "Price from \(String(format: "%g", tier.minInches)) in", amount: Binding(get: { tier.rate }, set: { m in setTier(i, DepthTier(minInches: tier.minInches, rate: m)) }))
         }
@@ -411,15 +406,7 @@ struct StormBatchReviewSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Bill storm \(stormName)").font(.title3.weight(.medium))
-                    Text("Review, then send all").font(.subheadline).foregroundStyle(.secondary)
-                }
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "Bill storm \(stormName)", subtitle: "Review, then send all") { dismiss() }
             AppPage(clearTabBar: false) {
                 if let r = review {
                     summary(r)
@@ -459,7 +446,7 @@ struct StormBatchReviewSheet: View {
                 if !r.flagCounts.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            ForEach(Array(r.flagCounts.enumerated()), id: \.offset) { _, f in StatusPill(text: "\(f.count) \(f.kind.title.lowercased())", color: .orange) }
+                            ForEach(Array(r.flagCounts.enumerated()), id: \.offset) { _, f in StatusPill(text: "\(f.count) \(f.kind.title.lowercased())", tone: .storm) }
                         }
                     }
                     Text("Flagged properties are at the top. Open one to change it before sending.").font(.footnote).foregroundStyle(.secondary)
@@ -498,7 +485,7 @@ struct StormBatchReviewSheet: View {
                         Label(depths, systemImage: "ruler").font(.footnote).foregroundStyle(.secondary)
                     }
                     ForEach(Array(row.flags.enumerated()), id: \.offset) { _, f in
-                        Label(f.detail, systemImage: f.kind.symbol).font(.footnote).foregroundStyle(.orange)
+                        Label(f.detail, systemImage: f.kind.symbol).font(.footnote).foregroundStyle(Look.stormText)
                     }
                 }
             }
@@ -610,12 +597,12 @@ struct StripeSettingsCard: View {
                                                       set: { model.data.onlinePayments.cardFeeMillipercent = min(max(Int(($0 * 1000).rounded()), 0), CardFeeRules.maxMillipercent); model.save() }),
                         range: 0...3, step: 0.1, format: { String(format: "%.1f%%", $0) })
             if s.businessState.count != 2 {
-                Label("Enter your state: no fee is added until then.", systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
+                Label("Enter your state: no fee is added until then.", systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Look.stormText)
             } else if allowed == 0 {
-                Label("Card fees are not allowed in \(s.businessState). No fee is added.", systemImage: "nosign").font(.callout).foregroundStyle(.red)
+                Label("Card fees are not allowed in \(s.businessState). No fee is added.", systemImage: "nosign").font(.callout).foregroundStyle(Look.bad)
             } else if allowed < s.cardFeeMillipercent {
                 Label("\(s.businessState) allows at most \(String(format: "%.1f", Double(allowed) / 1000))%. That is what customers are charged.", systemImage: "exclamationmark.triangle")
-                    .font(.callout).foregroundStyle(.orange)
+                    .font(.callout).foregroundStyle(Look.stormText)
             }
             Text(CardFeeRules.warning(state: s.businessState.count == 2 ? s.businessState : nil)).font(.footnote).foregroundStyle(.secondary)
             Text("Properties in states that ban card fees never get one, whatever you set here.").font(.footnote).foregroundStyle(.secondary)
@@ -662,7 +649,7 @@ struct AgreementContractStatus: View {
                         Text("\(p.used.formatted) of \(p.cap.formatted)").font(.footnote.weight(.semibold)).foregroundStyle(p.reached ? .orange : .primary)
                     }
                     ProgressView(value: Double(min(p.used.cents, p.cap.cents)), total: Double(max(p.cap.cents, 1))).tint(p.reached ? .orange : .green)
-                    if p.reached { Label("Cap reached: storm charges stop until next season.", systemImage: "gauge.with.dots.needle.100percent").font(.footnote).foregroundStyle(.orange) }
+                    if p.reached { Label("Cap reached: storm charges stop until next season.", systemImage: "gauge.with.dots.needle.100percent").font(.footnote).foregroundStyle(Look.stormText) }
                 }
                 ForEach(Array(schedule.enumerated()), id: \.offset) { _, item in
                     HStack {

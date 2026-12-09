@@ -37,12 +37,7 @@ struct ClientBlastSheet: View {
         let plan = plan
         let blocked = sending || problem != nil || plan.emails.isEmpty || plan.heldUntil != nil
         VStack(spacing: 0) {
-            HStack {
-                Text("Email clients").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "Email clients") { dismiss() }
             AppPage(clearTabBar: false) {
                 audienceCard(plan)
                 CardGroup(title: "Message") {
@@ -85,7 +80,7 @@ struct ClientBlastSheet: View {
                     Toggle("Urgent: send now, even in quiet hours", isOn: $urgent)
                     if let held = plan.heldUntil {
                         Text("It is quiet hours now. Send after \(held.formatted(date: .omitted, time: .shortened)), or turn on urgent.")
-                            .font(.footnote).foregroundStyle(.orange)
+                            .font(.footnote).foregroundStyle(Look.stormText)
                     }
                 }
                 SecondaryActionButton(title: testing ? "Sending test..." : "Send me a test", icon: "envelope.open") { sendTest() }

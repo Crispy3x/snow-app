@@ -8,13 +8,16 @@ public struct AssistantLine: Identifiable, Equatable {
     public let id = UUID()
     public let kind: Kind
     public var text: String
+    /// When the line was added, for the time lines between groups of bubbles (BobChat.placements).
+    public var date: Date
     /// Plain lines about changes the assistant made.
     public var actions: [String] = []
     /// Things it prepared that wait for the person to tap Send or Cancel.
     public var pending: [PendingAction] = []
 
-    public init(kind: Kind, text: String, actions: [String] = [], pending: [PendingAction] = []) {
+    public init(kind: Kind, text: String, actions: [String] = [], pending: [PendingAction] = [], date: Date = Date()) {
         self.kind = kind
+        self.date = date
         self.text = text
         self.actions = actions
         self.pending = pending
@@ -194,7 +197,7 @@ extension AppModel {
         guard !question.isEmpty, !assistantBusy, data.assistantConsented else { return }
         keepAssistantChatPrivate()
         guard let transport = assistantTransport() else {
-            assistantLines.append(AssistantLine(kind: .problem, text: "The assistant is not available in this version of the app. Update the app, or check your server in Settings."))
+            assistantLines.append(AssistantLine(kind: .problem, text: "Bob is not available in this version of the app. Update the app, or check your server in Settings."))
             return
         }
         if !again { assistantLines.append(AssistantLine(kind: .user, text: question)) }
@@ -251,7 +254,7 @@ extension AppModel {
             assistantLines.append(AssistantLine(kind: .problem, text: Self.describe(e)))
         } catch {
             assistantUpdates = updates + assistantUpdates
-            assistantLines.append(AssistantLine(kind: .problem, text: "Something went wrong while asking the assistant. Your question was not answered. Try again."))
+            assistantLines.append(AssistantLine(kind: .problem, text: "Something went wrong while asking Bob. Your question was not answered. Try again."))
         }
         await refreshAssistantStatus()
     }
@@ -263,11 +266,11 @@ extension AppModel {
         case .notSwitchedOn:
             return "The assistant is not switched on for your server yet. Set ANTHROPIC_API_KEY on the server, or clear the server in Settings to use the assistant built into the app."
         case .limit(let m), .busy(let m), .server(let m), .network(let m): return m
-        case .unreadable: return "The assistant's answer could not be read. Try again."
-        case .tooLong: return "This chat is too long to continue. Tap the new-chat button at the top and ask again."
+        case .unreadable: return "Bob's answer could not be read. Try again."
+        case .tooLong: return "This chat is too long to continue. Tap the new message button at the top and ask again."
         case .conversation(let why):
             let detail = why.trimmingCharacters(in: .whitespacesAndNewlines)
-            return "The assistant could not continue this chat. Tap the new-chat button at the top and ask again." + (detail.isEmpty ? "" : " (Claude said: \(detail.prefix(160)))")
+            return "Bob could not continue this chat. Tap the new message button at the top and ask again." + (detail.isEmpty ? "" : " (Claude said: \(detail.prefix(160)))")
         }
     }
 

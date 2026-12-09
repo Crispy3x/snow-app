@@ -550,12 +550,7 @@ struct PlanCompareSheet: View {
         let tint = Theme.accent(model.data.profile.accentColor)
         let tiers = PlanConfig.plans.map(\.tier)
         VStack(spacing: 0) {
-            HStack {
-                Text("Compare plans").font(.title3.weight(.semibold))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "Compare plans") { dismiss() }
             ScrollView {
                 Card {
                     VStack(spacing: 0) {
@@ -578,7 +573,7 @@ struct PlanCompareSheet: View {
                             RowDivider()
                             row(f.title) { t in
                                 if PlanConfig.definition(t).features.contains(f) {
-                                    Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(.green)
+                                    Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Look.good)
                                         .accessibilityLabel("Included in \(t.displayName)")
                                 } else {
                                     Image(systemName: "minus").font(.callout).foregroundStyle(.secondary)

@@ -110,7 +110,7 @@ struct PropertyDocumentRow: View {
             }
             if let onRemove {
                 Button(role: .destructive, action: onRemove) { Image(systemName: "trash").font(.title3) }
-                    .buttonStyle(.plain).foregroundStyle(.red)
+                    .buttonStyle(.plain).foregroundStyle(Look.bad)
                     .frame(minWidth: 44, minHeight: 44)
                     .accessibilityLabel("Remove \(document.title)")
             }
@@ -142,12 +142,7 @@ struct PropertyDetailsSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Services, notes and files").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "Services, notes and files") { dismiss() }
             AppPage(clearTabBar: false) {
                 if let site { Text(site.address).font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
                 tagsCard
@@ -155,7 +150,7 @@ struct PropertyDetailsSheet: View {
                 notesCard
                 documentsCard
                 if let problem {
-                    Label(problem, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.orange)
+                    ProblemText(message: problem, icon: "exclamationmark.circle", tone: .storm)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 PrimaryActionButton(title: "Save", icon: "checkmark") { save() }

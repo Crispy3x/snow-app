@@ -97,7 +97,7 @@ struct BulkImportSheet: View {
                 .font(.footnote).foregroundStyle(.secondary)
         }
         if let problem = mapping.problem {
-            Label(problem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange)
+            ProblemText(message: problem, icon: "exclamationmark.triangle.fill", tone: .storm)
         }
         CardGroup(title: "Client and property") {
             ForEach(Self.mainFields, id: \.self) { f in
@@ -171,7 +171,7 @@ struct BulkImportSheet: View {
                             HStack {
                                 Text(c.name).font(.title3.weight(.semibold)).lineLimit(1)
                                 Spacer()
-                                if c.existingID != nil { StatusPill(text: "Existing", color: .blue) }
+                                if c.existingID != nil { StatusPill(text: "Existing", tone: .accent) }
                             }
                             ForEach(Array(c.properties.enumerated()), id: \.offset) { _, prop in
                                 Text(propertyLine(prop)).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
@@ -217,12 +217,7 @@ struct BulkImportSheet: View {
 
     private func doneView(_ batch: BulkImportBatch) -> some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Import clients").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "Import clients") { dismiss() }
             AppPage(clearTabBar: false) {
                 Card {
                     VStack(spacing: 12) {
@@ -262,7 +257,7 @@ struct BulkImportHistoryCard: View {
                         }
                         Spacer()
                         if b.isUndone {
-                            StatusPill(text: "Undone", color: .secondary)
+                            StatusPill(text: "Undone", tone: .neutral)
                         } else {
                             Button("Undo") { confirming = b }
                                 .font(.title3.weight(.semibold)).padding(.horizontal, 16).padding(.vertical, 10)

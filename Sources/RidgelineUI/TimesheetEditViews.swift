@@ -17,7 +17,7 @@ enum TimeEntrySheetTarget: Identifiable, Hashable {
 /// A small "edited" tag on a shift an owner or manager changed or typed in.
 struct EditedMarker: View {
     var body: some View {
-        Text("edited").font(.caption2.weight(.semibold)).foregroundStyle(.orange)
+        Text("edited").font(.caption2.weight(.semibold)).foregroundStyle(Look.stormText)
             .padding(.horizontal, 6).padding(.vertical, 1)
             .background(Color.orange.opacity(0.15), in: Capsule())
             .accessibilityLabel("Edited")
@@ -56,12 +56,7 @@ struct TimeEntryEditSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(entryID == nil ? "Add a missed punch" : "Edit shift").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Cancel") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: entryID == nil ? "Add a missed punch" : "Edit shift", closeLabel: "Cancel") { dismiss() }
             AppPage(clearTabBar: false) {
                 if entryID != nil && entry == nil {
                     Text("This shift no longer exists.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
@@ -102,7 +97,7 @@ struct TimeEntryEditSheet: View {
             PillField(label: "Reason", required: true, placeholder: entryID == nil ? "Forgot to clock in" : "Forgot to clock out", text: $reason)
         }
         if let problem {
-            Text(problem).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
+            ProblemText(message: problem).padding(.horizontal, 6)
         }
         let ready = !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (entryID != nil || !member.isEmpty)
         PrimaryActionButton(title: entryID == nil ? "Add shift" : "Save changes", icon: "checkmark") { save() }

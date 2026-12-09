@@ -73,12 +73,7 @@ struct PlanUpsellSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(title ?? feature.title).font(.title3.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: title ?? feature.title) { dismiss() }
             AppPage(clearTabBar: false) { PlanLockedCard(feature: feature) }
         }
         .background(PageBackdrop())
@@ -137,12 +132,7 @@ struct PlanLimitSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(title).font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close", action: onClose)
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: title, onClose: onClose)
             AppPage(clearTabBar: false) { PlanLimitCard(error: error) }
         }
         .background(PageBackdrop())

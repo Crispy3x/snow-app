@@ -252,7 +252,7 @@ struct DriveStopDetailsSheet: View {
                 .accessibilityLabel("Material: \(e.type.title). Change")
                 Spacer()
                 Button { materials.removeAll { $0.id == e.id } } label: {
-                    Image(systemName: "trash").font(.title3).foregroundStyle(Color.red).frame(width: 52, height: 52)
+                    Image(systemName: "trash").font(.title3).foregroundStyle(Look.bad).frame(width: 52, height: 52)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Remove \(e.type.title)")

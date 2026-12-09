@@ -60,12 +60,7 @@ private struct RouteSheetScaffold<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(title).font(.title3.weight(.semibold)).lineLimit(1)
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: title) { dismiss() }
             AppPage(clearTabBar: false) { content }
         }
         .background(PageBackdrop())
@@ -141,12 +136,7 @@ struct SavedRoutesSheet: View {
         let d = model.data
         let routes = d.visibleSavedRoutes
         return VStack(spacing: 0) {
-            HStack {
-                Text("Saved routes").font(.title3.weight(.semibold))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "Saved routes") { dismiss() }
             AppPage(clearTabBar: false) {
                 if routes.isEmpty {
                     EmptyCard(icon: "bookmark", title: "No saved routes yet",
@@ -199,7 +189,7 @@ struct SaveRouteSheet: View {
             CardGroup(footer: leftOut > 0 ? "\(leftOut) one-off stop\(leftOut == 1 ? " is" : "s are") not a client property, so \(leftOut == 1 ? "it stays" : "they stay") on this day only." : nil) {
                 FactRow(label: "Stops", value: siteIDs.isEmpty ? "Add them next" : "\(siteIDs.count)")
             }
-            if let problem { Text(problem).font(.callout).foregroundStyle(.orange) }
+            if let problem { ProblemText(message: problem, tone: .storm) }
             PrimaryActionButton(title: "Save route", icon: "checkmark") { save() }
         }
     }
@@ -374,7 +364,7 @@ struct SavedRouteDetailView: View {
             if let note { Text(note).font(.footnote).foregroundStyle(.secondary).routeRow() }
             if unmapped > 0 {
                 Label("\(unmapped) stop\(unmapped == 1 ? " has" : "s have") no map location yet, so Optimize and Start skip \(unmapped == 1 ? "it" : "them"). Check the address in Clients.",
-                      systemImage: "mappin.slash").font(.footnote).foregroundStyle(.orange).routeRow()
+                      systemImage: "mappin.slash").font(.footnote).foregroundStyle(Look.stormText).routeRow()
             }
             Text("Stops").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 8).routeRow()
             if sites.isEmpty {
@@ -418,7 +408,7 @@ struct SavedRouteDetailView: View {
             }
             Spacer(minLength: 0)
             if site.latitude == nil || site.longitude == nil {
-                Image(systemName: "mappin.slash").foregroundStyle(.orange).accessibilityLabel("No map location")
+                Image(systemName: "mappin.slash").foregroundStyle(Look.stormText).accessibilityLabel("No map location")
             }
             if let code {
                 Text(code).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(.secondary)
@@ -691,10 +681,10 @@ struct RoutePendingCard: View {
                 Text("and \(draft.stopCount - draft.previewStops.count) more").font(.footnote).foregroundStyle(.secondary).padding(.leading, 26)
             }
             if draft.unlocatedCount > 0 {
-                Label("\(draft.unlocatedCount) without a map location yet", systemImage: "mappin.slash").font(.caption).foregroundStyle(.orange)
+                Label("\(draft.unlocatedCount) without a map location yet", systemImage: "mappin.slash").font(.caption).foregroundStyle(Look.stormText)
             }
             if draft.replacesID != nil {
-                Label("Replaces the saved route with this name", systemImage: "arrow.triangle.2.circlepath").font(.caption).foregroundStyle(.orange)
+                Label("Replaces the saved route with this name", systemImage: "arrow.triangle.2.circlepath").font(.caption).foregroundStyle(Look.stormText)
             }
         }
     }

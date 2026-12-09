@@ -35,15 +35,11 @@ struct FeedbackSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                if step == .review {
-                    CircleButton(icon: "chevron.left", label: "Back") { step = .write }
-                }
-                Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
+            // On the review step the left button goes back a step and Close moves to the right.
+            SheetHeader(title: title, closeIcon: step == .review ? "chevron.left" : "xmark", closeLabel: step == .review ? "Back" : "Close",
+                        onClose: { if step == .review { step = .write } else { dismiss() } }) {
+                if step == .review { RoundIconButton(icon: "xmark", label: "Close") { dismiss() } }
             }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
             AppPage(clearTabBar: false) {
                 switch step {
                 case .write: writeStep
@@ -138,7 +134,7 @@ struct FeedbackSheet: View {
                     .accessibilityLabel("\(message.count) of \(FeedbackSubmission.maxMessageLength) characters")
             }
             #if canImport(Speech) && os(iOS)
-            if let p = speech.problem { Text(p).font(.footnote).foregroundStyle(.orange) }
+            if let p = speech.problem { ProblemText(message: p, tone: .storm) }
             #endif
         }
         CardGroup(title: "Screenshot", footer: "Optional. Only a picture you choose here is attached; the app never takes one by itself.") {
@@ -172,7 +168,7 @@ struct FeedbackSheet: View {
                     .accessibilityLabel("Your email address")
             }
         }
-        if let problem { Text(problem).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6) }
+        if let problem { ProblemText(message: problem).padding(.horizontal, 6) }
         PrimaryActionButton(title: "Review", icon: "eye") { review() }
             .disabled(message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .opacity(message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.4 : 1)
@@ -373,6 +369,7 @@ struct FeedbackPromptCard: View {
         }
         .padding(16)
         .background(Look.card, in: RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous))
+        .shadow(color: Look.cardShadow, radius: 8, x: 0, y: 3)
         .overlay(RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous).stroke(tint.opacity(0.35), lineWidth: 1))
         .shadow(color: .black.opacity(0.25), radius: 16, y: 6)
     }
@@ -397,6 +394,7 @@ struct FeedbackPromptCard: View {
         .padding(.horizontal, 16).padding(.vertical, 12)
         .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .background(Look.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: Look.cardShadow, radius: 8, x: 0, y: 3)
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(tint.opacity(0.35), lineWidth: 1))
         .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
     }

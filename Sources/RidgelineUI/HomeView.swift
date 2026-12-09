@@ -125,6 +125,7 @@ private struct QuickAction: View {
             }
             .padding(12)
             .background(Look.card, in: RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous))
+            .shadow(color: Look.cardShadow, radius: 8, x: 0, y: 3)
             .overlay(RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous).stroke(Look.stroke, lineWidth: 1))
         }
         .buttonStyle(.plain)

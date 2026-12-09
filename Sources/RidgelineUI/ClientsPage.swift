@@ -214,6 +214,7 @@ struct ClientsTabView: View {
                 }
                 .foregroundStyle(.primary).frame(width: 72).frame(maxHeight: .infinity)
                 .background(Look.card, in: RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous))
+                .shadow(color: Look.cardShadow, radius: 8, x: 0, y: 3)
                 .overlay(RoundedRectangle(cornerRadius: Look.cardCorner, style: .continuous).stroke(Look.stroke, lineWidth: 1))
             }
             .buttonStyle(.plain)
@@ -301,7 +302,7 @@ struct ClientsTabView: View {
                     .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                 HStack(spacing: 6) {
                     StatusPill(text: row.contractLabel ?? "No contract", color: row.hasContract ? .blue : .gray)
-                    if let kind = row.serviceKind { StatusPill(text: kind.title, color: .teal) }
+                    if let kind = row.serviceKind { StatusPill(text: kind.title, tone: .accent) }
                     if let last = row.lastService {
                         Text("Last \(last.formatted(.dateTime.month(.abbreviated).day()))").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
@@ -316,7 +317,7 @@ struct ClientsTabView: View {
     private func consentIcons(_ row: ClientRow) -> some View {
         HStack(spacing: 10) {
             if row.optedOut {
-                Label("Asked to stop", systemImage: "nosign").font(.caption.weight(.semibold)).foregroundStyle(.red)
+                Label("Asked to stop", systemImage: "nosign").font(.caption.weight(.semibold)).foregroundStyle(Look.bad)
             } else {
                 Image(systemName: row.emailConsent ? "envelope.fill" : "envelope")
                     .foregroundStyle(row.canEmail ? Color.green : .secondary)

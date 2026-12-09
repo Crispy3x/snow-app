@@ -37,7 +37,7 @@ struct TimesheetApprovalView: View {
             }
             ForEach(rows) { row in personCard(row) }
             if let problem {
-                Text(problem).font(.callout).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
+                ProblemText(message: problem).padding(.horizontal, 6)
             }
             let approved = rows.filter { $0.status == .approved }
             if !approved.isEmpty {
@@ -137,11 +137,11 @@ struct TimesheetApprovalView: View {
                 }
                 if row.entries.count > 7 { Text("And \(row.entries.count - 7) more shifts.").font(.footnote).foregroundStyle(.secondary) }
                 if row.status == .sentBack, let note = row.record?.sentBackNote {
-                    Label("Sent back: \(note)", systemImage: "arrow.uturn.backward").font(.callout).foregroundStyle(.red)
+                    Label("Sent back: \(note)", systemImage: "arrow.uturn.backward").font(.callout).foregroundStyle(Look.bad)
                 }
                 if let delta = row.hoursChangedSinceApproval {
                     Label(String(format: "Corrected after approval: %+.2f h (approved %.2f h)", delta, row.record?.approvedHours ?? 0),
-                          systemImage: "pencil.circle").font(.callout).foregroundStyle(.orange)
+                          systemImage: "pencil.circle").font(.callout).foregroundStyle(Look.stormText)
                 }
                 actions(row)
             }
@@ -166,7 +166,7 @@ struct TimesheetApprovalView: View {
             Text("Approving is part of the Crew plan. The week and its shifts are kept.").font(.footnote).foregroundStyle(.secondary)
         } else if row.hasOpenShift {
             Label("Still on the clock. Clock them out or fix the shift first.", systemImage: "clock.badge.exclamationmark")
-                .font(.callout).foregroundStyle(.orange)
+                .font(.callout).foregroundStyle(Look.stormText)
         } else if row.status == .submitted || weekOver {
             HStack(spacing: 10) {
                 PrimaryActionButton(title: "Approve", icon: "checkmark") {
@@ -192,14 +192,7 @@ struct SendBackTimesheetSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                CircleButton(icon: "xmark", label: "Cancel") { dismiss() }
-                Spacer()
-                Text("Send back").font(.title3.weight(.semibold))
-                Spacer()
-                Color.clear.frame(width: 50, height: 50)
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "Send back", closeLabel: "Cancel") { dismiss() }
             AppPage(clearTabBar: false) {
                 CardGroup(footer: "\(row.name) sees this note and sends the week in again after fixing it.") {
                     PillNotes(label: "What needs fixing", placeholder: "Tuesday is missing your clock out", text: $note)
@@ -210,7 +203,7 @@ struct SendBackTimesheetSheet: View {
                     .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .opacity(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.4 : 1)
                 }
-                if let problem { Text(problem).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading) }
+                if let problem { ProblemText(message: problem) }
             }
         }
         .background(PageBackdrop())
@@ -231,7 +224,7 @@ struct MyTimesheetWeekCard: View {
                     weekRow(me.name, start: start, isCurrent: start == thisWeek)
                     if start == lastWeek { RowDivider() }
                 }
-                if let problem { Text(problem).font(.footnote).foregroundStyle(.red) }
+                if let problem { ProblemText(message: problem) }
             }
         }
     }
@@ -250,7 +243,7 @@ struct MyTimesheetWeekCard: View {
                 Spacer()
             }
             if status == .sentBack, let note = row?.record?.sentBackNote {
-                Label(note, systemImage: "arrow.uturn.backward").font(.callout).foregroundStyle(.red)
+                Label(note, systemImage: "arrow.uturn.backward").font(.callout).foregroundStyle(Look.bad)
             }
             if (status == .open || status == .sentBack), let row, !row.entries.isEmpty, !row.hasOpenShift {
                 PrimaryActionButton(title: status == .sentBack ? "Send it in again" : "Submit for approval", icon: "paperplane.fill") {

@@ -28,7 +28,7 @@ struct ReviewSettingsCard: View {
                         .background(Look.field, in: Capsule())
                         .overlay(Capsule().stroke(Look.fieldStroke, lineWidth: 1))
                     if let problem = ReviewLink.problem(for: draft) {
-                        Label(problem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+                        ProblemText(message: problem, icon: "exclamationmark.triangle", tone: .storm)
                         if model.data.profile.reviewLink != nil {
                             Text("The link saved before is still in use until this one is fixed or the field is cleared.").font(.footnote).foregroundStyle(.secondary)
                         }
@@ -122,12 +122,7 @@ struct ReviewRequestSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Ask for a review").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "Ask for a review") { dismiss() }
             AppPage(clearTabBar: false) {
                 if let draft {
                     CardGroup(title: "Message", footer: "It goes from your own phone or email, with no setup needed.") {

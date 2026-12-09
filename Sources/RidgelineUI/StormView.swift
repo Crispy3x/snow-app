@@ -83,7 +83,7 @@ struct StormView: View {
                     if let status = model.weatherStatus { Text(status).font(.footnote).foregroundStyle(.secondary) }
                     ForEach(Array(model.winterAlerts.enumerated()), id: \.offset) { _, alert in
                         Label(alert.headline, systemImage: "exclamationmark.triangle.fill")
-                            .font(.footnote).foregroundStyle(.orange)
+                            .font(.footnote).foregroundStyle(Look.stormText)
                     }
                 }
                 CardGroup(title: "Snowfall",
@@ -107,7 +107,7 @@ struct StormView: View {
                                 }
                                 Spacer()
                                 if plan.lateStopIDs.contains(p.stop.id) {
-                                    StatusPill(text: "Late", color: .red)
+                                    StatusPill(text: "Late", tone: .bad)
                                 }
                                 Text("ETA \(Int(p.arrivalOffsetSeconds / 60)) min").foregroundStyle(.secondary)
                             }
@@ -115,7 +115,7 @@ struct StormView: View {
                     }
                     if hits.count != stops.count {
                         Text("\(hits.count - stops.count) site(s) have no map location and are left out of the order.")
-                            .font(.footnote).foregroundStyle(.orange)
+                            .font(.footnote).foregroundStyle(Look.stormText)
                     }
                 }
                 Card {

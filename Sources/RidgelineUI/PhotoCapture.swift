@@ -91,7 +91,7 @@ struct PhotoCaptureRow: View {
                 }
                 .buttonStyle(.plain)
             }
-            if let problem { Text(problem).font(.footnote).foregroundStyle(.red) }
+            if let problem { ProblemText(message: problem) }
         }
         .onChange(of: pickerItem) {
             guard let item = pickerItem else { return }

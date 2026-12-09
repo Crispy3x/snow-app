@@ -88,14 +88,14 @@ struct JobPriceSection: View {
         CardGroup(footer: afterDone) {
             PillField(label: "Or type an amount", optional: true, placeholder: "0.00", text: $customAmount, kind: .number)
             if amountIsUnreadable {
-                Text("Type a number, like 45 or 45.50.").font(.footnote).foregroundStyle(.orange)
+                Text("Type a number, like 45 or 45.50.").font(.footnote).foregroundStyle(Look.stormText)
             }
             RowDivider()
             FactRow(label: repeats ? "Total for each visit" : "Total", value: total.formatted)
         }
         if total.cents > 0 && !hasClient {
             Label("This job has no client yet. Pick one so it can be invoiced.", systemImage: "exclamationmark.circle")
-                .font(.callout).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading)
+                .font(.callout).foregroundStyle(Look.stormText).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -162,12 +162,7 @@ struct JobPriceSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Job price").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "Job price") { dismiss() }
             AppPage(clearTabBar: false) {
                 if let job {
                     JobPriceSection(lines: $lines, customAmount: $customAmount, jobTitle: job.title, repeats: job.repeats,
@@ -177,7 +172,7 @@ struct JobPriceSheet: View {
                             .padding(.horizontal, 6).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if let problem {
-                        Label(problem, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.orange)
+                        ProblemText(message: problem, icon: "exclamationmark.circle", tone: .storm)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     PrimaryActionButton(title: "Save price", icon: "checkmark") { save() }
@@ -262,7 +257,7 @@ struct JobBillingSection: View {
             } else if job.status == .done {
                 if model.data.mayDoubleBillSnowContract(job, visitStart: job.start) {
                     Label("A visit was logged at this address the same day, and it has a snow contract. Check the contract's invoice first so this work is not billed twice.", systemImage: "exclamationmark.triangle")
-                        .font(.callout).foregroundStyle(.orange)
+                        .font(.callout).foregroundStyle(Look.stormText)
                 }
                 PrimaryActionButton(title: "Create invoice", icon: "doc.badge.plus") { createInvoice() }
             }
@@ -270,7 +265,7 @@ struct JobBillingSection: View {
                 SecondaryActionButton(title: "Change price", icon: "pencil") { opened = .price }
             }
             if let problem {
-                Label(problem, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.orange)
+                ProblemText(message: problem, icon: "exclamationmark.circle", tone: .storm)
             }
         }
     }
@@ -341,7 +336,7 @@ struct ReadyToBillCard: View {
             clientLine(client)
             if overlaps > 0 {
                 Label("\(which) at an address with a snow contract where a visit was logged the same day. Check the contract does not bill the same work.", systemImage: "exclamationmark.triangle")
-                    .font(.footnote).foregroundStyle(.orange)
+                    .font(.footnote).foregroundStyle(Look.stormText)
             }
         }
     }

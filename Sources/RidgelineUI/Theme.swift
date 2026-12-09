@@ -99,16 +99,46 @@ struct HubRow: View {
     }
 }
 
-/// A short colored label, for example "Paid" or "Overdue".
+/// A short status tag, for example "Paid" or "Overdue", in the theme's tones (StatusChip's colors), so its text stays
+/// readable (4.5:1) on cards in light and dark mode.
 struct StatusPill: View {
     let text: String
-    var color: Color = .accentColor
+    var tone: ChipTone = .accent
+    @Environment(AppModel.self) private var model
+
+    init(text: String, tone: ChipTone = .accent) { self.text = text; self.tone = tone }
+    /// For status colors kept elsewhere (invoice, job, timesheet): mapped to the matching tone.
+    init(text: String, color: Color) { self.text = text; self.tone = ChipTone(color) }
 
     var body: some View {
+        let accent = Theme.accent(model.data.profile.accentColor)
+        let (fg, fill): (Color, Color) = {
+            switch tone {
+            case .neutral: return (Look.chipText, Look.chipFill)
+            case .accent: return (Theme.accentText(model.data.profile.accentColor), accent.opacity(0.16))
+            case .good: return (Look.good, Color.green.opacity(0.16))
+            case .storm: return (Look.stormText, Look.storm.opacity(0.18))
+            case .live: return (Look.liveText, Look.liveFill)
+            case .bad: return (Look.bad, Color.red.opacity(0.16))
+            }
+        }()
         Text(text).font(.footnote.bold())
-            .foregroundStyle(color)
+            .foregroundStyle(fg)
             .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(color.opacity(0.16), in: Capsule())
+            .background(fill, in: Capsule())
+    }
+}
+
+extension ChipTone {
+    /// The tone for a plain system color: green good, orange/yellow storm, red bad, grey neutral, anything else accent.
+    init(_ color: Color) {
+        switch color {
+        case .green, .mint: self = .good
+        case .orange, .yellow, .brown: self = .storm
+        case .red, .pink: self = .bad
+        case .gray, .secondary: self = .neutral
+        default: self = .accent
+        }
     }
 }
 #endif

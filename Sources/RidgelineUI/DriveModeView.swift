@@ -770,7 +770,7 @@ struct DriveModeView: View {
                     notes(stop)
                     visitLine(s, stop)
                     if let problem {
-                        Text(problem).font(.footnote).foregroundStyle(Look.stormText)
+                        ProblemText(message: problem, tone: .storm)
                     }
                     actions(s, stop, includeLog: false)
                 }
@@ -866,7 +866,7 @@ struct DriveModeView: View {
         let done = s.run.stops.filter { !$0.isOpen }.count
         return HStack(spacing: 10) {
             Button(action: requestEnd) {
-                Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundStyle(Color.red)
+                Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundStyle(Look.bad)
                     .frame(width: 48, height: 48)
                     .background(.ultraThinMaterial, in: Circle())
                     .overlay(Circle().stroke(Look.stroke, lineWidth: 1))
@@ -1088,11 +1088,11 @@ struct DriveModeView: View {
                 notes(stop)
                 visitLine(s, stop)
                 if let problem {
-                    Text(problem).font(.footnote).foregroundStyle(.orange)
+                    ProblemText(message: problem, tone: .storm)
                 }
                 actions(s, stop)
                 HStack(spacing: 10) {
-                    outcomeButton("Failed", icon: "xmark", color: .red) { sheet = .skip(stop.id) }
+                    outcomeButton("Failed", icon: "xmark", tone: .bad) { sheet = .skip(stop.id) }
                         .frame(maxWidth: 140)
                         .accessibilityHint("Skip this stop with a reason")
                     PrimaryActionButton(title: "Done", icon: "checkmark", height: Look.drivePrimaryHeight) { done(s, stop) }
@@ -1360,7 +1360,7 @@ struct DriveModeView: View {
                 if waiting > 0 {
                     Label("\(waiting) visit\(waiting == 1 ? "" : "s") waiting to sync. They go to the team when the phone has signal.",
                           systemImage: "icloud.and.arrow.up")
-                        .font(.subheadline).foregroundStyle(.orange)
+                        .font(.subheadline).foregroundStyle(Look.stormText)
                 }
                 let skips = s.run.stops.filter { $0.state == .skipped }
                 if !skips.isEmpty {
@@ -1781,12 +1781,7 @@ struct DriveSheetScaffold<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(title).font(.title3.weight(.semibold)).lineLimit(1)
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: title) { dismiss() }
             AppPage(clearTabBar: false) { content }
         }
         .background(PageBackdrop())
@@ -1872,21 +1867,17 @@ private struct DriveStopsSheet: View {
         let run = session.run
         let finished = run.stops.filter { !$0.isOpen }.count
         VStack(spacing: 0) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Stops").font(.title3.weight(.semibold))
-                    Text("\(finished) of \(run.count) finished").font(.subheadline).foregroundStyle(.secondary)
-                }
-                Spacer()
+            SheetHeader(title: "Stops", subtitle: "\(finished) of \(run.count) finished", onClose: { dismiss() }) {
                 #if os(iOS)
                 Button(editMode == .active ? "Done" : "Reorder") {
                     withAnimation { editMode = editMode == .active ? .inactive : .active }
                 }
-                .font(.subheadline.weight(.semibold))
+                .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                .padding(.horizontal, 14).frame(minHeight: Look.roundButton)
+                .background(Look.pill, in: Capsule())
+                .buttonStyle(.plain)
                 #endif
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
             }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
             List {
                 ForEach(run.stops) { stop in
                     row(run, stop)
@@ -1935,13 +1926,13 @@ private struct DriveStopsSheet: View {
                 }
                 Spacer(minLength: 8)
                 if model.visitWaitingToSync(stop.visitID) == true {
-                    Image(systemName: "icloud.and.arrow.up").font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
+                    Image(systemName: "icloud.and.arrow.up").font(.subheadline.weight(.semibold)).foregroundStyle(Look.stormText)
                         .accessibilityLabel("Visit waiting to sync")
                 }
                 switch stop.state {
-                case .done: StatusPill(text: "Done", color: .green)
-                case .skipped: StatusPill(text: "Skipped", color: .orange)
-                case .arrived: StatusPill(text: "Here", color: .blue)
+                case .done: StatusPill(text: "Done", tone: .good)
+                case .skipped: StatusPill(text: "Skipped", tone: .storm)
+                case .arrived: StatusPill(text: "Here", tone: .accent)
                 case .pending: if isCurrent { StatusPill(text: "Next", color: tint) }
                 }
             }

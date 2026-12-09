@@ -216,7 +216,7 @@ struct PGPriceRow: View {
                     Text(item.name).font(.title3.weight(.semibold)).foregroundStyle(.primary).multilineTextAlignment(.leading)
                     HStack(spacing: 6) {
                         Text(item.unit.title).font(.footnote).foregroundStyle(.secondary)
-                        if item.confidence == .estimate { StatusPill(text: item.confidence.title, color: .orange) }
+                        if item.confidence == .estimate { StatusPill(text: item.confidence.title, tone: .storm) }
                     }
                 }
                 Spacer(minLength: 8)
@@ -650,12 +650,7 @@ struct PricingGuideSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Recommended prices").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "Recommended prices") { dismiss() }
             NavigationStack {
                 PricingGuideView(matchFor: matchFor).environment(\.embeddedInStack, true).hideNavBar()
             }

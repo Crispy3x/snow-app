@@ -84,7 +84,7 @@ struct TodayView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(site.address).font(.title3.weight(.semibold)).foregroundStyle(.primary)
                                 if !site.instructions.isEmpty {
-                                    Text(site.instructions).font(.footnote).foregroundStyle(.orange)
+                                    Text(site.instructions).font(.footnote).foregroundStyle(Look.stormText)
                                 }
                             }
                             Spacer()
@@ -199,15 +199,10 @@ struct VisitSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Log visit").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "Log visit") { dismiss() }
             AppPage(clearTabBar: false) {
                 CardGroup(title: site.address, footer: skipped ? "The reason is saved in the proof record and the message preview." : nil) {
-                    if !site.instructions.isEmpty { Text(site.instructions).foregroundStyle(.orange) }
+                    if !site.instructions.isEmpty { Text(site.instructions).foregroundStyle(Look.stormText) }
                     Toggle("Could not service this visit", isOn: $skipped)
                     if skipped {
                         Toggle("The customer declined the service", isOn: $customerDeclined)
@@ -262,7 +257,7 @@ struct VisitSheet: View {
                     Text(preview).font(.footnote).textSelection(.enabled)
                     if !skipped && afterPhotos.isEmpty {
                         Text("No after photo yet. The proof of service is stronger with one.")
-                            .font(.footnote).foregroundStyle(.orange)
+                            .font(.footnote).foregroundStyle(Look.stormText)
                     }
                 }
                 PrimaryActionButton(title: "Save", icon: "checkmark") { save() }

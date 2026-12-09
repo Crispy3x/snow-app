@@ -76,12 +76,7 @@ struct QuickInvoiceSheet: View {
 
     private var form: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Quick invoice").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "Quick invoice") { dismiss() }
             AppPage(clearTabBar: false) {
                 clientCard
                 servicesCard
@@ -94,7 +89,7 @@ struct QuickInvoiceSheet: View {
                     FactRow(label: "Due", value: dueText)
                 }
                 if let problem {
-                    Label(problem, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.orange)
+                    ProblemText(message: problem, icon: "exclamationmark.circle", tone: .storm)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 PrimaryActionButton(title: "Create invoice", icon: "doc.badge.plus") { create() }

@@ -179,6 +179,7 @@ struct StatTile: View {
             // Tiles in a row share one height and start at the top, even when a long amount is drawn smaller.
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Look.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .shadow(color: Look.cardShadow, radius: 8, x: 0, y: 3)
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Look.stroke, lineWidth: 1))
         }
         .buttonStyle(.plain)

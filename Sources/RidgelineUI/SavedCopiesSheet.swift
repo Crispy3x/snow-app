@@ -34,12 +34,7 @@ struct SavedCopiesSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Earlier copies").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "Earlier copies") { dismiss() }
             AppPage(clearTabBar: false) {
                 if copies.isEmpty {
                     EmptyCard(icon: "clock.arrow.circlepath", title: "No copies yet",

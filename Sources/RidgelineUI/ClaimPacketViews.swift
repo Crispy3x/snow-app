@@ -252,7 +252,7 @@ struct ClaimPacketSheet: View {
     @ViewBuilder private func actions(_ siteID: UUID) -> some View {
         if let output {
             CardGroup(footer: "Made on this phone from the records kept on it. The packet's SHA-256 is printed on the cover.") {
-                Label("Claim packet ready", systemImage: "checkmark.circle.fill").font(.title3.weight(.semibold)).foregroundStyle(.green)
+                Label("Claim packet ready", systemImage: "checkmark.circle.fill").font(.title3.weight(.semibold)).foregroundStyle(Look.good)
                 Text(output.packet.filename).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
                 Text("SHA-256 " + String(output.packet.fingerprint.prefix(16)) + "...")
                     .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled)
@@ -278,7 +278,7 @@ struct ClaimPacketSheet: View {
         } else {
             PrimaryActionButton(title: "Make claim packet", icon: "doc.richtext") { Task { await make(siteID) } }
         }
-        if let problem { Text(problem).font(.footnote).foregroundStyle(.red) }
+        if let problem { ProblemText(message: problem) }
     }
 
     private func make(_ siteID: UUID) async {

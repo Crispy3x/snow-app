@@ -90,7 +90,7 @@ struct OpsStormCard: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(r.stormName).font(.title3.weight(.bold)).lineLimit(2)
                     Spacer()
-                    if r.isActive { StatusPill(text: "Running", color: .blue) }
+                    if r.isActive { StatusPill(text: "Running", tone: .accent) }
                 }
                 Text(dateLine(r)).font(.footnote).foregroundStyle(.secondary)
                 HStack(spacing: 10) {
@@ -112,7 +112,7 @@ struct OpsStormCard: View {
                 }
                 if !r.missingRates.isEmpty {
                     Label("No pay rate for \(r.missingRates.joined(separator: ", ")): their hours count as $0. Set a rate on Team or a labor cost in Settings.",
-                          systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+                          systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Look.stormText)
                 }
             }
         }
@@ -185,12 +185,7 @@ struct OpsPropertyReportView: View {
     var body: some View {
         VStack(spacing: 0) {
             if showsClose {
-                HStack {
-                    Text("Property report").font(.title3.weight(.medium))
-                    Spacer()
-                    CircleButton(icon: "xmark", label: "Close") { dismiss() }
-                }
-                .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+                SheetHeader(title: "Property report") { dismiss() }
             }
             AppPage(clearTabBar: !showsClose) {
                 if let r = OpsReports.property(model.data, siteID: siteID) { content(r) } else {

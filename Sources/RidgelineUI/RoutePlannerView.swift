@@ -394,7 +394,7 @@ private struct RoutePlannerPanel: View {
         VStack(spacing: 0) {
             searchBar(r).padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 8)
             if let problem = speechProblem {
-                Text(problem).font(.footnote).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading)
+                ProblemText(message: problem, tone: .storm)
                     .padding(.horizontal, 22).padding(.bottom, 6)
             }
             if isSearching { suggestions(r) } else { routeList(r) }
@@ -895,7 +895,7 @@ private struct RoutePlannerPanel: View {
                 Text("\(finished) of \(run.count) stops finished").font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 6)
-            Button("End", action: onEndSaved).font(.subheadline.weight(.semibold)).foregroundStyle(.red).buttonStyle(.borderless)
+            Button("End", action: onEndSaved).font(.subheadline.weight(.semibold)).foregroundStyle(Look.bad).buttonStyle(.borderless)
             Button("Resume", action: onResume).font(.subheadline.weight(.semibold)).buttonStyle(.borderless)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
@@ -1171,12 +1171,7 @@ private struct PlannerSheetScaffold<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(title).font(.title3.weight(.semibold)).lineLimit(1)
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: title) { dismiss() }
             AppPage(clearTabBar: false) { content }
         }
         .background(PageBackdrop())
@@ -1256,7 +1251,7 @@ private struct RouteStartSheet: View {
                     TextField("Street, town", text: $address).textFieldStyle(.roundedBorder).autocorrectionDisabled()
                 }
             }
-            if let problem { Text(problem).font(.callout).foregroundStyle(.orange) }
+            if let problem { ProblemText(message: problem, tone: .storm) }
             PrimaryActionButton(title: working ? "Finding..." : "Save", icon: "checkmark") { Task { await save() } }
                 .disabled(working)
         }
@@ -1336,7 +1331,7 @@ private struct RouteFinishSheet: View {
                     TextField("Street, town", text: $address).textFieldStyle(.roundedBorder).autocorrectionDisabled()
                 }
             }
-            if let problem { Text(problem).font(.callout).foregroundStyle(.orange) }
+            if let problem { ProblemText(message: problem, tone: .storm) }
             PrimaryActionButton(title: working ? "Finding..." : "Save", icon: "checkmark") { Task { await save() } }
                 .disabled(working)
         }
@@ -1523,7 +1518,7 @@ private struct PlannerStopSheet: View {
                 if canEdit {
                     SecondaryActionButton(title: adHoc != nil ? "Remove stop" : "Skip this visit", icon: "minus.circle") { remove() }
                 }
-                if let problem { Text(problem).font(.callout).foregroundStyle(.orange) }
+                if let problem { ProblemText(message: problem, tone: .storm) }
             }
         }
         .onAppear {

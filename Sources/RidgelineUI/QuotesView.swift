@@ -97,7 +97,7 @@ struct QuotesView: View {
     @ViewBuilder private func signatureStatus(_ quote: Quote) -> some View {
         if let sig = quote.signature {
             Label("Signed by \(sig.signerName), \(sig.signedAt.formatted(date: .abbreviated, time: .shortened))", systemImage: "checkmark.seal.fill")
-                .font(.callout.weight(.semibold)).foregroundStyle(.green)
+                .font(.callout.weight(.semibold)).foregroundStyle(Look.good)
             Text("Document fingerprint \(String(sig.documentHash.prefix(16)))...").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
         } else if let reason = quote.declinedReason, quote.status(now: Date()) == .declined {
             Label(reason.isEmpty ? "Declined from the link" : "Declined: \(reason)", systemImage: "xmark.circle").font(.callout).foregroundStyle(.secondary)

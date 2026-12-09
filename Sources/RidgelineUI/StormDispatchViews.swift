@@ -122,7 +122,7 @@ struct StormFromRoutesSheet: View {
                     .tint(tint)
                     .frame(minHeight: 44)
                 }
-                if let problem { Text(problem).font(.footnote).foregroundStyle(.red).padding(.horizontal, 6) }
+                if let problem { ProblemText(message: problem).padding(.horizontal, 6) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -149,7 +149,7 @@ struct StormFromRoutesSheet: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(f.summary).font(.headline)
                         if let first = f.periods.first { Text("\(first.name): \(first.shortForecast)").font(.subheadline).foregroundStyle(.secondary) }
-                        if let alert = f.alerts.first { Text(alert).font(.subheadline.weight(.semibold)).foregroundStyle(.orange).lineLimit(2) }
+                        if let alert = f.alerts.first { Text(alert).font(.subheadline.weight(.semibold)).foregroundStyle(Look.stormText).lineLimit(2) }
                         Text("\(f.source) · retrieved \(f.retrievedAt.formatted(date: .omitted, time: .shortened))\(f.place.map { " · \($0)" } ?? "")")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
@@ -358,7 +358,7 @@ struct StormBoardView: View {
         if model.data.allows(.stormBilling) && totals.done > 0 {
             SecondaryActionButton(title: "Bill this storm (\(totals.done) done)", icon: "doc.text.fill") { billing = run.stormName }
         }
-        if let problem { Text(problem).font(.footnote).foregroundStyle(.red) }
+        if let problem { ProblemText(message: problem) }
         Text("Moves as crews check in and finish stops: about every 45 seconds while phones have the app open and a signal.")
             .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
     }
@@ -447,12 +447,7 @@ struct StormRouteStopsSheet: View {
                 header(row)
                 list(row)
             } else {
-                HStack {
-                    Text("Route").font(.title3.weight(.medium))
-                    Spacer()
-                    CircleButton(icon: "xmark", label: "Close") { dismiss() }
-                }
-                .padding(18)
+                SheetHeader(title: "Route") { dismiss() }
                 EmptyCard(icon: "snowflake", title: "No longer on the storm", message: "This route is not part of a storm in progress.").padding(16)
                 Spacer()
             }
@@ -471,14 +466,8 @@ struct StormRouteStopsSheet: View {
 
     private func header(_ row: StormBoardRow) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.route.name).font(.title3.weight(.medium))
-                    Text("\(row.progressText) · \(row.remaining) left").font(.subheadline).foregroundStyle(.secondary)
-                }
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
+            SheetHeader(title: row.route.name, subtitle: "\(row.progressText) · \(row.remaining) left") { dismiss() }
+                .padding(.horizontal, -18).padding(.top, -14)
             if canEdit {
                 StormCrewMenu(crew: row.route.crewMemberIDs) { problem = model.setStormRouteCrew(routeID, crew: $0) }
                 if !row.route.isDispatched && !row.route.crewMemberIDs.isEmpty {
@@ -490,9 +479,9 @@ struct StormRouteStopsSheet: View {
                     if model.stormRouteReplacesAnotherRun(routeID) { confirmReplace = true } else { drive = model.prepareStormRouteDrive(routeID) }
                 }
             }
-            if let problem { Text(problem).font(.footnote).foregroundStyle(.red) }
+            if let problem { ProblemText(message: problem) }
         }
-        .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 8)
+        .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 8)
     }
 
     private func list(_ row: StormBoardRow) -> some View {
@@ -557,7 +546,7 @@ struct StormRouteStopsSheet: View {
 
     private func workingRow(_ stop: StormBoardStop) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "location.fill").font(.title3).foregroundStyle(.green).frame(width: 32)
+            Image(systemName: "location.fill").font(.title3).foregroundStyle(Look.good).frame(width: 32)
             VStack(alignment: .leading, spacing: 2) {
                 Text(stop.title).font(.headline).lineLimit(1)
                 if case .working(let by, let since) = stop.state {
@@ -580,14 +569,14 @@ struct StormRouteStopsSheet: View {
         HStack(spacing: 12) {
             switch stop.state {
             case .done(let by, let at):
-                Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(.green).frame(width: 32)
+                Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Look.good).frame(width: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(stop.title).font(.headline).lineLimit(1)
                     Text([by, at.map { $0.formatted(date: .omitted, time: .shortened) }].compactMap { $0 }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
             case .skipped(let reason, _):
-                Image(systemName: "exclamationmark.circle.fill").font(.title3).foregroundStyle(.orange).frame(width: 32)
+                Image(systemName: "exclamationmark.circle.fill").font(.title3).foregroundStyle(Look.stormText).frame(width: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(stop.title).font(.headline).lineLimit(1)
                     Text(reason).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
@@ -640,7 +629,7 @@ struct StormCrewRouteCard: View {
                     if model.stormRouteReplacesAnotherRun(route.id) { confirmReplace = true } else { start() }
                 }
             } else {
-                Label("Every stop is done", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(.green)
+                Label("Every stop is done", systemImage: "checkmark.circle.fill").font(.headline).foregroundStyle(Look.good)
             }
             if model.data.teamSync?.serverLevel ?? 0 >= TeamSync.stormDispatchLevel {
                 Text("While you are clocked in or on a route, the office sees where your truck is, only while this app is open.")

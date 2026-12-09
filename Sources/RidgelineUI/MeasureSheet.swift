@@ -22,12 +22,7 @@ struct MeasureSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(title).font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: title) { dismiss() }
             AppPage(clearTabBar: false) {
                 #if canImport(MapKit)
                 MeasureMap(points: $points, start: start, address: address, fallback: model.data.depot)

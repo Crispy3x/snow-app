@@ -284,11 +284,11 @@ struct AutoCheckInCard: View {
             Text(stop.name).fontWeight(here || next ? .semibold : .regular).foregroundStyle(left ? Color.secondary : Color.primary)
             Spacer()
             if here {
-                StatusPill(text: "Here", color: .orange)
+                StatusPill(text: "Here", tone: .storm)
             } else if next {
-                StatusPill(text: "Next", color: .blue)
+                StatusPill(text: "Next", tone: .accent)
             } else if left {
-                StatusPill(text: "Left", color: .green)
+                StatusPill(text: "Left", tone: .good)
             }
         }
     }

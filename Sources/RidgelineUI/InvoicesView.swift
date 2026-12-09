@@ -274,7 +274,7 @@ struct InvoicesView: View {
                         Text(row.clientName).font(.title3.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                         Spacer(minLength: 8)
                         Text(inv.total.formatted).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(.primary)
-                            .strikethrough(row.status == .void, color: .secondary)
+                            .strikethrough(row.status == .void, tone: .neutral)
                     }
                     HStack(alignment: .center, spacing: 10) {
                         Text(row.address.isEmpty ? " " : row.address).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
@@ -318,7 +318,7 @@ struct InvoicesView: View {
         case .overdue:
             let days = max(Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: inv.dueDate),
                                                            to: Calendar.current.startOfDay(for: now)).day ?? 0, 1)
-            Text("\(days) day\(days == 1 ? "" : "s") late").font(.footnote.weight(.semibold)).foregroundStyle(.red)
+            Text("\(days) day\(days == 1 ? "" : "s") late").font(.footnote.weight(.semibold)).foregroundStyle(Look.bad)
         default:
             Text("Due \(Self.shortDate(inv.dueDate))").font(.footnote).foregroundStyle(.secondary)
         }
@@ -491,7 +491,7 @@ struct InvoicesView: View {
             SecondaryActionButton(title: "Create invoice for unbilled storms", icon: "doc.badge.plus") { message = model.createInvoice(for: contract) }
             if result.capReached {
                 Label("Included pushes used up: further pushes bill as overage", systemImage: "exclamationmark.circle")
-                    .font(.footnote).foregroundStyle(.orange)
+                    .font(.footnote).foregroundStyle(Look.stormText)
             }
             if result.skippedVisitCount > 0 {
                 Text("\(result.skippedVisitCount) skipped visit(s) not billed")

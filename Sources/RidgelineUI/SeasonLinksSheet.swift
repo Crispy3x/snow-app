@@ -24,22 +24,18 @@ struct SeasonLinksSheet: View {
     var body: some View {
         let plan = model.seasonLinkPlan()
         VStack(spacing: 14) {
-            HStack {
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-                Spacer(); Text("Winter page links").font(.title3.weight(.semibold)); Spacer()
-                Color.clear.frame(width: 50, height: 50)
-            }
+            SheetHeader(title: "Winter page links") { dismiss() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Send each client their private page for \(plan.season). It works all season: live truck map and arrival time, ask for service, see bills, and say thanks to the driver.")
                         .font(.title3).foregroundStyle(.secondary)
                     if !plan.problem.isEmpty {
-                        Label(plan.problem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange)
+                        Label(plan.problem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Look.stormText)
                     } else {
                         if !model.serverConfigured {
                             // Said up front, not only after tapping Send.
                             Label("Emails go out through the client page server, which is not set up in this build. Add your own server in Settings, under Advanced.", systemImage: "exclamationmark.triangle.fill")
-                                .font(.callout).foregroundStyle(.orange)
+                                .font(.callout).foregroundStyle(Look.stormText)
                         }
                         Card {
                             VStack(alignment: .leading, spacing: 8) {

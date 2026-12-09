@@ -34,12 +34,7 @@ struct StormMessageSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Message clients").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "Message clients") { dismiss() }
             AppPage(clearTabBar: false) {
                 if let plan {
                     CardGroup(title: "Who gets a message") {
@@ -47,7 +42,7 @@ struct StormMessageSheet: View {
                         let held = plan.messages.filter { $0.sendAfter > Date() }.count
                         if held > 0 {
                             Text("\(held) will wait until quiet hours end. Turn on urgent below to send them now.")
-                                .font(.footnote).foregroundStyle(.orange)
+                                .font(.footnote).foregroundStyle(Look.stormText)
                         }
                     }
                     let groups = Dictionary(grouping: plan.skipped, by: \.reason)

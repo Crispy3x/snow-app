@@ -98,7 +98,7 @@ struct EmbedSettingsCard: View {
                 .background(Look.field, in: Capsule())
                 .overlay(Capsule().stroke(Look.fieldStroke, lineWidth: 1))
             if let problem = EmbedSnippets.websitePageProblem(draft) {
-                Label(problem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+                ProblemText(message: problem, icon: "exclamationmark.triangle", tone: .storm)
                 if model.data.profile.websiteTrackingPage != nil {
                     Text("The page saved before is still in use until this one is fixed or the field is cleared.").font(.footnote).foregroundStyle(.secondary)
                 }

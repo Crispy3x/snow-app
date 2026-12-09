@@ -92,7 +92,7 @@ struct TaxCurrencySettingsView: View {
                 }
                 if !s.note.isEmpty { Text(s.note).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 if matches(s) {
-                    Label("You're using this suggestion.", systemImage: "checkmark.circle.fill").font(.callout).foregroundStyle(.green)
+                    Label("You're using this suggestion.", systemImage: "checkmark.circle.fill").font(.callout).foregroundStyle(Look.good)
                 } else {
                     if tax.source == .manual && model.data.profile.taxSettings != nil {
                         Text("Your rate was set by you. It only changes if you tap below.").font(.footnote).foregroundStyle(.secondary)
@@ -161,7 +161,7 @@ struct TaxCurrencySettingsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     PillField(label: "Rate (%)", placeholder: "For example 8.875", text: $rateDraft, kind: .number)
                     if !rateDraft.isEmpty && TaxSettings.parsePercent(rateDraft) == nil {
-                        Label("Enter a percent from 0 to 100, for example 8.875.", systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+                        Label("Enter a percent from 0 to 100, for example 8.875.", systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Look.stormText)
                     }
                 }
                 .onChange(of: rateDraft) { _, new in
@@ -292,7 +292,7 @@ struct InvoiceTaxCard: View {
                         }
                     }
                 }
-                if let message { Text(message).font(.footnote).foregroundStyle(.orange) }
+                if let message { ProblemText(message: message, tone: .storm) }
             }
         }
     }

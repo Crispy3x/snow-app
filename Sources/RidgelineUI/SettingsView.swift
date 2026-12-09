@@ -175,7 +175,7 @@ struct SettingsView: View {
                 }
             if nameLoaded && nameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Label("Type your business name. Clients see it on messages and invoices, so the last saved name stays until you do.",
-                      systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+                      systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Look.stormText)
             }
         }
     }
@@ -265,7 +265,7 @@ struct SettingsView: View {
         if !model.data.broadcastSettings.portalBaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            RoutingServerSettings.validatedURL(model.data.broadcastSettings.portalBaseURL) == nil {
             Label("That address will not work, so clients get no page link. Use the full web address, starting with https://",
-                  systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+                  systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Look.stormText)
         }
         if !model.data.routingServerURL.isEmpty && model.data.broadcastSettings.portalBaseURL.isEmpty {
             SecondaryActionButton(title: "Use the same address as my server", icon: "link") {
@@ -397,7 +397,7 @@ struct SettingsView: View {
         }
         }
         if let error = model.saveError {
-            Card { Text(error).font(.footnote).foregroundStyle(.red) }
+            Card { ProblemText(message: error) }
         }
     }
 }
@@ -459,7 +459,7 @@ private struct SettingsLinkEntry: View {
         VStack(alignment: .leading, spacing: 8) {
             SettingsEntry(label: label, optional: true, placeholder: placeholder, text: $draft)
             if let problem = PayLink.problem(for: draft) {
-                Label(problem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+                ProblemText(message: problem, icon: "exclamationmark.triangle", tone: .storm)
                 if model.data.profile[keyPath: keyPath] != nil {
                     Text("The link saved before is still in use until this one is fixed or the field is cleared.").font(.footnote).foregroundStyle(.secondary)
                 }

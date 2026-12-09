@@ -37,7 +37,7 @@ struct JobRow: View {
                         JobPriceTag(job: job)   // the price, for people who may see money (JobBillingViews.swift)
                     }
                     Spacer(minLength: 0)
-                    StatusPill(text: job.isTask ? "Task" : (job.repeats && job.status == .cancelled ? "Skipped" : job.status.title), color: job.status.color)
+                    StatusPill(text: job.isTask ? "Task" : (job.repeats && job.status == .cancelled ? "Skipped" : job.status.title), tone: job.status.tone)
                         .fixedSize()   // a long title shortens; the status never wraps or gets cut
                 }
             }
@@ -67,12 +67,7 @@ struct JobDetailSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(job?.title ?? "Job").font(.title3.weight(.medium)).lineLimit(1)
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: job?.title ?? "Job") { dismiss() }
             if let job {
                 AppPage(clearTabBar: false) {
                     CardGroup {
@@ -147,7 +142,7 @@ struct JobDetailSheet: View {
                             message = model.setJobRepeat(RepeatRule(frequency: rule.frequency, endDate: job.start), id: job.id)
                         }
                     }
-                    if let message { Text(message).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading) }
+                    if let message { ProblemText(message: message) }
                     if model.data.can(.editJobs) {
                         PrimaryActionButton(title: job.repeats ? "Delete all visits" : "Delete", icon: "trash", destructive: true) {
                             message = model.deleteJob(job.id)
@@ -230,7 +225,7 @@ struct JobEditorSheet: View {
                     }
                 }
             }
-            if let problem { Label(problem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange) }
+            if let problem { ProblemText(message: problem, icon: "exclamationmark.triangle.fill", tone: .storm) }
         }
         .onAppear {
             guard !loaded else { return }

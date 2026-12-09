@@ -108,7 +108,7 @@ private struct VisitProofCard: View {
                 .foregroundStyle(proof.custody.isGood ? Color.green : Color.red)
             if waitingToSync {
                 Label("Saved on this phone. Syncs to the team when there's signal.", systemImage: "icloud.and.arrow.up")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Look.stormText)
             }
             Text("Record code " + String(proof.fingerprint.prefix(16)))
                 .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)

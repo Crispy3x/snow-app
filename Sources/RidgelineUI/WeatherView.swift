@@ -70,7 +70,7 @@ private struct WeatherContent: View {
             CurrentConditionsCard(report: report, now: now)
             if let problem = model.weatherError {
                 HStack(spacing: 10) {
-                    Image(systemName: "exclamationmark.icloud.fill").foregroundStyle(.orange)
+                    Image(systemName: "exclamationmark.icloud.fill").foregroundStyle(Look.stormText)
                     Text("Showing the forecast from \(report.fetchedAt.formatted(date: .omitted, time: .shortened)). \(problem)")
                         .font(.footnote).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)

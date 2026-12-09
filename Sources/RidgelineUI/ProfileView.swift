@@ -125,12 +125,7 @@ struct OwnerLoginSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(mode == .create ? "Create login" : "Change password").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: mode == .create ? "Create login" : "Change password") { dismiss() }
             AppPage(clearTabBar: false) {
                 CardGroup(footer: mode == .create ? "Your email is your username. Only a scrambled copy of the password is kept on this device." : nil) {
                     if mode == .create {
@@ -142,7 +137,7 @@ struct OwnerLoginSheet: View {
                     LoginSecureField(label: "Type it again", placeholder: "Type it again", text: $confirm)
                 }
                 if let problem {
-                    Card { Text(problem).font(.footnote).foregroundStyle(.red) }
+                    Card { ProblemText(message: problem) }
                 }
                 PrimaryActionButton(title: "Save", icon: "checkmark") { save() }
                     .disabled(cannotSave)

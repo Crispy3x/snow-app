@@ -140,7 +140,7 @@ struct AccountSignInForm: View {
             }
             #endif
             if let problem {
-                Label(problem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.red)
+                ProblemText(message: problem, icon: "exclamationmark.triangle.fill")
             }
         }
         .onAppear {
@@ -216,12 +216,7 @@ struct AccountSignInSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Your account").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "Your account") { dismiss() }
             AppPage(clearTabBar: false) {
                 CardGroup(footer: "Right now your records are only on this phone. If it breaks or is lost, they are gone. With an account they are saved online and come back when you sign in on a new phone. Your team's phones send their hours, visits and photos to it too.") {
                     AccountStatusRow(status: model.accountSyncStatus)

@@ -69,7 +69,7 @@ private struct NotificationMasterToggle: View {
         }
         if permission == .denied && model.data.profile.remindersOn {
             HStack(alignment: .center, spacing: 12) {
-                Image(systemName: "bell.slash.fill").foregroundStyle(.orange)
+                Image(systemName: "bell.slash.fill").foregroundStyle(Look.stormText)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Self.blockedTitle).font(.subheadline.weight(.semibold))
                     Text("Nothing can show until you allow notifications for Ridgeline Ops.").font(.footnote).foregroundStyle(.secondary)
@@ -171,7 +171,7 @@ struct NotificationSettingsView: View {
             }
             if model.data.depot == nil {
                 Text("Set your yard location in Settings first, so the forecast is for the right place.")
-                    .font(.footnote).foregroundStyle(.orange)
+                    .font(.footnote).foregroundStyle(Look.stormText)
             }
         }
         .disabled(!on)
@@ -191,7 +191,7 @@ struct NotificationSettingsView: View {
             SettingToggle(title: "Service requests", detail: "A client asks for service, or to skip a storm.", isOn: setting(\.clientRequests))
             if !model.serverConfigured && ScreenshotMode.shot == nil {
                 Text("Client pages are not available yet, so there is nothing to hear about. Check your connection, or your server in Settings.")
-                    .font(.footnote).foregroundStyle(.orange)
+                    .font(.footnote).foregroundStyle(Look.stormText)
             }
         }
         .disabled(!on)

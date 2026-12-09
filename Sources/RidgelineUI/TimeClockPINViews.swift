@@ -141,7 +141,7 @@ struct MemberPINCard: View {
                 }
             }
             if let problem {
-                Text(problem).font(.footnote).foregroundStyle(.red)
+                ProblemText(message: problem)
             }
         }
         .sheet(isPresented: $setting) { SetPINSheet(memberID: member.id) }
@@ -186,7 +186,7 @@ struct OwnerPINCard: View {
                 }
             }
             if let problem {
-                Text(problem).font(.footnote).foregroundStyle(.red)
+                ProblemText(message: problem)
             }
         }
         .sheet(isPresented: $setting) { SetPINSheet(memberID: nil) }
@@ -209,20 +209,15 @@ struct SetPINSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(memberID == nil ? "Your PIN" : "PIN for \(member?.name ?? "")").font(.title3.weight(.medium)).lineLimit(1)
-                Spacer()
-                CircleButton(icon: "xmark", label: "Cancel") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: memberID == nil ? "Your PIN" : "PIN for \(member?.name ?? "")", closeLabel: "Cancel") { dismiss() }
             AppPage(clearTabBar: false) {
                 CardGroup(footer: "Any 4 digits that nobody else on the team has. Saving lifts a lock from too many wrong tries.") {
                     PINDots(digits: digits, reveal: true)
                     if complete, let warning = ClockPIN.weaknessWarning(digits) {
-                        Label(warning, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+                        Label(warning, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Look.stormText)
                     }
                     if let problem {
-                        Text(problem).font(.footnote).foregroundStyle(.red)
+                        ProblemText(message: problem)
                     }
                     PINKeypad(digits: $digits)
                         .onChange(of: digits) { problem = nil }

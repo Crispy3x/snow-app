@@ -29,7 +29,7 @@ struct WelcomeFlowView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     if step < 0 { intro } else { question(steps[step]) }
-                    if let problem { Text(problem).font(.footnote).foregroundStyle(.red) }
+                    if let problem { ProblemText(message: problem) }
                 }
                 .padding()
                 .frame(maxWidth: 560, alignment: .leading)
@@ -106,7 +106,7 @@ struct WelcomeFlowView: View {
             .buttonStyle(.bordered)
             .disabled(findingLocation)
             #endif
-            if answers.homeBase != nil { Label("Location saved", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+            if answers.homeBase != nil { Label("Location saved", systemImage: "checkmark.circle.fill").foregroundStyle(Look.good) }
             if !homeNote.isEmpty { Text(homeNote).font(.footnote).foregroundStyle(.secondary) }
         case .team:
             Stepper("\(answers.crewCount) crew\(answers.crewCount == 1 ? "" : "s") or truck\(answers.crewCount == 1 ? "" : "s")", value: $answers.crewCount, in: 1...50)

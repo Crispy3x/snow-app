@@ -185,7 +185,7 @@ struct InvoiceDetailSheet: View {
                 // The only way to take back an invoice made by mistake (or made twice). It stays on record, marked void.
                 if !inv.isVoid {
                     Button { confirmingVoid = true } label: {
-                        Text("Void this invoice").font(.callout.weight(.semibold)).foregroundStyle(.red).frame(maxWidth: .infinity, minHeight: 44)
+                        Text("Void this invoice").font(.callout.weight(.semibold)).foregroundStyle(Look.bad).frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.plain)
                     .confirmationDialog("Void invoice \(inv.number)?", isPresented: $confirmingVoid, titleVisibility: .visible) {

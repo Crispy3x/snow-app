@@ -242,7 +242,7 @@ struct AddMemberSheet: View {
                     PillField(label: "Email", optional: true, placeholder: "dana@company.com", text: $email, kind: .email)
                     PillField(label: "Hourly pay", optional: true, placeholder: "20", text: $rate, kind: .number)
                     Text("Pay is only used for the pay-owed total on timesheets.").font(.footnote).foregroundStyle(.secondary)
-                    if let personProblem { Label(personProblem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange) }
+                    if let personProblem { Label(personProblem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Look.stormText) }
                 case 1:
                     SectionLabel(text: "Their role")
                     ForEach(TeamRole.allCases, id: \.self) { r in
@@ -294,7 +294,7 @@ struct AddMemberSheet: View {
                     Text("We filled these in for you; change them if you like. They use them under \"I'm an employee\". Give them to the person after you save.").font(.footnote).foregroundStyle(.secondary)
                     accountNote
                     if cloudBusy { ProgressView("Making their login…").font(.callout) }
-                    if let problem { Label(problem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange) }
+                    if let problem { ProblemText(message: problem, icon: "exclamationmark.triangle.fill", tone: .storm) }
                 }
             }
             .sheet(isPresented: $subUpsell) { PlanUpsellSheet(feature: .subcontractors) }
@@ -320,11 +320,11 @@ struct AddMemberSheet: View {
     @ViewBuilder private var accountNote: some View {
         if model.teamCloudManagesLogins {
             Label("They can sign in on their own phone. Their clock-ins, breaks, visits, photos and timesheets come straight to you.", systemImage: "checkmark.icloud.fill")
-                .font(.callout).foregroundStyle(.green)
+                .font(.callout).foregroundStyle(Look.good)
         } else if model.teamSyncAvailable && model.data.teamSync == nil && model.data.isOwnerSession {
             VStack(alignment: .leading, spacing: 10) {
                 Label("For their own phone, save your business to an account first.", systemImage: "icloud.slash")
-                    .font(.callout.weight(.semibold)).foregroundStyle(.orange)
+                    .font(.callout.weight(.semibold)).foregroundStyle(Look.stormText)
                 Text("Without an account they can only sign in on this phone. With one, their clock-ins and visits reach you right away.")
                     .font(.footnote).foregroundStyle(.secondary)
                 SecondaryActionButton(title: "Set up my account", icon: "icloud.and.arrow.up") { showAccount = true }
@@ -409,12 +409,7 @@ struct ResetPasswordSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("New password").font(.title3.weight(.medium))
-                Spacer()
-                CircleButton(icon: "xmark", label: done == nil ? "Cancel" : "Close") { dismiss() }
-            }
-            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 6)
+            SheetHeader(title: "New password", closeLabel: done == nil ? "Cancel" : "Close") { dismiss() }
             AppPage(clearTabBar: false) {
                 if let done, let m = member {
                     CardGroup(footer: "Give the new password to \(m.name). The app keeps only a scrambled copy, so it cannot show it again.") {
@@ -423,7 +418,7 @@ struct ResetPasswordSheet: View {
                         FactRow(label: "New password", value: done)
                     }
                     if let problem {
-                        Text(problem).font(.footnote).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
+                        ProblemText(message: problem, tone: .storm).padding(.horizontal, 6)
                     }
                     ShareLink(item: "Your new Ridgeline Ops password: \(done)") {
                         Label("Share", systemImage: "square.and.arrow.up").font(.title3.weight(.medium)).foregroundStyle(.primary)
@@ -476,7 +471,7 @@ struct ResetPasswordSheet: View {
                         .opacity(password.isEmpty || (!hasLogin && username.isEmpty) ? 0.4 : 1)
                     }
                     if let problem {
-                        Text(problem).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
+                        ProblemText(message: problem).padding(.horizontal, 6)
                     }
                 }
             }
@@ -575,7 +570,7 @@ struct MemberDetailView: View {
                     }
                 }
                 if let message {
-                    Text(message).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
+                    ProblemText(message: message).padding(.horizontal, 6)
                 }
             }
             .sheet(isPresented: $resetting) { ResetPasswordSheet(memberID: m.id) }
@@ -639,7 +634,7 @@ struct RevenueView: View {
                         HStack {
                             Text("Revenue Over Time").font(.title3.weight(.semibold))
                             Spacer()
-                            Label("Revenue trend", systemImage: "chart.line.uptrend.xyaxis").font(.callout.weight(.medium)).foregroundStyle(.green)
+                            Label("Revenue trend", systemImage: "chart.line.uptrend.xyaxis").font(.callout.weight(.medium)).foregroundStyle(Look.good)
                         }
                         if r.bars.isEmpty {
                             VStack(spacing: 6) {
@@ -674,7 +669,7 @@ struct RevenueView: View {
                                     Text("\(e.invoiceNumber) · \(DateFormatter.make("MMM d").string(from: e.date))").font(.footnote).foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                Text(e.amount.formatted).font(.headline).foregroundStyle(.green)
+                                Text(e.amount.formatted).font(.headline).foregroundStyle(Look.good)
                             }
                         }
                     }

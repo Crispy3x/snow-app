@@ -58,7 +58,7 @@ struct AddCustomerSheet: View {
                 PillField(label: "Last Name", optional: true, placeholder: "Doe", text: $last)
                 PillField(label: "Phone Number", optional: true, placeholder: "(555) 555-1234", text: $phone, kind: .phone)
                 PillField(label: "Email", optional: true, placeholder: "jane@company.com", text: $email, kind: .email)
-                if let contactProblem { Label(contactProblem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange) }
+                if let contactProblem { Label(contactProblem, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Look.stormText) }
             case 1:
                 SectionLabel(text: "Where we plow")
                 PillField(label: "Service address", required: true, placeholder: "14 Elm Ave, Minneapolis", text: $address)
