@@ -37,7 +37,7 @@ struct JobCostsView: View {
                                 Text(row.site.address).font(.title3.weight(.semibold))
                                 Spacer()
                                 Text(row.cost.margin.formatted).fontWeight(.semibold)
-                                    .foregroundStyle(row.cost.margin.cents < 0 ? .red : .green)
+                                    .foregroundStyle(row.cost.margin.cents < 0 ? Look.bad : Look.good)
                             }
                             Text("Invoiced \(row.cost.revenue.formatted), labor \(row.cost.labor.formatted), salt \(row.cost.materials.formatted)")
                                 .font(.footnote).foregroundStyle(.secondary)

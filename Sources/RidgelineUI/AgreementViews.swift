@@ -646,7 +646,7 @@ struct AgreementContractStatus: View {
                     HStack {
                         Text("Seasonal cap").font(.footnote).foregroundStyle(.secondary)
                         Spacer()
-                        Text("\(p.used.formatted) of \(p.cap.formatted)").font(.footnote.weight(.semibold)).foregroundStyle(p.reached ? .orange : .primary)
+                        Text("\(p.used.formatted) of \(p.cap.formatted)").font(.footnote.weight(.semibold)).foregroundStyle(p.reached ? Look.stormText : .primary)
                     }
                     ProgressView(value: Double(min(p.used.cents, p.cap.cents)), total: Double(max(p.cap.cents, 1))).tint(p.reached ? .orange : .green)
                     if p.reached { Label("Cap reached: storm charges stop until next season.", systemImage: "gauge.with.dots.needle.100percent").font(.footnote).foregroundStyle(Look.stormText) }

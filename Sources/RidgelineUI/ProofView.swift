@@ -28,7 +28,7 @@ struct ProofView: View {
                     CardGroup {
                         Label(verified ? "Log verified: no changes since recording" : "Log has been altered",
                               systemImage: verified ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(verified ? Color.green : Color.red)
+                            .foregroundStyle(verified ? Look.good : Look.bad)
                     }
                     if proofs.isEmpty {
                         EmptyCard(icon: "doc.text.magnifyingglass", title: "No visits yet", message: "Visits logged under Field work, Log visits show up here as proof packets.")
@@ -46,12 +46,11 @@ struct ProofView: View {
                             Image(systemName: "square.and.arrow.up")
                             Text("Share as text").font(.title3.weight(.medium))
                         }
-                        .foregroundStyle(.primary).frame(maxWidth: .infinity).padding(.vertical, 14)
+                        .foregroundStyle(.primary).frame(maxWidth: .infinity).frame(minHeight: Look.secondaryHeight)
                         .background(Look.pill, in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
-                .navigationTitle("Proof")
                 .sheet(isPresented: $showClaimPacket) {
                     // Solo and Crew (phase 9); on Free the visits stay right here in Proof.
                     if model.canUse(.claimPacket) {
@@ -65,7 +64,6 @@ struct ProofView: View {
                 AppPage {
                     EmptyCard(icon: "checkmark.seal", title: "No proof yet", message: "Add a customer to see proof of service.")
                 }
-                .navigationTitle("Proof")
             }
         }
     }
@@ -105,7 +103,7 @@ private struct VisitProofCard: View {
             RowDivider()
             Label(proof.custody.text, systemImage: proof.custody.isGood ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(proof.custody.isGood ? Color.green : Color.red)
+                .foregroundStyle(proof.custody.isGood ? Look.good : Look.bad)
             if waitingToSync {
                 Label("Saved on this phone. Syncs to the team when there's signal.", systemImage: "icloud.and.arrow.up")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Look.stormText)
@@ -119,9 +117,9 @@ private struct VisitProofCard: View {
     private func color(_ tone: ProofFact.Tone) -> Color {
         switch tone {
         case .normal: return .primary
-        case .good: return .green
-        case .warning: return .orange
-        case .bad: return .red
+        case .good: return Look.good
+        case .warning: return Look.stormText
+        case .bad: return Look.bad
         }
     }
 }

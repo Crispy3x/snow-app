@@ -35,7 +35,7 @@ struct StormCrewMenu: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "person.2.fill").foregroundStyle(.secondary)
-                Text(names.isEmpty ? "Pick crew" : names).font(.headline).foregroundStyle(names.isEmpty ? Color.orange : Color.primary)
+                Text(names.isEmpty ? "Pick crew" : names).font(.headline).foregroundStyle(names.isEmpty ? Look.stormText : Color.primary)
                     .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)

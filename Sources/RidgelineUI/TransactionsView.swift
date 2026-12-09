@@ -254,7 +254,7 @@ struct TransactionsView: View {
                 Text(dayTitle(group.start)).font(.headline).foregroundStyle(.secondary)
                 Spacer()
                 Text(signed(group.totals.net)).font(.subheadline.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(group.totals.net.cents > 0 ? Color.green : .secondary)
+                    .foregroundStyle(group.totals.net.cents > 0 ? Look.good : .secondary)
             }
             .padding(.horizontal, 6)
             .accessibilityElement(children: .ignore)
@@ -287,7 +287,7 @@ struct TransactionsView: View {
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(signed(e.signedAmount)).font(.headline).monospacedDigit()
-                        .foregroundStyle(e.direction == .moneyIn ? Color.green : .primary)
+                        .foregroundStyle(e.direction == .moneyIn ? Look.good : .primary)
                     if sort == .largest || sort == .smallest {
                         Text(e.date.formatted(.dateTime.month(.abbreviated).day())).font(.caption).foregroundStyle(.secondary)
                     }

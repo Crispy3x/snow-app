@@ -294,7 +294,7 @@ struct ClientsTabView: View {
                     Text(row.name).font(.headline).foregroundStyle(.primary).lineLimit(1)
                     Spacer(minLength: 6)
                     if row.hasBalance {
-                        Text(row.balance.formatted).font(.subheadline.weight(.bold)).foregroundStyle(row.isOverdue ? Color.orange : Color.primary)
+                        Text(row.balance.formatted).font(.subheadline.weight(.bold)).foregroundStyle(row.isOverdue ? Look.stormText : Color.primary)
                             .accessibilityLabel("Owes \(row.balance.formatted)\(row.isOverdue ? ", overdue" : "")")
                     }
                 }
@@ -320,10 +320,10 @@ struct ClientsTabView: View {
                 Label("Asked to stop", systemImage: "nosign").font(.caption.weight(.semibold)).foregroundStyle(Look.bad)
             } else {
                 Image(systemName: row.emailConsent ? "envelope.fill" : "envelope")
-                    .foregroundStyle(row.canEmail ? Color.green : .secondary)
+                    .foregroundStyle(row.canEmail ? Look.good : .secondary)
                     .accessibilityLabel(row.emailConsent ? (row.canEmail ? "Agreed to email" : "Agreed to email, no valid address") : "No email consent")
                 Image(systemName: row.smsConsent ? "message.fill" : "message")
-                    .foregroundStyle(row.smsConsent ? Color.green : .secondary)
+                    .foregroundStyle(row.smsConsent ? Look.good : .secondary)
                     .accessibilityLabel(row.smsConsent ? "Agreed to texts" : "No text consent")
             }
         }

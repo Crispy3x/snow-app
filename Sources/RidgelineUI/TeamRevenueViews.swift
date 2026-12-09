@@ -610,24 +610,26 @@ struct RevenueView: View {
         let drafts = model.data.invoices.filter { $0.status(now: Date()) == .draft }.count
         ScrollView {
             VStack(spacing: 14) {
-                HStack(spacing: 14) {
-                    IconTile(icon: "dollarsign.circle.fill", size: 54)
-                    Text("Revenue").font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.6)
-                    Spacer()
-                    Menu {
-                        ForEach(RevenuePeriod.allCases, id: \.self) { p in Button(p.title) { period = p } }
-                    } label: {
-                        HStack(spacing: 8) { Text(period.title).font(.callout.weight(.medium)).lineLimit(1).fixedSize(); Image(systemName: "chevron.down").font(.footnote) }
-                            .foregroundStyle(.primary).padding(.horizontal, 14).padding(.vertical, 10)
-                            .background(Look.card, in: Capsule()).overlay(Capsule().stroke(Look.stroke, lineWidth: 1))
+                // The page's one hero, with the period as its chip; the period menu sits top right like Reports' share menu.
+                HeroHeader(label: "Money in", title: "Revenue", chip: "\(period.title) \u{B7} \(r.periodTotal.formatted)", chipIcon: "calendar")
+                    .overlay(alignment: .topTrailing) {
+                        Menu {
+                            ForEach(RevenuePeriod.allCases, id: \.self) { p in Button(p.title) { period = p } }
+                        } label: {
+                            Image(systemName: "calendar").font(.system(size: 18, weight: .semibold)).foregroundStyle(.primary)
+                                .frame(width: Look.roundButton, height: Look.roundButton)
+                                .background(.ultraThinMaterial, in: Circle())
+                                .overlay(Circle().stroke(Look.stroke, lineWidth: 1))
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Period: \(period.title)")
                     }
-                    .buttonStyle(.plain)
-                }
                 HStack(spacing: 12) {
                     StatCard(title: "Total revenue", value: r.allTime.formatted, footer: "All time", footerColor: .secondary)
                     StatCard(title: period.title, value: r.periodTotal.formatted,
                              footer: r.percentChange.map { "\($0 >= 0 ? "\u{2197}" : "\u{2198}") \(String(format: "%.1f", abs($0)))% vs previous period" } ?? "No earlier period to compare",
-                             footerColor: (r.percentChange ?? 0) >= 0 ? .green : .red)
+                             footerColor: (r.percentChange ?? 0) >= 0 ? Look.good : Look.bad)
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 12) {

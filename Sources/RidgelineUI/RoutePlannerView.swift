@@ -453,7 +453,7 @@ private struct RoutePlannerPanel: View {
                 #if canImport(Speech) && os(iOS)
                 Button { Task { await speech.toggle() } } label: {
                     Image(systemName: speech.isListening ? "stop.circle.fill" : "mic.fill")
-                        .foregroundStyle(speech.isListening ? Color.red : Color.secondary)
+                        .foregroundStyle(speech.isListening ? Look.bad : Color.secondary)
                 }
                 .buttonStyle(.plain).accessibilityLabel(speech.isListening ? "Stop listening" : "Say an address")
                 #endif
@@ -894,7 +894,7 @@ private struct RoutePlannerPanel: View {
         let title = stale ? "Unfinished route from \(run.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))"
                           : "Route in progress"
         return HStack(spacing: 10) {
-            Image(systemName: stale ? "exclamationmark.triangle.fill" : "location.fill").foregroundStyle(stale ? Color.orange : tint)
+            Image(systemName: stale ? "exclamationmark.triangle.fill" : "location.fill").foregroundStyle(stale ? Look.stormText : tint)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
                 Text("\(finished) of \(run.count) stops finished").font(.caption).foregroundStyle(.secondary)

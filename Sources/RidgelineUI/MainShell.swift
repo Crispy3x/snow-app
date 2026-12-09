@@ -546,7 +546,7 @@ private struct PageScreen: View {
         case .fieldWork: MenuHub(screen: screen, items: fieldItems)
         case .business: MenuHub(screen: screen, items: businessItems)
         case .profit: ProfitView()   // ExpensesViews.swift
-        case .timeClock: TimeClockView()   // its own hero: on the clock or ready to start
+        case .timeClock: TimeClockView()   // its own hero, with how many are on the clock
         default:
             VStack(spacing: 0) {
                 ScreenHeader(icon: screen.icon, title: screen.title, trailing: "")
@@ -630,11 +630,12 @@ private struct MenuHub: View {
     @ViewBuilder private func destination(_ s: ShellScreen) -> some View {
         Group {
             switch s {
-            case .visits: TodayView()
-            case .proof: ProofView()
+            // These four have no hero of their own (the menu page and Tools give them one), so they get the same one here.
+            case .visits: heroed(s) { TodayView() }
+            case .proof: heroed(s) { ProofView() }
             case .timeClock: TimeClockView()
-            case .storm: StormView()
-            case .quotes: QuotesView()
+            case .storm: heroed(s) { StormView() }
+            case .quotes: heroed(s) { QuotesView() }
             case .revenue: RevenueView()
             case .team: TeamView()
             case .profit: ProfitView()
@@ -644,6 +645,14 @@ private struct MenuHub: View {
         .environment(\.embeddedInStack, true)
         .circleBack()
         .pageBackground()
+    }
+
+    private func heroed<V: View>(_ s: ShellScreen, @ViewBuilder _ view: () -> V) -> some View {
+        VStack(spacing: 0) {
+            ScreenHeader(icon: s.icon, title: s.title, trailing: "")
+                .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8)
+            view()
+        }
     }
 }
 

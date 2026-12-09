@@ -245,7 +245,7 @@ struct InvoicesView: View {
                             Text(f.title).font(.callout.weight(.semibold))
                             if n > 0 {
                                 Text("\(n)").font(.caption.weight(.bold)).monospacedDigit()
-                                    .foregroundStyle(on ? tint : (f == .overdue ? .red : .secondary))
+                                    .foregroundStyle(on ? tint : (f == .overdue ? Look.bad : .secondary))
                             }
                         }
                         .foregroundStyle(on ? tint : Color.primary)

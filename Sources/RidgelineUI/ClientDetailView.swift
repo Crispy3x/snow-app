@@ -278,7 +278,7 @@ struct ClientDetailView: View {
     @ViewBuilder private func moneyCard(_ o: ClientOverview) -> some View {
         CardGroup(title: "Money") {
             HStack(alignment: .top, spacing: 12) {
-                figure("Balance owed", o.balanceOwed.formatted, o.balanceOwed.cents > 0 ? Color.orange : Color.primary)
+                figure("Balance owed", o.balanceOwed.formatted, o.balanceOwed.cents > 0 ? Look.stormText : Color.primary)
                 figure("Paid this year", o.paidThisYear.formatted, Color.primary)
             }
             if o.isOverdue {
@@ -440,7 +440,7 @@ struct ClientDetailView: View {
             if showMoney {
                 FactRow(label: "Billed", value: st.billed.formatted)
                 FactRow(label: "Paid", value: st.paid.formatted)
-                FactRow(label: "Still owed", value: st.outstanding.formatted, valueColor: st.outstanding.cents > 0 ? Color.orange : Color.secondary)
+                FactRow(label: "Still owed", value: st.outstanding.formatted, valueColor: st.outstanding.cents > 0 ? Look.stormText : Color.secondary)
             }
         } else if showMoney {
             RowDivider()
@@ -581,7 +581,7 @@ struct ClientDetailView: View {
             RowDivider()
             FactRow(label: "Email", value: c.email.isEmpty ? "None" : c.email)
             RowDivider()
-            FactRow(label: "Messages", value: messagesText(c), valueColor: c.emailStopped ? Color.orange : Color.primary)
+            FactRow(label: "Messages", value: messagesText(c), valueColor: c.emailStopped ? Look.stormText : Color.primary)
             if canEdit {
                 SecondaryActionButton(title: editingContact ? "Close without saving" : "Edit contact", icon: editingContact ? "chevron.up" : "pencil") {
                     if !editingContact {

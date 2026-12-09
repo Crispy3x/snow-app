@@ -13,10 +13,6 @@ struct QuotesView: View {
     var body: some View {
         ScreenStack {
             AppPage {
-                // "See quotes" alone only looks: making, accepting (which creates a contract) and declining need "Create quotes".
-                if model.data.can(.editQuotes) {
-                    PrimaryActionButton(title: "New quote", icon: "plus") { showingNew = true }
-                }
                 if model.data.quotes.isEmpty {
                     EmptyCard(icon: "doc.text", title: "No quotes yet", message: "Add one to send a price to a customer.")
                 }
@@ -26,6 +22,10 @@ struct QuotesView: View {
                 if let message {
                     Card { Text(message).font(.footnote).foregroundStyle(.secondary) }
                 }
+            }
+            // "See quotes" alone only looks: making, accepting (which creates a contract) and declining need "Create quotes".
+            .pinnedBottomBar(isPresented: model.data.can(.editQuotes), clearTabBar: true) {
+                PrimaryActionButton(title: "New quote", icon: "plus") { showingNew = true }
             }
             .sheet(isPresented: $showingNew) { AgreementQuoteEditor() }             // AgreementViews.swift: multi-line quotes
             .sheet(item: $editing) { AgreementQuoteEditor(quoteID: $0.id) }
@@ -57,14 +57,17 @@ struct QuotesView: View {
                     if let link = links[quote.id] ?? model.data.quoteLink(quote) {
                         ShareLink(item: link) {
                             Label("Share the link another way", systemImage: "square.and.arrow.up").font(.title3.weight(.medium))
-                                .frame(maxWidth: .infinity).padding(.vertical, 14).background(Look.pill, in: Capsule())
+                                .foregroundStyle(.primary).frame(maxWidth: .infinity, minHeight: Look.secondaryHeight).background(Look.pill, in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
-                    SecondaryActionButton(title: "Edit", icon: "pencil") { editing = QuoteEditTarget(id: quote.id) }
-                    PrimaryActionButton(title: "Accept") {
-                        message = model.edit { data in _ = try data.acceptQuote(id: quote.id, now: Date()) }
-                            ?? "Accepted. A site and a contract were created for this customer."
+                    // One accent action per card (sending the link); the rest are dark pills.
+                    HStack(spacing: 10) {
+                        SecondaryActionButton(title: "Edit", icon: "pencil") { editing = QuoteEditTarget(id: quote.id) }
+                        SecondaryActionButton(title: "Accept", icon: "checkmark") {
+                            message = model.edit { data in _ = try data.acceptQuote(id: quote.id, now: Date()) }
+                                ?? "Accepted. A site and a contract were created for this customer."
+                        }
                     }
                     HStack(spacing: 10) {
                         if status == .draft {
@@ -86,7 +89,7 @@ struct QuotesView: View {
                 if quote.signature != nil, let pdf = model.data.signedAgreementPDF(quoteID: quote.id) {
                     ShareLink(item: InvoiceFile(name: pdf.filename, data: pdf.data), preview: SharePreview(pdf.filename)) {
                         Label("Signed agreement (PDF)", systemImage: "doc.richtext").font(.title3.weight(.medium))
-                            .frame(maxWidth: .infinity).padding(.vertical, 14).background(Look.pill, in: Capsule())
+                            .foregroundStyle(.primary).frame(maxWidth: .infinity, minHeight: Look.secondaryHeight).background(Look.pill, in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }

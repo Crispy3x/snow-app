@@ -106,7 +106,7 @@ struct OpsStormCard: View {
                 if r.subCost.cents > 0 { FactRow(label: "Subcontractors", value: r.subCost.formatted) }
                 RowDivider()
                 FactRow(label: "Margin" + (r.marginPercent.map { String(format: " (%.1f%%)", $0) } ?? ""), value: r.margin.formatted,
-                        valueColor: r.margin.cents < 0 ? .red : .green)
+                        valueColor: r.margin.cents < 0 ? Look.bad : Look.good)
                 if r.propertiesPlanned > 0 || r.skipped > 0 {
                     Text(propertyLine(r)).font(.footnote).foregroundStyle(.secondary)
                 }
@@ -198,11 +198,9 @@ struct OpsPropertyReportView: View {
     }
 
     @ViewBuilder private func content(_ r: OpsPropertyReport) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(r.address).font(.title2.bold())
-            if !r.clientName.isEmpty { Text(r.clientName).font(.title3).foregroundStyle(.secondary) }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // A compact hero: the client as the label, the address as the headline, the visit count as the chip.
+        HeroHeader(label: r.clientName.isEmpty ? nil : r.clientName, title: r.address,
+                   chip: "\(r.totalVisits) visit\(r.totalVisits == 1 ? "" : "s") on record", chipIcon: "clock", compact: true)
         CardGroup(title: "All seasons") {
             HStack(alignment: .top) {
                 OpsBigNumber(label: "Billed", value: r.totalBilled.formatted)
@@ -227,8 +225,8 @@ struct OpsPropertyReportView: View {
                 ForEach(s.materials.filter { !$0.type.isSalt }, id: \.type) { m in FactRow(label: m.type.title, value: MaterialFormat.amount(m.amount, unit: m.type.unit)) }
                 RowDivider()
                 FactRow(label: "Billed (\(s.invoiceCount) invoice\(s.invoiceCount == 1 ? "" : "s"))", value: s.billed.formatted)
-                FactRow(label: "Collected", value: s.collected.formatted, valueColor: .green)
-                if s.outstanding.cents > 0 { FactRow(label: "Unpaid", value: s.outstanding.formatted, valueColor: .orange) }
+                FactRow(label: "Collected", value: s.collected.formatted, valueColor: Look.good)
+                if s.outstanding.cents > 0 { FactRow(label: "Unpaid", value: s.outstanding.formatted, valueColor: Look.stormText) }
             }
         }
         if !r.visits.isEmpty {

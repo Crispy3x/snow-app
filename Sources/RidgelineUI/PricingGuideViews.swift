@@ -429,11 +429,7 @@ struct PGItemDetailView: View {
             let range = store.range(item)
             Group {
                 AppPage(clearTabBar: use == nil) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.name).font(.title.bold()).accessibilityAddTraits(.isHeader)
-                        Text("\(item.group) · \(item.unit.title)").font(.callout).foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    HeroHeader(label: item.group, title: item.name, chip: item.unit.title, chipIcon: "tag", compact: true)
                     CardGroup(title: "Market range", footer: store.region.map { "Adjusted for \($0.name). US average: \(item.range.lowMoney.usd) to \(item.range.highMoney.usd)." }) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(range.typicalMoney.usd).font(.largeTitle.bold()).monospacedDigit()
@@ -519,11 +515,10 @@ struct PGLessonView: View {
         if let lesson = store.guide.lesson(lessonID) {
             Group {
                 AppPage(clearTabBar: use == nil) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(lesson.title).font(.title.bold()).accessibilityAddTraits(.isHeader)
-                        Text(lesson.summary).font(.callout).foregroundStyle(.secondary)
+                    VStack(spacing: 8) {
+                        HeroHeader(label: "Pricing lesson", title: lesson.title, compact: true)
+                        Text(lesson.summary).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     Card {
                         VStack(alignment: .leading, spacing: 14) {
                             ForEach(Array(lesson.paragraphs.enumerated()), id: \.offset) { _, p in
@@ -608,12 +603,12 @@ struct PGCalculatorView: View {
                 Text(item.unit.title).font(.callout).foregroundStyle(.secondary)
             }
             FactRow(label: "Your cost", value: q.cost.usd)
-            FactRow(label: "Profit", value: q.profit.usd, valueColor: q.profit.cents < 0 ? .red : .primary)
+            FactRow(label: "Profit", value: q.profit.usd, valueColor: q.profit.cents < 0 ? Look.bad : .primary)
             RowDivider()
             Text(store.region.map { "Market range in \($0.name)" } ?? "US market range").font(.callout.weight(.semibold))
             PGRangeBar(range: q.market, yours: q.suggested.cents)
             Label(q.verdict.title, systemImage: q.verdict == .withinMarket ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .font(.headline).foregroundStyle(q.verdict == .withinMarket ? .green : .orange)
+                .font(.headline).foregroundStyle(q.verdict == .withinMarket ? Look.good : Look.stormText)
             Text(q.verdict.advice).font(.callout).foregroundStyle(.secondary)
             if let use, q.suggested.cents > 0 {
                 PrimaryActionButton(title: "Use \(q.suggested.usd)", icon: "checkmark") { use.apply(q.suggested, item) }

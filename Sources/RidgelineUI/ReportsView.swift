@@ -92,23 +92,18 @@ struct ReportsView: View {
 
     private func periodBar(_ s: ReportsSnapshot, title: String, now: Date) -> some View {
         let atLatest = period.isCurrentOrLater(now: now, calendar: calendar)
+        // One capsule like the paywall's pills: round arrows either side of the period, the period kind as an accent pill.
         return HStack(spacing: 8) {
-            Button { period = period.shifted(by: -1, calendar: calendar) } label: {
-                Image(systemName: "chevron.left").font(.body.weight(.semibold)).foregroundStyle(.primary)
-                    .frame(width: 40, height: 40).background(Look.pill, in: Circle())
+            RoundIconButton(icon: "chevron.left", label: "Previous \(period.kind.title.lowercased())") {
+                period = period.shifted(by: -1, calendar: calendar)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Previous \(period.kind.title.lowercased())")
-            Text(title).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
+            Text(title).font(.headline).foregroundStyle(Look.sectionText).lineLimit(1).minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity)
                 .accessibilityAddTraits(.isHeader)
-            Button { period = period.shifted(by: 1, calendar: calendar) } label: {
-                Image(systemName: "chevron.right").font(.body.weight(.semibold)).foregroundStyle(.primary)
-                    .frame(width: 40, height: 40).background(Look.pill, in: Circle())
+            RoundIconButton(icon: "chevron.right", label: "Next \(period.kind.title.lowercased())") {
+                period = period.shifted(by: 1, calendar: calendar)
             }
-            .buttonStyle(.plain)
             .disabled(atLatest).opacity(atLatest ? 0.35 : 1)
-            .accessibilityLabel("Next \(period.kind.title.lowercased())")
-            Spacer(minLength: 4)
             Menu {
                 ForEach(ReportPeriodKind.allCases, id: \.self) { kind in
                     Button { choose(kind, current: s) } label: {
@@ -117,15 +112,20 @@ struct ReportsView: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Text(period.kind.title).font(.callout.weight(.medium)).lineLimit(1).fixedSize()
-                    Image(systemName: "chevron.down").font(.footnote)
+                    Text(period.kind.title).font(.callout.weight(.semibold)).lineLimit(1).fixedSize()
+                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold))
                 }
-                .foregroundStyle(.primary).padding(.horizontal, 14).padding(.vertical, 10)
-                .background(Look.card, in: Capsule()).overlay(Capsule().stroke(Look.stroke, lineWidth: 1))
+                .foregroundStyle(Theme.accentText(model.data.profile.accentColor))
+                .padding(.horizontal, 14).frame(minHeight: 44)
+                .background(Theme.accent(model.data.profile.accentColor).opacity(0.16), in: Capsule())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Period: \(period.kind.title)")
         }
+        .padding(6)
+        .background(Look.card, in: Capsule())
+        .overlay(Capsule().stroke(Look.stroke, lineWidth: 1))
+        .shadow(color: Look.cardShadow, radius: 8, x: 0, y: 3)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
         .background(Look.page)
@@ -354,7 +354,7 @@ struct ReportsView: View {
                      series: series { Self.dollars($0.expenses) }, color: .orange, goodWhenUp: false)
             ReportStatTile(title: "Net profit", value: s.current.netProfit.formatted, change: s.change(\.netProfit), note: nil,
                      series: series { Self.dollars($0.received - $0.expenses) }, color: .green,
-                     valueColor: s.current.netProfit.cents < 0 ? .red : .primary)
+                     valueColor: s.current.netProfit.cents < 0 ? Look.bad : .primary)
             ReportStatTile(title: "Outstanding", value: s.current.unpaid.formatted, change: s.change(\.unpaid), note: nil,
                      series: series { Self.dollars($0.unpaid) }, color: .red, goodWhenUp: false)
         }

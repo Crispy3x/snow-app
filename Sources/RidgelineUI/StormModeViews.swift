@@ -350,7 +350,7 @@ struct FinishStormSheet: View {
         CardGroup(title: "Visits logged, storm \(s.stormName)") {
             FactRow(label: "Sites done", value: "\(s.sitesServiced) of \(s.sitesPlanned)")
             FactRow(label: "Pushes", value: "\(s.pushes)")
-            if s.skippedVisits > 0 { FactRow(label: "Could not service", value: "\(s.skippedVisits)", valueColor: .orange) }
+            if s.skippedVisits > 0 { FactRow(label: "Could not service", value: "\(s.skippedVisits)", valueColor: Look.stormText) }
             FactRow(label: "Deepest snow", value: s.deepestInches.map { inchesText($0) } ?? "Not logged")
             if let avg = s.averageDepthInches { FactRow(label: "Average depth", value: inchesText(avg)) }
             if s.materials.isEmpty {
@@ -375,7 +375,7 @@ struct FinishStormSheet: View {
             if !o.created.isEmpty { FactRow(label: "Total", value: o.total.formatted) }
             if !o.alreadyInvoiced.isEmpty { FactRow(label: "Already invoiced for this storm", value: "\(o.alreadyInvoiced.count)") }
             if !o.nothingToBill.isEmpty { FactRow(label: "Covered by contract", value: "\(o.nothingToBill.count)") }
-            if !o.noContract.isEmpty { FactRow(label: "No contract, not billed", value: "\(o.noContract.count)", valueColor: .orange) }
+            if !o.noContract.isEmpty { FactRow(label: "No contract, not billed", value: "\(o.noContract.count)", valueColor: Look.stormText) }
         }
     }
 

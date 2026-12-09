@@ -90,7 +90,7 @@ struct TodayView: View {
                             Spacer()
                             if let last = visits.last {
                                 Image(systemName: last.status == .completed ? "checkmark.circle.fill" : "minus.circle.fill")
-                                    .foregroundStyle(last.status == .completed ? .green : .orange)
+                                    .foregroundStyle(last.status == .completed ? Look.good : Look.stormText)
                             }
                             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                         }
@@ -113,7 +113,6 @@ struct TodayView: View {
                 }
                 sitesSection
             }
-            .navigationTitle("Crew")
             .sheet(item: $selected) { site in VisitSheet(site: site, stormID: model.visitStormName) }   // AppModel+StormMode.swift
         }
     }

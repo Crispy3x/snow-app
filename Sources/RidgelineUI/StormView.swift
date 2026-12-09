@@ -123,7 +123,7 @@ struct StormView: View {
                         Text(planNote).font(.footnote).foregroundStyle(.secondary)
                         if model.data.routingProvider == .appleMaps, let r = planReport, livePlan != nil {
                             Text("Apple Maps measured \(r.measured) of the \(r.totalPairs) legs; the rest are estimated from those.\(r.stoppedEarly ? " Apple Maps stopped answering part way, so more of this is estimated." : "")")
-                                .font(.footnote).foregroundStyle(r.stoppedEarly ? .orange : .secondary)
+                                .font(.footnote).foregroundStyle(r.stoppedEarly ? Look.stormText : .secondary)
                         }
                     }
                 }

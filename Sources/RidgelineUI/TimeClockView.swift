@@ -94,9 +94,15 @@ struct TimeClockView: View {
 
     private func siteName(_ id: UUID?) -> String { model.data.sites.first { $0.id == id }?.address ?? "General" }
 
+    /// The hero's chip: how many people are on the clock right now.
+    private var onTheClock: Int { model.data.timeEntries.filter { $0.end == nil }.count }
+
     var body: some View {
         ScreenStack {
             AppPage {
+                HeroHeader(label: "Crew", title: "Time clock",
+                           chip: onTheClock == 0 ? "Nobody on the clock" : "\(onTheClock) on the clock",
+                           chipIcon: "clock", chipTone: onTheClock == 0 ? .neutral : .good)
                 if let p = current {
                     if unlocked(p) {
                         punchCard(p)
@@ -117,7 +123,6 @@ struct TimeClockView: View {
                 MyTimesheetWeekCard()   // TimesheetApprovalViews.swift: submit my week (crew and subs, not the owner)
                 recentCard
             }
-            .navigationTitle("Time clock")
         }
         .sensoryFeedback(.error, trigger: shakes)
         .onAppear(perform: screenshotSetup)

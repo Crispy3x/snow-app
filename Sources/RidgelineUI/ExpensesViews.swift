@@ -119,7 +119,7 @@ struct ProfitView: View {
             let up = r.profitChange.cents >= 0
             let amount = Money(cents: abs(r.profitChange.cents)).formatted
             Text("\(up ? "\u{2197}" : "\u{2198}") \(amount) \(up ? "more" : "less") than \(period.previousPhrase)")
-                .font(.callout.weight(.medium)).foregroundStyle(up ? Color.green : Color.red)
+                .font(.callout.weight(.medium)).foregroundStyle(up ? Look.good : Look.bad)
         } else {
             Text("Nothing \(period.previousPhrase) to compare with").font(.callout).foregroundStyle(.secondary)
         }
@@ -163,8 +163,8 @@ struct ProfitView: View {
                 .frame(height: 200)
             }
             RowDivider()
-            FactRow(label: "Money in", value: r.moneyIn.formatted, valueColor: .green)
-            FactRow(label: "Money out", value: r.moneyOut.formatted, valueColor: r.moneyOut.cents > 0 ? .red : .primary)
+            FactRow(label: "Money in", value: r.moneyIn.formatted, valueColor: Look.good)
+            FactRow(label: "Money out", value: r.moneyOut.formatted, valueColor: r.moneyOut.cents > 0 ? Look.bad : .primary)
         }
     }
 

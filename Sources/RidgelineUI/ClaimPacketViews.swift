@@ -239,10 +239,10 @@ struct ClaimPacketSheet: View {
                 RowDivider()
                 let weather = p.visits.filter { $0.weather != nil }.count
                 FactRow(label: "Weather looked up", value: p.visits.isEmpty ? "No visits" : "\(weather) of \(p.visits.count) visits",
-                        valueColor: weather < p.visits.count ? .orange : .primary)
+                        valueColor: weather < p.visits.count ? Look.stormText : .primary)
                 Label(p.logVerified ? "Visit log verified: no changes since recording" : "Visit log has been altered",
                       systemImage: p.logVerified ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(p.logVerified ? Color.green : Color.red)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(p.logVerified ? Look.good : Look.bad)
             }
         }
     }
@@ -312,7 +312,7 @@ struct VerifiedWeatherBlock: View {
                     .font(.subheadline).foregroundStyle(.secondary)
             } else {
                 ForEach(Array(facts.enumerated()), id: \.offset) { _, fact in
-                    FactRow(label: fact.label, value: fact.value, valueColor: fact.tone == .warning ? .orange : .primary)
+                    FactRow(label: fact.label, value: fact.value, valueColor: fact.tone == .warning ? Look.stormText : .primary)
                         .font(.subheadline)
                 }
                 Text("Set by the app from the National Weather Service. It cannot be typed or edited.")

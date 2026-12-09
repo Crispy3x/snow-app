@@ -46,7 +46,14 @@ struct SubHomeView: View {
                         .buttonStyle(.plain)
                     }
                     RowDivider()
-                    NavigationLink { ProofView().environment(\.embeddedInStack, true).circleBack().pageBackground() } label: {
+                    NavigationLink {
+                        VStack(spacing: 0) {
+                            ScreenHeader(icon: "checkmark.seal", title: "Proof of service", trailing: "")
+                                .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8)
+                            ProofView()
+                        }
+                        .environment(\.embeddedInStack, true).circleBack().pageBackground()
+                    } label: {
                         CardLinkRow(icon: "checkmark.seal.fill", tint: .teal, title: "Proof of service", detail: "Your visits and photos")
                     }
                     .buttonStyle(.plain)
@@ -515,7 +522,7 @@ struct SubStatementBody: View {
                             if let held = v.heldReason { Text(held).font(.footnote).foregroundStyle(Look.stormText) }
                         }
                         Spacer()
-                        Text(v.amount.formatted).font(.callout).monospacedDigit().foregroundStyle(v.heldReason == nil ? Color.primary : Color.orange)
+                        Text(v.amount.formatted).font(.callout).monospacedDigit().foregroundStyle(v.heldReason == nil ? Color.primary : Look.stormText)
                     }
                 }
                 if storm.visits.count > 12 {
@@ -524,7 +531,7 @@ struct SubStatementBody: View {
                 RowDivider()
                 FactRow(label: "Owed", value: storm.owed.formatted)
                 FactRow(label: "Paid", value: storm.paid.formatted)
-                FactRow(label: "Balance", value: storm.balance.formatted, valueColor: storm.balance.cents > 0 ? .orange : .green)
+                FactRow(label: "Balance", value: storm.balance.formatted, valueColor: storm.balance.cents > 0 ? Look.stormText : Look.good)
             }
         }
         if !s.payments.isEmpty {

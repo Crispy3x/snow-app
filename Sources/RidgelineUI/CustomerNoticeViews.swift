@@ -119,9 +119,9 @@ struct CustomerNoticeSettingsView: View {
         let noConsent = clients.filter { ContactValidation.isValidEmail($0.email) && !$0.emailConsent && !$0.autoEmailsOff && $0.emailsStoppedAt == nil }.count
         let off = clients.filter(\.autoEmailsOff).count
         CardGroup(title: "Who gets them", footer: "Record a client's consent on their page (Contact and messages). Switch one client off on their page too.") {
-            FactRow(label: "Can get automatic emails", value: "\(can)", valueColor: can > 0 ? .green : .primary)
+            FactRow(label: "Can get automatic emails", value: "\(can)", valueColor: can > 0 ? Look.good : .primary)
             RowDivider()
-            FactRow(label: "Have an email, no consent yet", value: "\(noConsent)", valueColor: noConsent > 0 ? .orange : .primary)
+            FactRow(label: "Have an email, no consent yet", value: "\(noConsent)", valueColor: noConsent > 0 ? Look.stormText : .primary)
             RowDivider()
             FactRow(label: "Switched off by you", value: "\(off)")
             if unsubscribed > 0 {
@@ -257,7 +257,7 @@ struct ClientAutoEmailsCard: View {
                         RowDivider()
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: e.isProblem ? "exclamationmark.circle.fill" : (e.status == "sent" ? "envelope.fill" : "clock"))
-                                .foregroundStyle(e.isProblem ? Color.orange : (e.status == "sent" ? Color.green : Color.secondary))
+                                .foregroundStyle(e.isProblem ? Look.stormText : (e.status == "sent" ? Look.good : Color.secondary))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(e.title).font(.callout.weight(.semibold))
                                 Text(e.at.formatted(date: .abbreviated, time: .shortened) + (e.invoice.map { " \u{00B7} \($0)" } ?? ""))

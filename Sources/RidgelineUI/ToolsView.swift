@@ -246,7 +246,7 @@ struct ToolsView: View {
         switch id {
         case .visits: titled(id) { TodayView() }
         case .proof: titled(id) { ProofView() }
-        case .timeClock: titled(id) { TimeClockView() }
+        case .timeClock: pushed(TimeClockView())                 // its own hero
         case .storm: titled(id) { StormView() }
         case .weather: titled(id) { WeatherView(openSettings: { openScreen(.settings) }) }
         case .quotes: titled(id) { QuotesView() }

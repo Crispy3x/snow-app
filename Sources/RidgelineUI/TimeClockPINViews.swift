@@ -119,7 +119,7 @@ struct MemberPINCard: View {
     var body: some View {
         CardGroup(title: "Time clock PIN",
                   footer: "\(member.name) picks their name on the time clock and types this 4-digit PIN. The app keeps only a scrambled copy, so it cannot show a PIN again.") {
-            FactRow(label: "Status", value: member.hasClockPIN ? "PIN set" : "No PIN yet", valueColor: member.hasClockPIN ? .green : .orange)
+            FactRow(label: "Status", value: member.hasClockPIN ? "PIN set" : "No PIN yet", valueColor: member.hasClockPIN ? Look.good : Look.stormText)
             if let shownPIN {
                 RowDivider()
                 VStack(alignment: .leading, spacing: 8) {
@@ -164,7 +164,7 @@ struct OwnerPINCard: View {
         let isSet = model.data.ownerClockPIN != nil
         CardGroup(title: "Your time clock PIN",
                   footer: "With a PIN, nobody else can clock you in or out on a shared phone. It stays on this phone. With nobody else on the clock, you still clock in with one tap.") {
-            FactRow(label: "Status", value: isSet ? "PIN set" : "No PIN yet", valueColor: isSet ? .green : .orange)
+            FactRow(label: "Status", value: isSet ? "PIN set" : "No PIN yet", valueColor: isSet ? Look.good : Look.stormText)
             if let shownPIN {
                 RowDivider()
                 VStack(alignment: .leading, spacing: 8) {

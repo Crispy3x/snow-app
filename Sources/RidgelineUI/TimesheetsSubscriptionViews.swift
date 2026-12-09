@@ -24,6 +24,7 @@ struct TimesheetsView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    HeroHeader(label: "Team", title: "Timesheets", chip: rangeText, chipIcon: "calendar")
                     if model.data.allows(.timesheetApproval) {
                         NavigationLink { TimesheetApprovalView().environment(\.embeddedInStack, true).circleBack().pageBackground() } label: {
                             Card(padding: 12) {
@@ -117,7 +118,6 @@ struct TimesheetsView: View {
             }
         }
         .background(PageBackdrop())
-        .navigationTitle("Timesheets")
         .sheet(item: $editing) { target in TimeEntryEditSheet(target: target) }
     }
 
