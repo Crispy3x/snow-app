@@ -45,7 +45,7 @@ jobs:
             sips -g pixelWidth -g pixelHeight "review/$out.png"
           }
           shoot paywall-review
-          shoot paywall-review-winter -uiPaywallOption winter
+          shoot paywall-review-winter -uiPaywallOption winter -uiAnchor 0.6
           echo "$NAME" > review/device.txt
       - uses: actions/upload-artifact@v4
         with:
