@@ -1,0 +1,53 @@
+# App Review screenshot of the subscription paywall at the simulator's native iPhone resolution (no resizing).
+# Runs when this file changes or by hand; the result is the "review-shot" artifact (untouched PNGs).
+name: Paywall review screenshot
+on:
+  push:
+    paths: ['.github/workflows/review-shot.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shot:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the app for the simulator
+        run: |
+          brew install xcodegen
+          xcodegen
+          xcodebuild build -project RidgelineOps.xcodeproj -scheme RidgelineOps \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+      - name: Capture the paywall on the largest iPhone simulator
+        run: |
+          APP="$PWD/build/Build/Products/Debug-iphonesimulator/RidgelineOps.app"
+          BID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
+          xcrun simctl list devices available | grep -i "iphone" || true
+          PICK=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          c=[(k,x) for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone') and 'Pro Max' in x['name']]
+          pick=[p for p in c if p[1]['name']=='iPhone 16 Pro Max'] or c
+          k,x=pick[-1]; print(x['udid']+'|'+x['name']+' ('+k.split('.')[-1]+')')")
+          UDID="${PICK%%|*}"; NAME="${PICK#*|}"
+          echo "Simulator: $NAME $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          mkdir -p review
+          shoot() {
+            out="$1"; shift
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            xcrun simctl launch "$UDID" "$BID" -uiShot paywall "$@" >/dev/null
+            sleep 8
+            xcrun simctl io "$UDID" screenshot "review/$out.png"
+            sips -g pixelWidth -g pixelHeight "review/$out.png"
+          }
+          shoot paywall-review
+          shoot paywall-review-winter -uiPaywallOption winter
+          echo "$NAME" > review/device.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: review-shot
+          path: review/
